@@ -1,6 +1,7 @@
 package de.progeek.kasper.config
 
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Positive
 import org.springframework.boot.context.properties.ConfigurationProperties
@@ -30,6 +31,8 @@ data class KasperProperties(
     data class Mail(
         /** Sender address (`MAIL_FROM`). */
         @field:NotBlank val from: String,
+        /** Optional Reply-To address (`MAIL_REPLY_TO`); blank means no Reply-To header. */
+        @field:Email val replyTo: String? = null,
     )
 
     data class Ingest(

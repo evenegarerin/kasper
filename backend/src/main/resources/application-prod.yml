@@ -1,0 +1,51 @@
+# Production profile, activated by SPRING_PROFILES_ACTIVE=prod (the default in the container image).
+# Overrides only what differs from application.yml. Secrets still come only from environment variables;
+# RequiredEnvironmentPostProcessor additionally requires SMTP_USERNAME/SMTP_PASSWORD when SMTP_AUTH=true.
+spring:
+  lifecycle:
+    # Time to finish in-flight requests after SIGTERM. Keep below the orchestrator's stop grace period.
+    timeout-per-shutdown-phase: 20s
+  mail:
+    properties:
+      # With STARTTLS enabled, refuse to fall back to plaintext if the server does not offer it.
+      mail.smtp.starttls.required: ${SMTP_STARTTLS:false}
+      # Verify that the server certificate matches SMTP_HOST (STARTTLS and implicit TLS).
+      mail.smtp.ssl.checkserveridentity: true
+
+server:
+  # Runs behind the frontend reverse proxy: honour X-Forwarded-For/-Proto/-Host so request.remoteAddr
+  # (rate limiting) and the request scheme are the client's. The backend must only be reachable via the proxy.
+  forward-headers-strategy: framework
+  shutdown: graceful
+  error:
+    include-stacktrace: never
+    include-message: never
+    include-binding-errors: never
+    include-exception: false
+    whitelabel:
+      enabled: false
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      # /actuator/health/liveness and /actuator/health/readiness
+      probes:
+        enabled: true
+
+logging:
+  # One JSON object per line (Elastic Common Schema). Application code never logs secrets or recipient addresses.
+  structured:
+    format:
+      console: ecs

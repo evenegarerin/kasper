@@ -1,6 +1,7 @@
 package de.progeek.kasper.notification
 
 import de.progeek.kasper.config.KasperProperties
+import de.progeek.kasper.mail.MailCategory
 import de.progeek.kasper.mail.MailService
 import de.progeek.kasper.user.UserService
 import de.progeek.kasper.web.NotFoundException
@@ -66,13 +67,25 @@ class OutboxMailer(
         val count = report.findings.size
         val subject = "Kasper scan report: ${report.repoName} (${report.branchName}) - " +
             if (count == 0) "no findings" else "$count affected ${if (count == 1) "technology" else "technologies"}"
-        mailService.send(email, subject, "scan-report", mapOf("report" to report, "link" to repoLink(report.repositoryId, report.branchId)))
+        mailService.send(
+            email,
+            subject,
+            "scan-report",
+            mapOf("report" to report, "link" to repoLink(report.repositoryId, report.branchId)),
+            MailCategory.NOTIFICATION,
+        )
     }
 
     private fun sendAlerts(email: String, rows: List<OutboxRow>) {
         val items = rows.flatMap { jsonMapper.readValue(it.payload, AlertPayload::class.java).items }
         val subject = "Kasper alert: ${items.size} new ${if (items.size == 1) "finding" else "findings"} in your repositories"
-        mailService.send(email, subject, "vulnerability-alert", mapOf("groups" to groupAlerts(items), "count" to items.size))
+        mailService.send(
+            email,
+            subject,
+            "vulnerability-alert",
+            mapOf("groups" to groupAlerts(items), "count" to items.size),
+            MailCategory.NOTIFICATION,
+        )
     }
 
     private fun sendDigest(email: String, rows: List<OutboxRow>) {
@@ -80,7 +93,13 @@ class OutboxMailer(
         val reports = payloads.mapNotNull { it.scanReport }
             .map { ReportView(it, repoLink(it.repositoryId, it.branchId)) }
         val alerts = groupAlerts(payloads.flatMap { it.alerts })
-        mailService.send(email, "Kasper daily digest", "daily-digest", mapOf("reports" to reports, "alertGroups" to alerts))
+        mailService.send(
+            email,
+            "Kasper daily digest",
+            "daily-digest",
+            mapOf("reports" to reports, "alertGroups" to alerts),
+            MailCategory.NOTIFICATION,
+        )
     }
 
     private fun sendHookUpdate(email: String, row: OutboxRow) {
@@ -90,6 +109,7 @@ class OutboxMailer(
             "Kasper: pre-push hook v${payload.version} is available",
             "hook-update",
             mapOf("version" to payload.version),
+            MailCategory.NOTIFICATION,
         )
     }
 

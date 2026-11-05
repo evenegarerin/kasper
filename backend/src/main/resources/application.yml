@@ -24,9 +24,15 @@ spring:
     username: ${SMTP_USERNAME:}
     password: ${SMTP_PASSWORD:}
     default-encoding: UTF-8
+    # Works with any SMTP provider: port 587 with SMTP_STARTTLS=true, or port 465 with SMTP_SSL=true (implicit TLS).
+    # The defaults (all false) suit Mailpit in development.
     properties:
       mail.smtp.auth: ${SMTP_AUTH:false}
       mail.smtp.starttls.enable: ${SMTP_STARTTLS:false}
+      mail.smtp.ssl.enable: ${SMTP_SSL:false}
+      # Used for the Message-ID domain instead of the (container) host name.
+      mail.from: ${MAIL_FROM}
+      # Timeouts in milliseconds: never block a sender thread forever on a slow SMTP server.
       mail.smtp.connectiontimeout: 10000
       mail.smtp.timeout: 10000
       mail.smtp.writetimeout: 10000
@@ -74,6 +80,8 @@ kasper:
   hook-dir: ${KASPER_HOOK_DIR:../dist/hook}
   mail:
     from: ${MAIL_FROM}
+    # Optional Reply-To address (`MAIL_REPLY_TO`); empty means no Reply-To header.
+    reply-to: ${MAIL_REPLY_TO:}
   ingest:
     max-payload-bytes: 5242880
     rate-limit-per-minute: 30

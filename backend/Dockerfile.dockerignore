@@ -1,0 +1,17 @@
+# Build-context filter for backend/Dockerfile only (BuildKit picks up <Dockerfile>.dockerignore).
+# The context is the repo root; allowlist just what the backend build needs.
+*
+!backend/gradlew
+!backend/gradle/
+!backend/build.gradle.kts
+!backend/settings.gradle.kts
+!backend/src/main/
+!schema/scan-v1.json
+
+# Never send secrets or local state, even if they end up inside an allowlisted directory.
+**/.env
+**/.env.*
+**/.envrc*
+**/*.pem
+**/*.key
+**/.DS_Store

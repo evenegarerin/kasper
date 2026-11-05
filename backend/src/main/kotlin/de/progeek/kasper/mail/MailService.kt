@@ -10,6 +10,18 @@ import org.thymeleaf.ITemplateEngine
 import org.thymeleaf.context.Context
 import java.util.Locale
 
+/** What a mail is, which decides the extra headers it gets. */
+enum class MailCategory {
+    /** Mails the user explicitly triggered (verification, password reset). No unsubscribe header. */
+    TRANSACTIONAL,
+
+    /**
+     * Automated notifications (scan reports, alerts, digests, hook updates). They get
+     * `List-Unsubscribe: <APP_BASE_URL/app/settings>` and `Auto-Submitted: auto-generated`.
+     */
+    NOTIFICATION,
+}
+
 /** Raised when a mail could not be rendered or delivered. The message never contains the recipient. */
 class MailDeliveryException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
@@ -28,7 +40,13 @@ class MailService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    fun send(to: String, subject: String, template: String, model: Map<String, Any?>) {
+    fun send(
+        to: String,
+        subject: String,
+        template: String,
+        model: Map<String, Any?>,
+        category: MailCategory = MailCategory.TRANSACTIONAL,
+    ) {
         require(TEMPLATE_NAME.matches(template)) { "Invalid mail template name: $template" }
         try {
             val context = Context(Locale.ENGLISH, model + ("baseUrl" to properties.baseUrl.trimEnd('/')))
@@ -36,9 +54,14 @@ class MailService(
             val message = mailSender.createMimeMessage()
             MimeMessageHelper(message, false, Charsets.UTF_8.name()).apply {
                 setFrom(properties.mail.from)
+                properties.mail.replyTo?.takeIf { it.isNotBlank() }?.let { setReplyTo(it) }
                 setTo(to)
                 setSubject(subject)
                 setText(html, true)
+            }
+            if (category == MailCategory.NOTIFICATION) {
+                message.setHeader("List-Unsubscribe", "<${properties.link(SETTINGS_PATH)}>")
+                message.setHeader("Auto-Submitted", "auto-generated")
             }
             mailSender.send(message)
             log.debug("Sent mail using template '{}'", template)
@@ -51,5 +74,8 @@ class MailService(
 
     private companion object {
         val TEMPLATE_NAME = Regex("[a-z0-9][a-z0-9-]*")
+
+        /** Frontend page where users change or turn off notifications. */
+        const val SETTINGS_PATH = "/app/settings"
     }
 }
