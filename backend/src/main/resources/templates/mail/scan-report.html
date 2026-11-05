@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Kasper scan report</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#1f2933;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f5f7;padding:24px 0;">
+    <tr>
+        <td align="center">
+            <table role="presentation" width="600" cellpadding="0" cellspacing="0"
+                   style="max-width:600px;background-color:#ffffff;border-radius:8px;padding:32px;">
+                <tr th:replace="~{mail/notification-fragments :: brand}"></tr>
+                <tr>
+                    <td style="font-size:18px;font-weight:bold;padding-bottom:8px;">
+                        Scan report for <span th:text="${report.repoName}">acme/app</span>
+                        (<span th:text="${report.branchName}">main</span>)
+                    </td>
+                </tr>
+                <tr>
+                    <td style="font-size:14px;line-height:22px;color:#616e7c;padding-bottom:16px;">
+                        <span th:if="${report.commit != null}">Commit <code th:text="${report.commit.length() > 12 ? report.commit.substring(0, 12) : report.commit}">abc123</code> &middot; </span>
+                        <span th:text="${report.technologyCount}">0</span> technologies scanned
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(report.findings)}">
+                    <td style="font-size:16px;line-height:24px;padding-bottom:24px;color:#2e7d32;">
+                        No known vulnerabilities or end-of-life technologies were found.
+                    </td>
+                </tr>
+                <tr th:unless="${#lists.isEmpty(report.findings)}">
+                    <td style="padding-bottom:24px;">
+                        <p style="font-size:16px;line-height:24px;margin:0 0 12px 0;">
+                            <span th:text="${#lists.size(report.findings)}">1</span> technologies need attention:
+                        </p>
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+                               style="border-collapse:collapse;font-size:14px;line-height:20px;">
+                            <tr th:each="finding : ${report.findings}" style="border-bottom:1px solid #e4e7eb;">
+                                <td style="padding:8px 0;vertical-align:top;">
+                                    <strong th:text="${finding.technology.name}">lodash</strong>
+                                    <span th:if="${!#strings.isEmpty(finding.technology.version)}" th:text="${finding.technology.version}">4.17.4</span>
+                                    <span style="color:#616e7c;" th:text="${'(' + finding.technology.ecosystem + ')'}">(npm)</span>
+                                    <div th:each="advisory : ${finding.advisories}" style="padding-top:4px;">
+                                        <span th:replace="~{mail/notification-fragments :: severity(${advisory.severity})}"></span>
+                                        <a th:if="${advisory.url != null}" th:href="${advisory.url}" th:text="${advisory.id}" href="#" style="color:#3f51b5;">GHSA-xxxx</a>
+                                        <span th:if="${advisory.url == null}" th:text="${advisory.id}">GHSA-xxxx</span>
+                                        <span th:text="${advisory.summary}">Summary</span>
+                                    </div>
+                                    <div th:if="${finding.eol != null}" style="padding-top:4px;color:#b71c1c;">
+                                        End of life: <span th:text="${finding.eol.product + ' ' + finding.eol.cycle}">nodejs 16</span>
+                                        <span th:if="${finding.eol.eolDate != null}" th:text="${'since ' + finding.eol.eolDate}">since 2023-09-11</span>
+                                    </div>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding-bottom:24px;">
+                        <a th:href="${link}" href="#"
+                           style="display:inline-block;background-color:#3f51b5;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:4px;font-size:16px;">
+                            Open in Kasper
+                        </a>
+                    </td>
+                </tr>
+                <tr th:replace="~{mail/notification-fragments :: footer}"></tr>
+            </table>
+        </td>
+    </tr>
+</table>
+</body>
+</html>

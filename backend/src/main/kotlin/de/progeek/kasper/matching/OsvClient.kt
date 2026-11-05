@@ -1,0 +1,161 @@
+package de.progeek.kasper.matching
+
+import de.progeek.kasper.config.KasperProperties
+import org.springframework.http.MediaType
+import org.springframework.stereotype.Component
+import org.springframework.web.client.HttpClientErrorException
+import org.springframework.web.client.RestClient
+import org.springframework.web.client.RestClientException
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import java.time.Instant
+import java.time.format.DateTimeParseException
+
+/** OSV package ecosystems Kasper matches. Ingest writes these exact names into `technology.ecosystem`. */
+object OsvEcosystems {
+    val ALL: Set<String> = setOf("npm", "Maven", "PyPI", "Go", "crates.io")
+}
+
+data class OsvQuery(val ecosystem: String, val name: String, val version: String)
+
+/** A vulnerability reference from `querybatch` (only id and modification time). */
+data class OsvVulnRef(val id: String, val modified: Instant?)
+
+/** A line of `<ecosystem>/modified_id.csv`. */
+data class OsvFeedEntry(val modified: Instant, val id: String)
+
+/**
+ * Thin adapter for the OSV.dev API (`kasper.osv.base-url`) and the GCS vulnerability export
+ * (`kasper.osv.feed-base-url`). Timeouts come from `spring.http.clients.*`.
+ */
+@Component
+class OsvClient(
+    builder: RestClient.Builder,
+    properties: KasperProperties,
+    private val jsonMapper: JsonMapper,
+) {
+    private val api = builder.clone().baseUrl(properties.osv.baseUrl.trimEnd('/')).build()
+    private val feed = builder.clone().baseUrl(properties.osv.feedBaseUrl.trimEnd('/')).build()
+
+    /**
+     * Runs `POST /v1/querybatch` for all [queries] (at most [MAX_BATCH] per request), following each query's
+     * `next_page_token`. Returns the vulnerability references per query, in query order.
+     */
+    fun queryBatch(queries: List<OsvQuery>): List<List<OsvVulnRef>> {
+        val results = List(queries.size) { mutableListOf<OsvVulnRef>() }
+        queries.indices.chunked(MAX_BATCH).forEach { chunk ->
+            var pending: List<Pair<Int, String?>> = chunk.map { it to null }
+            var pages = 0
+            while (pending.isNotEmpty()) {
+                check(pages++ < MAX_PAGES) { "OSV querybatch returned more than $MAX_PAGES pages" }
+                val body = mapOf(
+                    "queries" to pending.map { (index, pageToken) ->
+                        val query = queries[index]
+                        buildMap {
+                            put("package", mapOf("ecosystem" to query.ecosystem, "name" to query.name))
+                            put("version", query.version)
+                            if (pageToken != null) put("page_token", pageToken)
+                        }
+                    },
+                )
+                val response = api.post()
+                    .uri("/v1/querybatch")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .body(jsonMapper.writeValueAsString(body))
+                    .retrieve()
+                    .body(String::class.java)
+                    ?: throw RestClientException("Empty OSV querybatch response")
+                val resultNodes = jsonMapper.readTree(response).path("results")
+                val next = mutableListOf<Pair<Int, String?>>()
+                pending.forEachIndexed { position, (index, _) ->
+                    val result = resultNodes.path(position)
+                    result.path("vulns").forEach { vuln ->
+                        val id = vuln.path("id").textOrNull() ?: return@forEach
+                        results[index] += OsvVulnRef(id, parseInstantOrNull(vuln.path("modified").textOrNull()))
+                    }
+                    result.path("next_page_token").textOrNull()?.takeIf { it.isNotBlank() }?.let { next += index to it }
+                }
+                pending = next
+            }
+        }
+        return results
+    }
+
+    /** `GET /v1/vulns/{id}`; null if OSV doesn't know the id (404). */
+    fun fetchVulnerability(id: String): JsonNode? {
+        val body = try {
+            api.get().uri("/v1/vulns/{id}", id).accept(MediaType.APPLICATION_JSON).retrieve().body(String::class.java)
+        } catch (ex: HttpClientErrorException.NotFound) {
+            null
+        } ?: return null
+        return jsonMapper.readTree(body)
+    }
+
+    /**
+     * Streams `{feed}/{ecosystem}/modified_id.csv` and returns the entries modified after [after].
+     *
+     * The real feed is ordered newest first (verified 2026-11-05). Reading stops early at the first entry not newer
+     * than [after] once at least one newer entry was seen and the order has been non-increasing so far; if any
+     * out-of-order line shows up, the whole file is read so either ordering yields the same result.
+     * Also returns the newest timestamp seen. With [after] = null (first run) no entries are collected and the
+     * whole file is scanned for its newest timestamp.
+     */
+    fun modifiedSince(ecosystem: String, after: Instant?): OsvFeedChanges =
+        feed.get().uri("/{ecosystem}/modified_id.csv", ecosystem).exchange { _, response ->
+            if (!response.statusCode.is2xxSuccessful) {
+                throw RestClientException("OSV feed for $ecosystem returned ${response.statusCode.value()}")
+            }
+            val entries = mutableListOf<OsvFeedEntry>()
+            var newest: Instant? = null
+            var previous: Instant? = null
+            var descending = true
+            var sawNewer = false
+            response.body.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                for (line in lines) {
+                    val entry = parseFeedLine(line) ?: continue
+                    if (previous != null && entry.modified > previous) descending = false
+                    previous = entry.modified
+                    if (newest == null || entry.modified > newest) newest = entry.modified
+                    if (after == null) continue // first run: only the newest timestamp is needed
+                    if (entry.modified > after) {
+                        entries += entry
+                        sawNewer = true
+                    } else if (descending && sawNewer) {
+                        break
+                    }
+                }
+            }
+            OsvFeedChanges(entries, newest)
+        }
+
+    private fun parseFeedLine(line: String): OsvFeedEntry? {
+        val comma = line.indexOf(',')
+        if (comma <= 0) return null
+        val modified = parseInstantOrNull(line.substring(0, comma).trim()) ?: return null
+        val id = line.substring(comma + 1).trim().takeIf { it.isNotEmpty() } ?: return null
+        return OsvFeedEntry(modified, id)
+    }
+
+    companion object {
+        const val MAX_BATCH = 1000
+        private const val MAX_PAGES = 100
+    }
+}
+
+data class OsvFeedChanges(val entries: List<OsvFeedEntry>, val newest: Instant?)
+
+internal fun parseInstantOrNull(value: String?): Instant? =
+    value?.let {
+        try {
+            Instant.parse(it)
+        } catch (ex: DateTimeParseException) {
+            null
+        }
+    }
+
+internal fun JsonNode.textOrNull(): String? = when {
+    isString -> stringValue()
+    isNumber -> asString()
+    else -> null
+}
