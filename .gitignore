@@ -54,3 +54,6 @@ logs/
 ._*
 Thumbs.db
 desktop.ini
+
+# --- Misplaced agent memory (doubled path) ---
+.claude/.claude/
