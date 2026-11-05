@@ -21,6 +21,9 @@ versions after the push.
 
 ```sh
 direnv allow          # load dev environment variables from .envrc
+just dev              # everything below in one terminal; Ctrl+C stops the apps
+
+# or step by step:
 just up               # start Postgres (:5731) and Mailpit (:1025 SMTP, :8025 UI)
 just backend-run      # backend on http://localhost:8080
 just frontend-dev     # frontend on http://localhost:5173 (proxies /api and /hook to :8080)

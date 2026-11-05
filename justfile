@@ -20,6 +20,34 @@ down:
 logs:
     docker compose logs -f --tail=100
 
+# --- Dev ---
+
+# Start Postgres + Mailpit, then backend (:8080) and frontend (:5173) together; Ctrl+C stops both
+dev: up
+    #!/usr/bin/env bash
+    set -euo pipefail
+    : "${DATABASE_URL:?env from .envrc is missing; run 'direnv allow' in the repo root}"
+    root={{ quote(justfile_directory()) }}
+    [ -d "$root/frontend/node_modules" ] || (cd "$root/frontend" && npm ci)
+    pgids=()
+    # Each app runs in its own session/process group so the whole tree can be stopped at once.
+    start() {
+        local name="$1" dir="$2"; shift 2
+        setsid bash -c 'cd "$1" && shift && "$@" 2>&1 | sed -u "s/^/[$0] /"' "$name" "$dir" "$@" &
+        pgids+=("$!")
+    }
+    stop() {
+        trap - EXIT INT TERM
+        for pgid in "${pgids[@]}"; do kill -TERM -- "-$pgid" 2>/dev/null || true; done
+        wait 2>/dev/null || true
+    }
+    trap stop EXIT INT TERM
+    start backend "$root/backend" ./gradlew bootRun
+    start frontend "$root/frontend" npm run dev
+    echo "dev: backend http://localhost:8080 | frontend http://localhost:5173 | mailpit http://localhost:8025" >&2
+    # If either app exits, stop the other too.
+    wait -n
+
 # --- Backend (Kotlin / Spring Boot) ---
 
 # Run the backend on :8080
