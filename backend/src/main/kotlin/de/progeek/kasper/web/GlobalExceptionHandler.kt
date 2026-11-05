@@ -10,9 +10,11 @@ import org.springframework.security.core.AuthenticationException
 import org.springframework.validation.FieldError
 import org.springframework.web.ErrorResponse
 import org.springframework.web.bind.MethodArgumentNotValidException
+import org.springframework.web.bind.MissingServletRequestParameterException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.HandlerMethodValidationException
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 
 /** Maps every exception that reaches MVC to the [ApiError] format. */
 @RestControllerAdvice
@@ -44,6 +46,17 @@ class GlobalExceptionHandler {
     fun handleUnreadable(ex: HttpMessageNotReadableException): ResponseEntity<ApiError> =
         // Never echo parser details: they may contain parts of the request body.
         validationFailed("Malformed or incomplete request body")
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException::class)
+    fun handleTypeMismatch(ex: MethodArgumentTypeMismatchException): ResponseEntity<ApiError> {
+        // Don't echo the rejected value, only the parameter name and the expected type.
+        val expected = ex.requiredType?.simpleName ?: "a different type"
+        return validationFailed("${ex.name}: must be of type $expected")
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException::class)
+    fun handleMissingParameter(ex: MissingServletRequestParameterException): ResponseEntity<ApiError> =
+        validationFailed("${ex.parameterName}: required parameter is missing")
 
     @ExceptionHandler(AuthenticationException::class)
     fun handleAuthentication(ex: AuthenticationException): ResponseEntity<ApiError> =

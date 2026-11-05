@@ -57,3 +57,6 @@ desktop.ini
 
 # --- Misplaced agent memory (doubled path) ---
 .claude/.claude/
+
+# --- Claude Code agent worktrees ---
+.claude/worktrees/
