@@ -1,2 +1,4 @@
-- [Backend gotchas](backend-gotchas.md) — JdbcClient null typing, Jackson 3 JsonNode, Kotlin @Valid on lists, external API test stub, worktree bash sandbox limits
+- [Backend gotchas](backend-gotchas.md) — JdbcClient nulls, Jackson 3, @Valid lists, API stub, sandbox limits, Docker build context, env-mapping tests, XFF
 - [Backend test gotchas](backend_test_gotchas.md) — firewall 400 on traversal, context forking, JsonPath/hamcrest in Kotlin, global technology rows
+- [Tooling gotchas](tooling-gotchas.md) — just positional params, compose :? in overlays/down, empty env vs Spring defaults, dry-run bash -n
+- [Frontend docker gotchas](frontend-docker-gotchas.md) — MSW tree-shaking needs literal DEV guard, tmpfs uid for nginx, firewall blocks container->host

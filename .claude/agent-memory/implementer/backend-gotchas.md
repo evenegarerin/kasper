@@ -24,3 +24,15 @@ Gotchas in `backend/` (Spring Boot 4.1, Kotlin 2.2, Jackson 3), learned 2026-11-
 
 **Why:** each cost a compile/test round trip.
 **How to apply:** check these first when writing JdbcClient repositories, DTO validation or integration tests here.
+
+Container/config gotchas (learned 2026-11-05, prod image task):
+- Image is built from the REPO ROOT (`docker build -f backend/Dockerfile .`) because processResources pulls
+  `../schema/scan-v1.json`; context filter is `backend/Dockerfile.dockerignore` (allowlist).
+- `eclipse-temurin:*-jre-noble` ships curl and wget, so HEALTHCHECK can use curl.
+- `ApplicationContextRunner` environments include OS env vars (direnv exports leak in): remove
+  `systemEnvironment`/`systemProperties` sources in an initializer when testing env-var mapping.
+  For full `SpringApplication.run` tests, pass values as `--KEY=value` args (they outrank OS env).
+- Kotlin: `SpringApplication.webApplicationType` is read-only from Kotlin; call `setWebApplicationType(...)`.
+- `server.forward-headers-strategy=framework` takes the LEFT-most X-Forwarded-For as remoteAddr: the proxy must
+  overwrite the header (`$remote_addr`), not append to it, or rate limits are spoofable.
+- `spring.mail.username: ${SMTP_USERNAME:}` binds to "" (not null) when unset.
