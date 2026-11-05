@@ -1,0 +1,128 @@
+package de.progeek.kasper.matching
+
+import de.progeek.kasper.notification.NotificationKind
+import de.progeek.kasper.notification.NotificationMode
+import org.junit.jupiter.api.Test
+import tools.jackson.databind.JsonNode
+import org.springframework.beans.factory.annotation.Autowired
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class OsvJobsIntegrationTest : TechnologyGraphTest() {
+
+    @Autowired
+    lateinit var jobs: OsvJobs
+
+    private fun cursor(name: String): String? =
+        jdbc.sql("SELECT value FROM job_cursor WHERE name = :n").param("n", name).query(String::class.java).optional().orElse(null)
+
+    private fun serveFeed(ecosystem: String, vararg lines: String) {
+        stub.on("GET", "/osv-feed/$ecosystem/modified_id.csv") {
+            ExternalApiStub.Response(200, lines.joinToString("\n", postfix = "\n"), "text/csv")
+        }
+    }
+
+    @Test
+    fun `feed job initializes the cursor, then alerts only affected users for new ids`() {
+        jdbc.sql("DELETE FROM job_cursor WHERE name = 'osv:crates.io'").update()
+        val crate = unique("crate")
+        val otherCrate = unique("crate")
+        val affectedVersion = technology("package", "crates.io", crate, "1.0.0")
+        val fixedVersion = technology("package", "crates.io", crate, "2.0.0")
+        val unrelated = technology("package", "crates.io", otherCrate, "1.0.0")
+
+        val alice = createUser()
+        val aliceRepo = createRepository(alice.id, "github.com/alice/${unique("svc")}")
+        val aliceBranch = createBranch(aliceRepo, "develop")
+        use(aliceBranch, affectedVersion)
+        val bob = createUser()
+        use(createBranch(createRepository(bob.id)), fixedVersion)
+        val carol = createUser()
+        use(createBranch(createRepository(carol.id)), unrelated)
+        val dave = createUser() // affected, but notifications are off
+        val daveRepo = createRepository(dave.id)
+        use(createBranch(daveRepo), affectedVersion)
+        setMode(dave.id, daveRepo, NotificationMode.OFF)
+
+        val oldId = "RUSTSEC-${unique("old")}"
+        val newId = "RUSTSEC-${unique("new")}"
+
+        // First run: only the cursor is set, nothing is fetched.
+        serveFeed("crates.io", "2026-11-01T10:00:00Z,$oldId", "2026-10-01T10:00:00Z,RUSTSEC-older")
+        jobs.processFeeds()
+        assertEquals("2026-11-01T10:00:00Z", cursor("osv:crates.io"))
+        assertEquals(emptyList(), requestsTo("GET", "/osv/v1/vulns/$oldId"))
+        assertEquals(emptyList(), notificationsOf(alice.id))
+
+        // Second run: the new id (newest first, like the real feed) is processed.
+        serveFeed(
+            "crates.io",
+            "2026-11-02T10:00:00.500Z,$newId",
+            "2026-11-01T10:00:00Z,$oldId",
+            "2026-10-01T10:00:00Z,RUSTSEC-older",
+        )
+        serveVulns(mapOf(newId to vulnJson(newId, crate, ecosystem = "crates.io", severity = "CRITICAL")))
+        serveQueryBatch { pkg, version -> if (pkg == crate && version == "1.0.0") listOf(newId to "2026-11-02T10:00:00.500Z") else emptyList() }
+        jobs.processFeeds()
+
+        assertEquals("2026-11-02T10:00:00.500Z", cursor("osv:crates.io"))
+        assertEquals(emptyList(), requestsTo("GET", "/osv/v1/vulns/$oldId"))
+        assertEquals(listOf(newId), advisoryLinks(affectedVersion))
+
+        val alerts = notificationsOf(alice.id)
+        assertEquals(listOf(NotificationKind.ALERT), alerts.map { it.kind })
+        val item = alerts.single().payload.path("items").single()
+        assertEquals("vulnerability", item.path("type").asString())
+        assertEquals(aliceRepo, item.path("repositoryId").asLong())
+        assertEquals(aliceBranch, item.path("branchId").asLong())
+        assertTrue(item.path("repoName").asString().startsWith("alice/svc-"))
+        assertEquals("develop", item.path("branchName").asString())
+        assertEquals(crate, item.path("technology").path("name").asString())
+        assertEquals("1.0.0", item.path("technology").path("version").asString())
+        assertEquals("crates.io", item.path("technology").path("ecosystem").asString())
+        assertEquals(newId, item.path("advisory").path("id").asString())
+        assertEquals("CRITICAL", item.path("advisory").path("severity").asString())
+        assertEquals("https://example.test/advisory/$newId", item.path("advisory").path("url").asString())
+        assertEquals(emptyList(), notificationsOf(bob.id))
+        assertEquals(emptyList(), notificationsOf(carol.id))
+        assertEquals(emptyList(), notificationsOf(dave.id))
+
+        // A failing run leaves the cursor where it was.
+        val failingId = "RUSTSEC-${unique("fail")}"
+        serveFeed("crates.io", "2026-11-03T10:00:00Z,$failingId", "2026-11-02T10:00:00.500Z,$newId")
+        stub.on("GET", "/osv/v1/vulns/$failingId") { ExternalApiStub.Response(500, "{}") }
+        jobs.processFeeds()
+        assertEquals("2026-11-02T10:00:00.500Z", cursor("osv:crates.io"))
+    }
+
+    @Test
+    fun `recheck job re-matches technologies not checked for a week`() {
+        val name = unique("stale")
+        val stale = npm(name, "1.0.0")
+        val fresh = npm(name, "1.0.1")
+        val now = Instant.now()
+        listOf(stale to now.minus(30, ChronoUnit.DAYS), fresh to now.minus(1, ChronoUnit.DAYS)).forEach { (id, checkedAt) ->
+            jdbc.sql("UPDATE technology SET last_checked_at = :at WHERE id = :id")
+                .param("at", checkedAt.atOffset(ZoneOffset.UTC)).param("id", id).update()
+        }
+        val user = createUser()
+        use(createBranch(createRepository(user.id)), stale, fresh)
+        val ghsa = "GHSA-${unique("r")}"
+        serveQueryBatch { pkg, _ -> if (pkg == name) listOf(ghsa to "2026-05-01T00:00:00Z") else emptyList() }
+        serveVulns(mapOf(ghsa to vulnJson(ghsa, name)))
+
+        val matches = jobs.recheckStaleTechnologies(OsvJobs.RECHECK_LIMIT)
+
+        assertTrue(matches.any { it.technologyId == stale && it.advisoryId == ghsa })
+        assertTrue(matches.none { it.technologyId == fresh })
+        assertEquals(listOf(ghsa), advisoryLinks(stale))
+        assertEquals(emptyList(), advisoryLinks(fresh))
+        assertTrue(lastCheckedAt(stale)!!.toInstant().isAfter(now.minusSeconds(60)))
+        val alert = notificationsOf(user.id).single()
+        assertEquals(NotificationKind.ALERT, alert.kind)
+        assertEquals(listOf(stale), alert.payload.path("items").values().map { node: JsonNode -> node.path("technology").path("id").asLong() })
+    }
+}

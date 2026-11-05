@@ -1,0 +1,1 @@
+- [Backend gotchas](backend-gotchas.md) — JdbcClient null typing, Jackson 3 JsonNode, Kotlin @Valid on lists, external API test stub
