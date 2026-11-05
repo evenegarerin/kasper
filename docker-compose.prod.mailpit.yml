@@ -1,0 +1,41 @@
+# Optional override for local smoke tests of the production stack: adds Mailpit and points the
+# backend at it instead of a real SMTP relay. Never use this in production.
+#
+#   docker compose -f docker-compose.prod.yml -f docker-compose.prod.mailpit.yml up -d --wait
+#
+# The base file still interpolates its required variables (SMTP_HOST, ...), so they must be set
+# to something (fake values are fine); the values below win for the backend. `just prod-smoke`
+# does all of this for you.
+services:
+  mailpit:
+    image: axllent/mailpit:v1.33.0
+    # No host port by default; inspect mail with
+    #   docker compose ... exec mailpit wget -qO- http://localhost:8025/api/v1/messages
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    # Same hardening as the real services: unprivileged, read-only, messages kept under /tmp.
+    user: "65534:65534"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  backend:
+    environment:
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_AUTH: "false"
+      SMTP_STARTTLS: "false"
+      SMTP_SSL: "false"
+    depends_on:
+      mailpit:
+        condition: service_healthy

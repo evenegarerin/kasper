@@ -84,6 +84,77 @@ hook-hash VERSION="v1":
     # Same as the snippet: command substitution strips trailing newlines before hashing.
     printf '%s' "$(cat "$file")" | sha256sum | cut -d' ' -f1
 
+# --- Production (Docker) ---
+
+# Build kasper-backend:TAG and kasper-frontend:TAG (hook URL from $KASPER_PUBLIC_URL)
+docker-build TAG="local":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tag={{ quote(TAG) }}
+    [ -f dist/hook/v1.sh ] || { echo "docker-build: dist/hook/v1.sh is missing; run 'just hook-release' first" >&2; exit 1; }
+    public_url="${KASPER_PUBLIC_URL:-http://localhost:5780}"
+    public_url="${public_url%/}"
+    hook_sha256="$(just hook-hash v1)"
+    echo "docker-build: VITE_HOOK_URL=$public_url/hook/v1.sh VITE_HOOK_SHA256=$hook_sha256" >&2
+    docker build -f backend/Dockerfile -t "kasper-backend:$tag" .
+    docker build \
+        --build-arg "VITE_HOOK_URL=$public_url/hook/v1.sh" \
+        --build-arg "VITE_HOOK_SHA256=$hook_sha256" \
+        -t "kasper-frontend:$tag" frontend
+
+# Start the production stack with images tagged TAG (env from the deploy shell, waits until healthy)
+prod-up TAG="local":
+    TAG={{ quote(TAG) }} docker compose -f docker-compose.prod.yml up -d --wait --pull never
+
+# Stop the production stack (keeps the pgdata-prod volume)
+prod-down:
+    docker compose -f docker-compose.prod.yml down
+
+# Follow logs of the production stack
+prod-logs:
+    docker compose -f docker-compose.prod.yml logs -f --tail=100
+
+# Smoke-test images tagged TAG in a throwaway prod stack with Mailpit and fake secrets
+prod-smoke TAG="local":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -f dist/hook/v1.sh ] || { echo "prod-smoke: dist/hook/v1.sh is missing; run 'just hook-release' first" >&2; exit 1; }
+    port="${KASPER_SMOKE_PORT:-5781}"
+    base="http://127.0.0.1:$port"
+    # Own project name, so a real kasper-prod stack on this host is never touched.
+    compose=(docker compose -p kasper-prod-smoke -f docker-compose.prod.yml -f docker-compose.prod.mailpit.yml)
+    # Obviously fake values; SMTP_* are overridden by the Mailpit file but must still be set.
+    export TAG={{ quote(TAG) }}
+    export KASPER_HTTP_PORT="$port"
+    export DATABASE_USERNAME="kasper"
+    export DATABASE_PASSWORD="smoke-fake-db-password"
+    export SMTP_HOST="mailpit" SMTP_PORT="1025"
+    export MAIL_FROM="kasper-smoke@example.com"
+    export APP_BASE_URL="$base"
+    export SESSION_COOKIE_SECURE="false"
+    unset SMTP_USERNAME SMTP_PASSWORD SMTP_SSL MAIL_REPLY_TO
+    # The smoke project's volume is throwaway, so removing it on teardown is safe.
+    cleanup() { "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true; }
+    trap cleanup EXIT
+    if ! "${compose[@]}" up -d --wait --pull never; then
+        "${compose[@]}" logs --tail=100 >&2 || true
+        echo "prod-smoke: stack did not become healthy" >&2
+        exit 1
+    fi
+    echo "prod-smoke: GET /healthz" >&2
+    curl -fsS -o /dev/null "$base/healthz"
+    echo "prod-smoke: GET /api/csrf" >&2
+    curl -fsS -o /dev/null "$base/api/csrf"
+    echo "prod-smoke: GET /hook/v1.sh (hash check)" >&2
+    # Same semantics as hook-hash and the pre-push snippet: hash with trailing newlines stripped.
+    actual="$(printf '%s' "$(curl -fsS "$base/hook/v1.sh")" | sha256sum | cut -d' ' -f1)"
+    expected="$(just hook-hash v1)"
+    if [ "$actual" != "$expected" ]; then
+        echo "prod-smoke: /hook/v1.sh hash mismatch (got $actual, expected $expected)" >&2
+        exit 1
+    fi
+    echo "prod-smoke: OK" >&2
+
 # --- Aggregate ---
 
 # Run all tests (backend, frontend, scanner)

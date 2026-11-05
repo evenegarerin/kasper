@@ -89,3 +89,124 @@ version and `expected_hash` with the output of `just hook-hash <version>` for th
 
 The hash is computed over the script with trailing newlines stripped (shell command substitution
 does that), which is exactly what `just hook-hash` does.
+
+## Deployment & production mail
+
+Production runs as a container stack defined in `docker-compose.prod.yml` (compose project
+`kasper-prod`, separate from the dev stack): Postgres, the backend and the frontend (nginx).
+There is no Mailpit; the backend sends through a real SMTP relay.
+
+### Build and run
+
+```sh
+just hook-release                                  # dist/hook/v1.sh + scanner binaries (once per hook version)
+KASPER_PUBLIC_URL=https://kasper.example.com \
+  just docker-build "$(git rev-parse --short HEAD)"
+just prod-up "$(git rev-parse --short HEAD)"       # waits until all services are healthy
+just prod-logs                                     # follow logs
+just prod-down                                     # stop (the pgdata-prod volume is kept)
+```
+
+- `just docker-build <tag>` builds `kasper-backend:<tag>` (context: repo root) and
+  `kasper-frontend:<tag>` (context: `frontend/`). The frontend bakes in the hook snippet URL
+  (`$KASPER_PUBLIC_URL/hook/v1.sh`, default `http://localhost:5780`) and its hash from
+  `just hook-hash`, so it fails if `dist/hook/v1.sh` does not exist yet.
+- `just prod-up` reads all settings from the environment of the deploy shell (see the
+  "Production" block in `.envrc`) and never pulls images; build or load them first. `TAG`
+  defaults to `local`.
+- `just prod-smoke <tag>` starts a throwaway copy of the stack (project `kasper-prod-smoke`,
+  port `127.0.0.1:5781`) with `docker-compose.prod.mailpit.yml` and fake secrets, checks
+  `/healthz`, `/api/csrf` and the hash of `/hook/v1.sh`, then removes it again. Use it before
+  deploying a new tag.
+
+**Hook releases are mounted, not baked in.** `dist/hook/` is mounted read-only at `/app/hook` in
+the backend. Released hook versions are immutable and pinned by hash in every developer's
+pre-push snippet, so they must survive image rebuilds and rollbacks unchanged. Keep `dist/hook/`
+on the server (or back it up) and only ever add new versions to it.
+
+**TLS terminates upstream.** Only the frontend publishes a port, and only on loopback
+(`127.0.0.1:${KASPER_HTTP_PORT:-5780}`). Put a reverse proxy or ingress in front of it that
+terminates HTTPS for the public hostname and forwards to that port. Postgres and the backend have
+no host ports; nginx proxies `/api/` and `/hook/` to the backend. Session cookies are `Secure` by
+default in this stack, so the site must be served over HTTPS.
+
+**Forwarded headers are trusted only from `TRUSTED_PROXY_CIDR`.** nginx takes the client IP from
+`X-Forwarded-For` and the original scheme from `X-Forwarded-Proto` (which drives HSTS and what the
+backend is told) only when the request's direct peer is inside `TRUSTED_PROXY_CIDR`. It then sends
+the backend a single, overwritten `X-Forwarded-For`, which the login and ingest rate limiters key
+on. The default `127.0.0.1/32` trusts no upstream: every request is attributed to the address
+nginx sees. Set it to the TLS terminator's address or range as seen from inside the frontend
+container (for a reverse proxy on the same host, usually the compose network's gateway, e.g.
+`172.18.0.1/32`; check with `docker network inspect kasper-prod_default`). Never set it wider than
+necessary: anyone inside that range can choose the client IP the backend sees.
+
+**Backend memory.** The backend has `mem_limit: 1g`; the JVM sizes its heap at 75% of the
+container limit (`-XX:MaxRAMPercentage=75`), i.e. about 768 MB. Raise the limit in
+`docker-compose.prod.yml` to give it more heap. `stop_grace_period` is 30 s, above the backend's
+20 s graceful-shutdown phase, so in-flight requests finish on `prod-down`.
+
+Containers run as non-root users (Postgres uid 70, backend uid 10001, nginx uid 101) with
+read-only root filesystems, all capabilities dropped and `no-new-privileges`; writable paths are
+the Postgres data volume and tmpfs mounts (`/tmp` and `/var/run/postgresql` in Postgres; `/tmp` in
+the backend; `/tmp`, `/var/cache/nginx`, `/var/run` and `/etc/nginx/conf.d` in the frontend, where
+nginx renders its config from templates at startup).
+
+### Environment variables
+
+`DATABASE_URL` is fixed by the compose file (`jdbc:postgresql://postgres:5432/kasper`).
+
+| Variable | Required | Notes |
+|---|---|---|
+| `DATABASE_USERNAME` / `DATABASE_PASSWORD` | yes | Also used to initialise the Postgres container |
+| `SMTP_HOST` / `SMTP_PORT` | yes | Your SMTP relay |
+| `MAIL_FROM` | yes | Sender address, on a domain you control (see deliverability) |
+| `APP_BASE_URL` | yes | Public HTTPS URL, used for links in emails |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | no | Credentials for the relay |
+| `SMTP_AUTH` | no | `true` to authenticate (default `false`) |
+| `SMTP_STARTTLS` | no | `true` to upgrade with STARTTLS, typically on port 587 |
+| `SMTP_SSL` | no | `true` for implicit TLS, typically on port 465 |
+| `MAIL_REPLY_TO` | no | Reply-To address for report emails |
+| `SESSION_COOKIE_SECURE` | no | Defaults to `true` in the prod stack |
+| `TAG` | no | Image tag for `prod-up` (default `local`) |
+| `KASPER_HTTP_PORT` | no | Loopback port of the frontend (default `5780`) |
+| `TRUSTED_PROXY_CIDR` | no | Address or range of the TLS terminator, the only peer allowed to set `X-Forwarded-For`/`-Proto` (default `127.0.0.1/32`: trust no upstream) |
+| `KASPER_PUBLIC_URL` | no | Public URL baked into the frontend by `docker-build` (default `http://localhost:5780`) |
+
+### SMTP
+
+Any provider or self-hosted relay works. Use one of the two standard setups:
+
+```sh
+# Submission with STARTTLS
+SMTP_HOST=smtp.mail-provider.example SMTP_PORT=587 SMTP_AUTH=true SMTP_STARTTLS=true
+
+# Implicit TLS (SMTPS)
+SMTP_HOST=smtp.mail-provider.example SMTP_PORT=465 SMTP_AUTH=true SMTP_SSL=true
+```
+
+Do not set both `SMTP_STARTTLS` and `SMTP_SSL`.
+
+### Deliverability checklist
+
+- Send from a dedicated subdomain (e.g. `MAIL_FROM=kasper@mail.example.com`), so Kasper's
+  reputation is separate from your main domain's mail.
+- **SPF:** a TXT record on that domain that authorises your relay.
+- **DKIM:** sign with your relay and publish its public key as instructed by the provider.
+- **DMARC:** a `_dmarc` TXT record (start with `p=none` and reports, then tighten to
+  `quarantine`/`reject`).
+- **Bounces:** route bounces and complaints to a monitored mailbox or your provider's webhook, and
+  stop mailing addresses that hard-bounce.
+- `List-Unsubscribe` headers are added to report emails automatically.
+
+### Secrets in OpenBao
+
+Production values live in OpenBao (KV mount `secret`) and reach the stack only as environment
+variables of the deploy shell; nothing secret is committed.
+
+| Path | Fields |
+|---|---|
+| `kasper/database` | `username`, `password` |
+| `kasper/smtp` | `host`, `port`, `username`, `password`, `from` |
+| `kasper/app` | `base_url` |
+
+The commented "Production" block in `.envrc` shows the `bao kv get` commands.
