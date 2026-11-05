@@ -1,15 +1,20 @@
 import { useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
+import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
+import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import { SimpleTreeView } from '@mui/x-tree-view/SimpleTreeView';
 import { TreeItem } from '@mui/x-tree-view/TreeItem';
 import type { TechnologyGraph, TechnologyNode } from '../../api/types';
+import { EmptyState } from '../../components/EmptyState';
+import { KindIcon } from '../../components/KindIcon';
+import { EolBadge, SeverityBadge } from '../../components/SeverityBadge';
 import { fonts } from '../../theme/theme';
 import { buildDependencyTree, collectKeys, type DependencyTreeItem } from './dependencyTree';
-import { highestSeverity, isEol, isVulnerable, kindLabel } from './technology';
+import { highestSeverity, isEol, isVulnerable } from './technology';
 
 interface DependencyTreeProps {
   graph: TechnologyGraph;
@@ -17,58 +22,32 @@ interface DependencyTreeProps {
   onSelect: (nodeId: number) => void;
 }
 
-function FindingTag({ children, color }: { children: string; color: 'error.main' | 'warning.main' }) {
+function RefNote({ children }: { children: string }) {
   return (
-    <Box
-      component="span"
-      sx={{
-        fontSize: 12,
-        fontWeight: 650,
-        color,
-        border: 1,
-        borderColor: color,
-        borderRadius: 1,
-        px: 0.75,
-        lineHeight: '18px',
-        whiteSpace: 'nowrap',
-      }}
-    >
+    <Typography component="span" sx={{ fontSize: 12, color: 'text.secondary', fontStyle: 'italic', whiteSpace: 'nowrap' }}>
       {children}
-    </Box>
+    </Typography>
   );
 }
 
 function NodeLabel({ node, refType }: { node: TechnologyNode; refType: DependencyTreeItem['ref'] }) {
-  const severity = highestSeverity(node.advisories);
+  const vulnerable = isVulnerable(node);
+  const eol = isEol(node);
   return (
-    <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', py: 0.25 }}>
-      <Typography component="span" sx={{ fontWeight: node.direct ? 650 : 500, fontSize: 14 }}>
+    <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', py: 0.5, minWidth: 0 }}>
+      <Box sx={{ display: 'inline-flex', color: vulnerable || eol ? 'text.primary' : 'text.secondary', '& svg': { fontSize: 17 } }}>
+        <KindIcon kind={node.kind} labelled />
+      </Box>
+      <Typography component="span" sx={{ fontWeight: node.direct ? 650 : 500, fontSize: 14, wordBreak: 'break-word', minWidth: 0 }}>
         {node.name}
       </Typography>
       <Typography component="span" sx={{ fontFamily: fonts.mono, fontSize: 12.5, color: 'text.secondary' }}>
         {node.version}
       </Typography>
-      {node.kind !== 'package' ? (
-        <Typography component="span" sx={{ fontSize: 12, color: 'text.secondary' }}>
-          {kindLabel(node.kind)}
-        </Typography>
-      ) : null}
-      {isVulnerable(node) ? (
-        <FindingTag color="error.main">
-          {`${node.advisories.length} ${node.advisories.length === 1 ? 'advisory' : 'advisories'}${severity ? ` · ${severity.toLowerCase()}` : ''}`}
-        </FindingTag>
-      ) : null}
-      {isEol(node) ? <FindingTag color="warning.main">end of life</FindingTag> : null}
-      {refType === 'cycle' ? (
-        <Typography component="span" sx={{ fontSize: 12, color: 'text.secondary', fontStyle: 'italic' }}>
-          circular dependency
-        </Typography>
-      ) : null}
-      {refType === 'repeat' ? (
-        <Typography component="span" sx={{ fontSize: 12, color: 'text.secondary', fontStyle: 'italic' }}>
-          dependencies shown above
-        </Typography>
-      ) : null}
+      {vulnerable ? <SeverityBadge severity={highestSeverity(node.advisories)} count={node.advisories.length} /> : null}
+      {eol ? <EolBadge /> : null}
+      {refType === 'cycle' ? <RefNote>circular dependency</RefNote> : null}
+      {refType === 'repeat' ? <RefNote>dependencies shown above</RefNote> : null}
     </Stack>
   );
 }
@@ -105,26 +84,36 @@ export function DependencyTree({ graph, selectedNodeId, onSelect }: DependencyTr
 
   if (roots.length === 0) {
     return (
-      <Paper variant="outlined" sx={{ p: 4, textAlign: 'center' }}>
-        <Typography>This branch has no technologies recorded.</Typography>
-      </Paper>
+      <EmptyState
+        variant="plain"
+        align="center"
+        icon={<Inventory2OutlinedIcon />}
+        title="This branch has no technologies recorded."
+        description="The next push from this branch sends a fresh scan."
+      />
     );
   }
 
   return (
-    <Stack spacing={1.5}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-        <Typography variant="body2" color="text.secondary" sx={{ flexGrow: 1 }}>
+    <Box>
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        spacing={{ xs: 1, sm: 2 }}
+        sx={{ alignItems: { sm: 'center' }, px: { xs: 2, sm: 2.5 }, py: 1.5, borderBottom: 1, borderColor: 'divider' }}
+      >
+        <Typography variant="body2" color="text.secondary" sx={{ flexGrow: 1, maxWidth: 720 }}>
           Top level: direct dependencies and anything nothing else depends on. Use the arrow keys to move through the tree.
         </Typography>
-        <Button size="small" onClick={() => setExpanded(collectKeys(roots, Infinity))}>
-          Expand all
-        </Button>
-        <Button size="small" onClick={() => setExpanded([])}>
-          Collapse all
-        </Button>
+        <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
+          <Button size="small" variant="outlined" startIcon={<UnfoldMoreIcon />} onClick={() => setExpanded(collectKeys(roots, Infinity))}>
+            Expand all
+          </Button>
+          <Button size="small" variant="outlined" startIcon={<UnfoldLessIcon />} onClick={() => setExpanded([])}>
+            Collapse all
+          </Button>
+        </Stack>
       </Stack>
-      <Paper variant="outlined" sx={{ p: 1, overflowX: 'auto' }}>
+      <Box sx={{ px: { xs: 0.5, sm: 1.5 }, py: 1.5, overflowX: 'auto' }}>
         <SimpleTreeView
           aria-label="Dependency tree"
           expandedItems={expanded}
@@ -137,10 +126,23 @@ export function DependencyTree({ graph, selectedNodeId, onSelect }: DependencyTr
             if (nodeId !== undefined) onSelect(nodeId);
           }}
           expansionTrigger="iconContainer"
+          sx={{
+            '& .MuiTreeItem-content': {
+              borderRadius: 1.5,
+              py: 0.25,
+              transition: 'background-color 120ms ease-out',
+            },
+            '& .MuiTreeItem-groupTransition': {
+              ml: 1.5,
+              pl: 1,
+              borderLeft: 1,
+              borderColor: 'divider',
+            },
+          }}
         >
           {renderItems(roots, byId)}
         </SimpleTreeView>
-      </Paper>
-    </Stack>
+      </Box>
+    </Box>
   );
 }

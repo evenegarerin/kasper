@@ -1,31 +1,30 @@
 import type { ReactNode } from 'react';
-import Box from '@mui/material/Box';
-import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
+import { SectionCard } from '../../components/SectionCard';
 
 interface SettingsSectionProps {
   id: string;
   title: string;
   description: ReactNode;
+  icon?: ReactNode;
   action?: ReactNode;
+  /** Edge-to-edge body for tables and lists. */
+  disablePadding?: boolean;
   children: ReactNode;
 }
 
-export function SettingsSection({ id, title, description, action, children }: SettingsSectionProps) {
+/** A settings region: a SectionCard with an anchor id (e.g. /app/settings#tokens) that clears the sticky header. */
+export function SettingsSection({ id, title, description, icon, action, disablePadding, children }: SettingsSectionProps) {
   return (
-    <Box component="section" aria-labelledby={`${id}-title`} id={id} sx={{ scrollMarginTop: 80 }}>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'space-between', alignItems: { sm: 'flex-end' }, mb: 2 }}>
-        <Box>
-          <Typography id={`${id}-title`} variant="h5" component="h2">
-            {title}
-          </Typography>
-          <Typography color="text.secondary" variant="body2" sx={{ maxWidth: 640 }}>
-            {description}
-          </Typography>
-        </Box>
-        {action}
-      </Stack>
+    <SectionCard
+      id={id}
+      title={title}
+      description={description}
+      icon={icon}
+      action={action}
+      disablePadding={disablePadding}
+      sx={{ scrollMarginTop: 84 }}
+    >
       {children}
-    </Box>
+    </SectionCard>
   );
 }

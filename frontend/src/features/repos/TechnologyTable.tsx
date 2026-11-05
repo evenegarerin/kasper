@@ -1,11 +1,12 @@
 import { useState } from 'react';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import FormControl from '@mui/material/FormControl';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import InputAdornment from '@mui/material/InputAdornment';
 import InputLabel from '@mui/material/InputLabel';
 import Link from '@mui/material/Link';
 import MenuItem from '@mui/material/MenuItem';
-import Paper from '@mui/material/Paper';
 import Select from '@mui/material/Select';
 import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
@@ -18,12 +19,16 @@ import TablePagination from '@mui/material/TablePagination';
 import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import Button from '@mui/material/Button';
+import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import SearchIcon from '@mui/icons-material/Search';
+import SearchOffIcon from '@mui/icons-material/SearchOff';
 import type { TechnologyNode } from '../../api/types';
+import { EcosystemBadge } from '../../components/EcosystemBadge';
+import { EmptyState } from '../../components/EmptyState';
+import { KindIcon } from '../../components/KindIcon';
 import { fonts } from '../../theme/theme';
 import { TechnologyStatus } from './StatusCell';
-import { filterTechnologies, kindLabel, type TableFilters } from './technology';
+import { filterTechnologies, hasFindings, kindLabel, type TableFilters } from './technology';
 
 interface TechnologyTableProps {
   nodes: readonly TechnologyNode[];
@@ -33,6 +38,47 @@ interface TechnologyTableProps {
 }
 
 const ROWS_PER_PAGE = [25, 50, 100];
+
+/** Hidden on phones; the version moves under the name there. */
+const hideXs = { display: { xs: 'none', sm: 'table-cell' } } as const;
+const hideBelowMd = { display: { xs: 'none', md: 'table-cell' } } as const;
+
+export function KindTile({ kind, size = 32 }: { kind: string; size?: number }) {
+  return (
+    <Box
+      sx={{
+        display: 'inline-grid',
+        placeItems: 'center',
+        width: size,
+        height: size,
+        flexShrink: 0,
+        borderRadius: 2,
+        bgcolor: 'background.subtle',
+        border: 1,
+        borderColor: 'divider',
+        color: 'text.secondary',
+        '& svg': { fontSize: size * 0.56 },
+      }}
+    >
+      <KindIcon kind={kind} labelled />
+    </Box>
+  );
+}
+
+function DependencyType({ direct }: { direct: boolean }) {
+  return direct ? (
+    <Box
+      component="span"
+      sx={{ fontSize: 12, fontWeight: 650, px: 0.75, lineHeight: '20px', borderRadius: 1, border: 1, borderColor: 'dividerStrong', whiteSpace: 'nowrap' }}
+    >
+      Direct
+    </Box>
+  ) : (
+    <Typography variant="body2" component="span" color="text.secondary">
+      Transitive
+    </Typography>
+  );
+}
 
 export function TechnologyTable({ nodes, filters, onFiltersChange, onSelect }: TechnologyTableProps) {
   const [page, setPage] = useState(0);
@@ -52,8 +98,12 @@ export function TechnologyTable({ nodes, filters, onFiltersChange, onSelect }: T
   const filtered = filters.kind !== '' || filters.onlyFindings || filters.query !== '';
 
   return (
-    <Stack spacing={2}>
-      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'center' } }}>
+    <Box>
+      <Stack
+        direction={{ xs: 'column', md: 'row' }}
+        spacing={{ xs: 1.5, md: 2 }}
+        sx={{ alignItems: { md: 'center' }, px: { xs: 2, sm: 2.5 }, py: 2, borderBottom: 1, borderColor: 'divider' }}
+      >
         <TextField
           label="Search"
           placeholder="Name, version, ecosystem or purl"
@@ -61,7 +111,7 @@ export function TechnologyTable({ nodes, filters, onFiltersChange, onSelect }: T
           type="search"
           value={filters.query}
           onChange={(e) => update({ query: e.target.value })}
-          sx={{ maxWidth: { md: 360 } }}
+          sx={{ maxWidth: { md: 340 } }}
           slotProps={{
             input: {
               startAdornment: (
@@ -72,95 +122,134 @@ export function TechnologyTable({ nodes, filters, onFiltersChange, onSelect }: T
             },
           }}
         />
-        <FormControl size="small" sx={{ minWidth: 180 }}>
-          <InputLabel id="kind-filter-label">Kind</InputLabel>
-          <Select
-            labelId="kind-filter-label"
-            label="Kind"
-            value={filters.kind}
-            onChange={(e) => update({ kind: e.target.value })}
-          >
-            <MenuItem value="">All kinds</MenuItem>
-            {kinds.map((kind) => (
-              <MenuItem key={kind} value={kind}>
-                {kindLabel(kind)}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-        <FormControlLabel
-          control={<Switch checked={filters.onlyFindings} onChange={(e) => update({ onlyFindings: e.target.checked })} />}
-          label="Only with findings"
-        />
-        <Typography variant="body2" color="text.secondary" sx={{ ml: { md: 'auto' } }} role="status">
+        <Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', columnGap: 2, rowGap: 1 }}>
+          <FormControl size="small" sx={{ minWidth: 170, flex: { xs: '1 1 170px', md: '0 0 auto' } }}>
+            <InputLabel id="kind-filter-label" shrink>
+              Kind
+            </InputLabel>
+            <Select
+              labelId="kind-filter-label"
+              label="Kind"
+              notched
+              displayEmpty
+              value={filters.kind}
+              onChange={(e) => update({ kind: e.target.value })}
+            >
+              <MenuItem value="">All kinds</MenuItem>
+              {kinds.map((kind) => (
+                <MenuItem key={kind} value={kind}>
+                  <KindIcon kind={kind} sx={{ fontSize: 18, color: 'text.secondary', mr: 0.5 }} />
+                  {kindLabel(kind)}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          <FormControlLabel
+            control={<Switch checked={filters.onlyFindings} onChange={(e) => update({ onlyFindings: e.target.checked })} />}
+            label="Only with findings"
+            sx={{ mr: 0, flexShrink: 0, '& .MuiFormControlLabel-label': { whiteSpace: 'nowrap' } }}
+          />
+        </Stack>
+        <Typography variant="body2" color="text.secondary" sx={{ ml: { md: 'auto' }, whiteSpace: 'nowrap' }} role="status">
           {rows.length === nodes.length ? `${nodes.length} technologies` : `${rows.length} of ${nodes.length} technologies`}
         </Typography>
       </Stack>
 
-      <TableContainer component={Paper} variant="outlined">
-        <Table size="small" aria-label="Technologies">
+      <TableContainer sx={{ position: 'relative' }}>
+        <Table aria-label="Technologies" sx={{ tableLayout: { xs: 'fixed', sm: 'auto' } }}>
           <TableHead>
             <TableRow>
-              <TableCell>Kind</TableCell>
-              <TableCell>Ecosystem</TableCell>
-              <TableCell>Name</TableCell>
-              <TableCell>Version</TableCell>
-              <TableCell>Dependency</TableCell>
-              <TableCell>Status</TableCell>
+              <TableCell sx={{ pl: { xs: 2, sm: 2.5 } }}>Technology</TableCell>
+              <TableCell sx={hideXs}>Version</TableCell>
+              <TableCell sx={hideBelowMd}>Dependency</TableCell>
+              <TableCell sx={{ width: { xs: 120, sm: 'auto' }, pl: { xs: 1, sm: 2 }, pr: { xs: 2, sm: 2.5 } }}>Status</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {visible.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} sx={{ py: 6, textAlign: 'center' }}>
-                  <Typography sx={{ mb: filtered ? 1 : 0 }}>
-                    {filtered ? 'No technologies match these filters.' : 'This branch has no technologies recorded.'}
-                  </Typography>
-                  {filtered ? (
-                    <Button onClick={() => update({ kind: '', onlyFindings: false, query: '' })}>Clear filters</Button>
-                  ) : null}
+                <TableCell colSpan={4} sx={{ p: 0 }}>
+                  <EmptyState
+                    variant="plain"
+                    align="center"
+                    icon={filtered ? <SearchOffIcon /> : <Inventory2OutlinedIcon />}
+                    title={filtered ? 'No technologies match these filters.' : 'This branch has no technologies recorded.'}
+                    description={filtered ? 'Try another search term or kind.' : 'The next push from this branch sends a fresh scan.'}
+                    actions={
+                      filtered ? (
+                        <Button variant="outlined" onClick={() => update({ kind: '', onlyFindings: false, query: '' })}>
+                          Clear filters
+                        </Button>
+                      ) : undefined
+                    }
+                  />
                 </TableCell>
               </TableRow>
             ) : (
-              visible.map((node) => (
-                <TableRow key={node.id} hover>
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{kindLabel(node.kind)}</TableCell>
-                  <TableCell>{node.ecosystem}</TableCell>
-                  <TableCell sx={{ maxWidth: 360, wordBreak: 'break-word' }}>
-                    <Link
-                      component="button"
-                      type="button"
-                      onClick={() => onSelect(node.id)}
-                      sx={{ fontWeight: 600, textAlign: 'left', fontSize: 14 }}
-                    >
-                      {node.name}
-                    </Link>
-                  </TableCell>
-                  <TableCell sx={{ fontFamily: fonts.mono, fontSize: 13 }}>{node.version}</TableCell>
-                  <TableCell>{node.direct ? 'Direct' : 'Transitive'}</TableCell>
-                  <TableCell>
-                    <TechnologyStatus node={node} />
-                  </TableCell>
-                </TableRow>
-              ))
+              visible.map((node) => {
+                const flagged = hasFindings(node);
+                return (
+                  <TableRow key={node.id} hover>
+                    <TableCell sx={{ pl: { xs: 2, sm: 2.5 }, py: 1.5 }}>
+                      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
+                        <Box sx={{ display: { xs: 'none', sm: 'block' } }}>
+                          <KindTile kind={node.kind} />
+                        </Box>
+                        <Box sx={{ minWidth: 0 }}>
+                          <Link
+                            component="button"
+                            type="button"
+                            onClick={() => onSelect(node.id)}
+                            color={flagged ? 'text.primary' : 'inherit'}
+                            underline="hover"
+                            sx={{ fontWeight: flagged ? 650 : 560, textAlign: 'left', fontSize: 14.5, wordBreak: 'break-word', display: 'block' }}
+                          >
+                            {node.name}
+                          </Link>
+                          <Stack direction="row" useFlexGap sx={{ mt: 0.5, gap: 1, alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
+                            <Box sx={{ display: { xs: 'inline-flex', sm: 'none' }, color: 'text.secondary', '& svg': { fontSize: 16 } }}>
+                              <KindIcon kind={node.kind} labelled />
+                            </Box>
+                            <EcosystemBadge ecosystem={node.ecosystem} />
+                            <Box
+                              component="span"
+                              sx={{ display: { xs: 'inline', sm: 'none' }, fontFamily: fonts.mono, fontSize: 12.5, color: 'text.secondary', wordBreak: 'break-all' }}
+                            >
+                              {node.version}
+                            </Box>
+                          </Stack>
+                        </Box>
+                      </Stack>
+                    </TableCell>
+                    <TableCell sx={{ ...hideXs, fontFamily: fonts.mono, fontSize: 13, whiteSpace: 'nowrap' }}>{node.version}</TableCell>
+                    <TableCell sx={hideBelowMd}>
+                      <DependencyType direct={node.direct} />
+                    </TableCell>
+                    <TableCell sx={{ pl: { xs: 1, sm: 2 }, pr: { xs: 2, sm: 2.5 }, '& .MuiTypography-root': { whiteSpace: 'nowrap' } }}>
+                      <TechnologyStatus node={node} />
+                    </TableCell>
+                  </TableRow>
+                );
+              })
             )}
           </TableBody>
         </Table>
-        {rows.length > ROWS_PER_PAGE[0] ? (
-          <TablePagination
-            component="div"
-            count={rows.length}
-            page={currentPage}
-            onPageChange={(_e, p) => setPage(p)}
-            rowsPerPage={rowsPerPage}
-            rowsPerPageOptions={ROWS_PER_PAGE}
-            onRowsPerPageChange={(e) => {
-              setRowsPerPage(Number(e.target.value));
-              setPage(0);
-            }}
-          />
-        ) : null}
       </TableContainer>
-    </Stack>
+      {rows.length > ROWS_PER_PAGE[0] ? (
+        <TablePagination
+          component="div"
+          count={rows.length}
+          page={currentPage}
+          onPageChange={(_e, p) => setPage(p)}
+          rowsPerPage={rowsPerPage}
+          rowsPerPageOptions={ROWS_PER_PAGE}
+          onRowsPerPageChange={(e) => {
+            setRowsPerPage(Number(e.target.value));
+            setPage(0);
+          }}
+          sx={{ borderTop: 1, borderColor: 'divider' }}
+        />
+      ) : null}
+    </Box>
   );
 }

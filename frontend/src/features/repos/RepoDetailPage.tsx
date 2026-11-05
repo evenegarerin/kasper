@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -15,24 +15,39 @@ import Stack from '@mui/material/Stack';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
+import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import BugReportOutlinedIcon from '@mui/icons-material/BugReportOutlined';
+import CallSplitOutlinedIcon from '@mui/icons-material/CallSplitOutlined';
+import CommitOutlinedIcon from '@mui/icons-material/CommitOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined';
+import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
+import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
+import TableRowsOutlinedIcon from '@mui/icons-material/TableRowsOutlined';
 import { isApiError } from '../../api/client';
 import { useDeleteBranch, useDeleteRepo, useRepo, useTechnologies } from '../../api/queries';
-import type { Branch, RepoDetail } from '../../api/types';
+import type { Branch, RepoDetail, TechnologyGraph } from '../../api/types';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { CopyButton } from '../../components/CopyButton';
 import { errorMessage } from '../../components/errors';
-import { FindingCountChips } from '../../components/Findings';
 import { formatDateTime, formatRelative } from '../../components/format';
 import { useNotify } from '../../components/notifyContext';
+import { BreakableUrl, PageHeader } from '../../components/PageHeader';
 import { QueryError } from '../../components/QueryState';
+import { severityLabel, severityTone } from '../../components/severity';
+import { CardsSkeleton, TableSkeleton } from '../../components/Skeletons';
+import { StatCard } from '../../components/StatCard';
+import { ToneIcon } from '../../components/ToneBadge';
 import { fonts } from '../../theme/theme';
 import { DependencyTree } from './DependencyTree';
+import { enter } from './motion';
 import { NodeDetailsDrawer } from './NodeDetailsDrawer';
 import { selectBranch } from './selectBranch';
 import { TechnologyTable } from './TechnologyTable';
-import type { TableFilters } from './technology';
+import { highestSeverity, type TableFilters } from './technology';
 
 type View = 'table' | 'tree';
+type Confirm = 'branch' | 'repo' | null;
 
 function useDetailParams() {
   const [params, setParams] = useSearchParams();
@@ -62,16 +77,19 @@ function useDetailParams() {
   return { params, view, nodeId, filters, patch };
 }
 
-function BranchActions({
+function RemoveDialogs({
   repo,
   branch,
+  confirm,
+  setConfirm,
   onBranchRemoved,
 }: {
   repo: RepoDetail;
   branch: Branch | undefined;
+  confirm: Confirm;
+  setConfirm: (c: Confirm) => void;
   onBranchRemoved: () => void;
 }) {
-  const [confirm, setConfirm] = useState<'branch' | 'repo' | null>(null);
   const deleteBranch = useDeleteBranch(repo.id);
   const deleteRepo = useDeleteRepo();
   const navigate = useNavigate();
@@ -85,17 +103,6 @@ function BranchActions({
 
   return (
     <>
-      <Stack direction="row" spacing={1}>
-        {branch ? (
-          <Button color="error" variant="outlined" startIcon={<DeleteOutlineIcon />} onClick={() => setConfirm('branch')}>
-            Remove branch
-          </Button>
-        ) : null}
-        <Button color="error" startIcon={<DeleteOutlineIcon />} onClick={() => setConfirm('repo')}>
-          Remove repository
-        </Button>
-      </Stack>
-
       <ConfirmDialog
         open={confirm === 'branch'}
         title={`Remove branch ${branch?.name ?? ''}?`}
@@ -141,61 +148,239 @@ function BranchActions({
   );
 }
 
+function MetaItem({ icon, label, children, title }: { icon: ReactNode; label: string; children: ReactNode; title?: string }) {
+  return (
+    <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0, '& > svg': { fontSize: 17, color: 'text.secondary' } }} title={title}>
+      {icon}
+      <Typography variant="body2" component="span" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+        {label}
+      </Typography>
+      <Typography variant="body2" component="span" sx={{ fontWeight: 600, minWidth: 0 }} noWrap>
+        {children}
+      </Typography>
+    </Stack>
+  );
+}
+
+/** Branch picker, branch metadata and the branch-level destructive action, in one tidy bar. */
+function BranchBar({
+  repo,
+  branch,
+  onBranchChange,
+  onRemoveBranch,
+}: {
+  repo: RepoDetail;
+  branch: Branch;
+  onBranchChange: (branchId: string) => void;
+  onRemoveBranch: () => void;
+}) {
+  const commit = branch.lastCommit;
+  return (
+    <Paper
+      variant="outlined"
+      sx={{
+        p: { xs: 2, sm: 2 },
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        gap: { xs: 2, md: 3 },
+      }}
+    >
+      <FormControl size="small" sx={{ flex: { xs: '1 1 100%', sm: '0 1 300px' }, minWidth: 0 }}>
+        <InputLabel id="branch-select-label">Branch</InputLabel>
+        <Select
+          labelId="branch-select-label"
+          label="Branch"
+          value={String(branch.id)}
+          onChange={(e) => onBranchChange(e.target.value)}
+          startAdornment={<CallSplitOutlinedIcon aria-hidden sx={{ fontSize: 18, color: 'text.secondary', mr: 1 }} />}
+          renderValue={() => (
+            <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, minWidth: 0, maxWidth: '100%' }}>
+              <Box component="span" sx={{ fontFamily: fonts.mono, fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {branch.name}
+              </Box>
+              {branch.name === repo.defaultBranch ? <DefaultTag /> : null}
+            </Box>
+          )}
+        >
+          {repo.branches.map((b) => (
+            <MenuItem key={b.id} value={String(b.id)} sx={{ justifyContent: 'space-between', gap: 2 }}>
+              <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>
+                <Box component="span" sx={{ fontFamily: fonts.mono, fontSize: 13.5 }}>
+                  {b.name}
+                </Box>
+                {b.name === repo.defaultBranch ? <DefaultTag /> : null}
+              </Box>
+              <Typography component="span" variant="caption" color="text.secondary">
+                {formatRelative(b.lastScanAt, 'never')}
+              </Typography>
+            </MenuItem>
+          ))}
+        </Select>
+      </FormControl>
+
+      <Stack direction="row" useFlexGap sx={{ flex: '1 1 auto', flexWrap: 'wrap', gap: { xs: 1, sm: 3 }, columnGap: 3, minWidth: 0 }}>
+        <MetaItem icon={<CommitOutlinedIcon />} label="Last commit" title={commit ?? undefined}>
+          <Box component="code" sx={{ fontFamily: fonts.mono, fontSize: 13, fontWeight: 500 }}>
+            {commit ? commit.slice(0, 12) : '—'}
+          </Box>
+        </MetaItem>
+        <MetaItem icon={<ScheduleOutlinedIcon />} label="Scanned" title={formatDateTime(branch.lastScanAt)}>
+          {formatRelative(branch.lastScanAt, 'never')}
+        </MetaItem>
+      </Stack>
+
+      <Button
+        color="error"
+        variant="outlined"
+        startIcon={<DeleteOutlineIcon />}
+        onClick={onRemoveBranch}
+        sx={{ ml: { sm: 'auto' }, flex: { xs: '1 1 100%', sm: '0 0 auto' } }}
+      >
+        Remove branch
+      </Button>
+    </Paper>
+  );
+}
+
+function DefaultTag() {
+  return (
+    <Box
+      component="span"
+      sx={{
+        fontSize: 11,
+        fontWeight: 650,
+        lineHeight: '18px',
+        px: 0.75,
+        borderRadius: 1,
+        border: 1,
+        borderColor: 'divider',
+        color: 'text.secondary',
+        bgcolor: 'background.subtle',
+        whiteSpace: 'nowrap',
+      }}
+    >
+      default
+    </Box>
+  );
+}
+
+function BranchStats({ branch, graph }: { branch: Branch; graph: TechnologyGraph | undefined }) {
+  const loading = graph === undefined;
+  const nodes = graph?.nodes ?? [];
+  const advisories = nodes.flatMap((n) => n.advisories);
+  const highest = highestSeverity(advisories);
+  const highestTone = severityTone(highest);
+  const direct = nodes.filter((n) => n.direct).length;
+  const { vulnerable, eol } = branch.findings;
+
+  const cards = [
+    <StatCard
+      key="tech"
+      label="Technologies"
+      value={nodes.length}
+      loading={loading}
+      hint={loading ? undefined : `${direct} direct`}
+      icon={<Inventory2OutlinedIcon />}
+    />,
+    <StatCard
+      key="vuln"
+      label="Vulnerable"
+      value={vulnerable}
+      hint={loading || advisories.length === 0 ? undefined : `${advisories.length} ${advisories.length === 1 ? 'advisory' : 'advisories'}`}
+      icon={<BugReportOutlinedIcon />}
+      tone={vulnerable > 0 ? (highestTone === 'unrated' ? 'critical' : highestTone) : 'neutral'}
+    />,
+    <StatCard
+      key="highest"
+      label="Highest severity"
+      value={advisories.length === 0 ? '—' : severityLabel(highest)}
+      loading={loading}
+      hint={loading ? undefined : advisories.length === 0 ? 'no advisories' : 'across all advisories'}
+      icon={<ToneIcon tone={advisories.length === 0 ? 'ok' : highestTone} />}
+      tone={advisories.length === 0 ? 'neutral' : highestTone}
+      valueKind="word"
+    />,
+    <StatCard key="eol" label="End of life" value={eol} icon={<ToneIcon tone="eol" />} tone={eol > 0 ? 'eol' : 'neutral'} />,
+  ];
+
+  return (
+    <Box
+      component="ul"
+      aria-label="Branch summary"
+      sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 2, gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' } }}
+    >
+      {cards.map((card, i) => (
+        <Box component="li" key={card.key} sx={{ minWidth: 0, ...enter(i) }}>
+          {card}
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
 function BranchContent({ repo, branch }: { repo: RepoDetail; branch: Branch }) {
   const { view, nodeId, filters, patch } = useDetailParams();
   const technologies = useTechnologies(repo.id, branch.id);
 
   return (
-    <Stack spacing={2.5}>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={{ xs: 1, sm: 3 }} useFlexGap sx={{ alignItems: { sm: 'center' }, flexWrap: 'wrap' }}>
-        <FindingCountChips findings={branch.findings} size="medium" />
-        <Typography variant="body2" color="text.secondary">
-          Last commit <Box component="code" sx={{ fontFamily: fonts.mono }}>{branch.lastCommit ?? '—'}</Box>
-        </Typography>
-        <Typography variant="body2" color="text.secondary" title={formatDateTime(branch.lastScanAt)}>
-          Scanned {formatRelative(branch.lastScanAt, 'never')}
-        </Typography>
-      </Stack>
+    <Stack spacing={3}>
+      <BranchStats branch={branch} graph={technologies.data} />
 
-      <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
-        <Tabs value={view} onChange={(_e, v: View) => patch({ view: v === 'table' ? null : v })} aria-label="Technology views">
-          <Tab label="Technologies" value="table" id="tab-table" aria-controls="panel-table" />
-          <Tab label="Dependency tree" value="tree" id="tab-tree" aria-controls="panel-tree" />
-        </Tabs>
-      </Box>
+      <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+        <Box sx={{ borderBottom: 1, borderColor: 'divider', px: { xs: 2, sm: 2.5 } }}>
+          <Tabs value={view} onChange={(_e, v: View) => patch({ view: v === 'table' ? null : v })} aria-label="Technology views">
+            <Tab
+              label="Technologies"
+              value="table"
+              id="tab-table"
+              aria-controls="panel-table"
+              icon={<TableRowsOutlinedIcon sx={{ fontSize: 18 }} />}
+              iconPosition="start"
+              sx={{ gap: 0.5 }}
+            />
+            <Tab
+              label="Dependency tree"
+              value="tree"
+              id="tab-tree"
+              aria-controls="panel-tree"
+              icon={<AccountTreeOutlinedIcon sx={{ fontSize: 18 }} />}
+              iconPosition="start"
+              sx={{ gap: 0.5 }}
+            />
+          </Tabs>
+        </Box>
 
-      <Box role="tabpanel" id={`panel-${view}`} aria-labelledby={`tab-${view}`}>
-        {technologies.isPending ? (
-          <Stack spacing={1} aria-label="Loading technologies">
-            <Skeleton variant="rounded" height={40} />
-            {[0, 1, 2, 3, 4, 5].map((i) => (
-              <Skeleton key={i} variant="rounded" height={36} />
-            ))}
-          </Stack>
-        ) : technologies.isError ? (
-          <QueryError error={technologies.error} what="technologies" onRetry={() => void technologies.refetch()} />
-        ) : view === 'table' ? (
-          <TechnologyTable
-            nodes={technologies.data.nodes}
-            filters={filters}
-            onFiltersChange={(next) =>
-              patch({
-                ...(next.kind !== undefined ? { kind: next.kind } : {}),
-                ...(next.onlyFindings !== undefined ? { findings: next.onlyFindings ? '1' : null } : {}),
-                ...(next.query !== undefined ? { q: next.query } : {}),
-              })
-            }
-            onSelect={(id) => patch({ node: String(id) }, false)}
-          />
-        ) : (
-          <DependencyTree
-            key={String(branch.id)}
-            graph={technologies.data}
-            selectedNodeId={nodeId}
-            onSelect={(id) => patch({ node: String(id) }, false)}
-          />
-        )}
-      </Box>
+        <Box role="tabpanel" id={`panel-${view}`} aria-labelledby={`tab-${view}`}>
+          {technologies.isPending ? (
+            <TableSkeleton rows={6} columns={4} label="Loading technologies" bare />
+          ) : technologies.isError ? (
+            <Box sx={{ p: 2 }}>
+              <QueryError error={technologies.error} what="technologies" onRetry={() => void technologies.refetch()} />
+            </Box>
+          ) : view === 'table' ? (
+            <TechnologyTable
+              nodes={technologies.data.nodes}
+              filters={filters}
+              onFiltersChange={(next) =>
+                patch({
+                  ...(next.kind !== undefined ? { kind: next.kind } : {}),
+                  ...(next.onlyFindings !== undefined ? { findings: next.onlyFindings ? '1' : null } : {}),
+                  ...(next.query !== undefined ? { q: next.query } : {}),
+                })
+              }
+              onSelect={(id) => patch({ node: String(id) }, false)}
+            />
+          ) : (
+            <DependencyTree
+              key={String(branch.id)}
+              graph={technologies.data}
+              selectedNodeId={nodeId}
+              onSelect={(id) => patch({ node: String(id) }, false)}
+            />
+          )}
+        </Box>
+      </Paper>
 
       <NodeDetailsDrawer
         graph={technologies.data}
@@ -207,17 +392,36 @@ function BranchContent({ repo, branch }: { repo: RepoDetail; branch: Branch }) {
   );
 }
 
+const breadcrumbsFor = (current?: string) => (
+  <Breadcrumbs aria-label="Breadcrumb">
+    <Link component={RouterLink} to="/app" color="text.secondary" underline="hover">
+      Repositories
+    </Link>
+    {current ? (
+      <Typography color="text.primary" sx={{ fontSize: 'inherit', maxWidth: { xs: 220, sm: 480 } }} noWrap>
+        {current}
+      </Typography>
+    ) : null}
+  </Breadcrumbs>
+);
+
 export default function RepoDetailPage() {
   const { repoId = '' } = useParams();
   const repo = useRepo(repoId);
   const { params, patch } = useDetailParams();
+  const [confirm, setConfirm] = useState<Confirm>(null);
 
   if (repo.isPending) {
     return (
-      <Stack spacing={2} aria-label="Loading repository">
-        <Skeleton variant="text" width={320} height={48} />
-        <Skeleton variant="rounded" height={56} />
-        <Skeleton variant="rounded" height={320} />
+      <Stack spacing={3} role="status" aria-label="Loading repository">
+        <Box>
+          <Skeleton variant="text" width={160} sx={{ fontSize: 14 }} />
+          <Skeleton variant="text" width={320} sx={{ fontSize: 34 }} />
+          <Skeleton variant="text" width={280} sx={{ fontSize: 14 }} />
+        </Box>
+        <Skeleton variant="rounded" height={72} />
+        <CardsSkeleton count={4} label="Loading branch summary" />
+        <TableSkeleton rows={6} columns={4} label="Loading technologies" />
       </Stack>
     );
   }
@@ -225,17 +429,16 @@ export default function RepoDetailPage() {
   if (repo.isError) {
     if (isApiError(repo.error, 404)) {
       return (
-        <Paper variant="outlined" sx={{ p: 4 }}>
-          <Typography variant="h5" component="h1" gutterBottom>
-            Repository not found
-          </Typography>
-          <Typography color="text.secondary" sx={{ mb: 2 }}>
-            It may have been removed.
-          </Typography>
-          <Button component={RouterLink} to="/app" variant="contained">
-            Back to repositories
-          </Button>
-        </Paper>
+        <PageHeader
+          breadcrumbs={breadcrumbsFor()}
+          title="Repository not found"
+          subtitle="It may have been removed."
+          actions={
+            <Button component={RouterLink} to="/app" variant="contained" startIcon={<ArrowBackIcon />}>
+              Back to repositories
+            </Button>
+          }
+        />
       );
     }
     return <QueryError error={repo.error} what="the repository" onRetry={() => void repo.refetch()} />;
@@ -243,62 +446,47 @@ export default function RepoDetailPage() {
 
   const data = repo.data;
   const branch = selectBranch(data, params.get('branch'));
+  const onBranchRemoved = () => patch({ branch: null, node: null });
 
   return (
     <Stack spacing={3}>
-      <Breadcrumbs aria-label="Breadcrumb">
-        <Link component={RouterLink} to="/app" color="text.secondary">
-          Repositories
-        </Link>
-        <Typography color="text.primary">{data.displayName}</Typography>
-      </Breadcrumbs>
-
-      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ justifyContent: 'space-between', alignItems: { md: 'flex-end' } }}>
-        <Box sx={{ minWidth: 0 }}>
-          <Typography variant="h4" component="h1" sx={{ wordBreak: 'break-word' }}>
-            {data.displayName}
-          </Typography>
-          <Typography color="text.secondary" sx={{ fontFamily: fonts.mono, fontSize: 13, wordBreak: 'break-all' }}>
-            {data.remoteUrl}
-          </Typography>
-        </Box>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' } }}>
-          {data.branches.length > 0 && branch ? (
-            <FormControl size="small" sx={{ minWidth: 240 }}>
-              <InputLabel id="branch-select-label">Branch</InputLabel>
-              <Select
-                labelId="branch-select-label"
-                label="Branch"
-                value={String(branch.id)}
-                onChange={(e) => patch({ branch: e.target.value, node: null }, false)}
-              >
-                {data.branches.map((b) => (
-                  <MenuItem key={b.id} value={String(b.id)}>
-                    <Box component="span" sx={{ fontFamily: fonts.mono, fontSize: 13.5 }}>
-                      {b.name}
-                    </Box>
-                    {b.name === data.defaultBranch ? (
-                      <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>
-                        default
-                      </Typography>
-                    ) : null}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          ) : null}
-          <BranchActions repo={data} branch={branch} onBranchRemoved={() => patch({ branch: null, node: null })} />
-        </Stack>
-      </Stack>
+      <PageHeader
+        breadcrumbs={breadcrumbsFor(data.displayName)}
+        eyebrow="Repository"
+        title={data.displayName}
+        subtitle={
+          <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, maxWidth: '100%', minWidth: 0 }}>
+            <Box component="span" sx={{ fontFamily: fonts.mono, fontSize: 13, minWidth: 0 }}>
+              <BreakableUrl url={data.remoteUrl} />
+            </Box>
+            <CopyButton text={data.remoteUrl} label="Copy remote URL" />
+          </Box>
+        }
+        actions={
+          <Button color="error" startIcon={<DeleteOutlineIcon />} onClick={() => setConfirm('repo')}>
+            Remove repository
+          </Button>
+        }
+      />
 
       {branch ? (
-        <BranchContent key={String(branch.id)} repo={data} branch={branch} />
+        <>
+          <BranchBar
+            repo={data}
+            branch={branch}
+            onBranchChange={(id) => patch({ branch: id, node: null }, false)}
+            onRemoveBranch={() => setConfirm('branch')}
+          />
+          <BranchContent key={String(branch.id)} repo={data} branch={branch} />
+        </>
       ) : (
         <Alert severity="info">
           No branches left for this repository. Push from a branch with the hook installed to scan it again, or remove the
           repository.
         </Alert>
       )}
+
+      <RemoveDialogs repo={data} branch={branch} confirm={confirm} setConfirm={setConfirm} onBranchRemoved={onBranchRemoved} />
     </Stack>
   );
 }
