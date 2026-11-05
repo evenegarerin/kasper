@@ -6,6 +6,9 @@ import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import Link from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
+import KeyRoundedIcon from '@mui/icons-material/KeyRounded';
+import LinkOffRoundedIcon from '@mui/icons-material/LinkOffRounded';
 import { isApiError } from '../../api/client';
 import { authApi } from '../../api/endpoints';
 import { errorMessage } from '../../components/errors';
@@ -32,10 +35,10 @@ export function ResetConfirmPage() {
 
   if (!token) {
     return (
-      <AuthLayout title="Reset link incomplete">
+      <AuthLayout title="Reset link incomplete" icon={<LinkOffRoundedIcon />} iconTone="critical">
         <Stack spacing={3}>
           <Alert severity="error">This link has no token. Open the link from the email again.</Alert>
-          <Button component={RouterLink} to="/reset-password" variant="contained">
+          <Button component={RouterLink} to="/reset-password" variant="contained" size="large">
             Request a new link
           </Button>
         </Stack>
@@ -45,10 +48,10 @@ export function ResetConfirmPage() {
 
   if (confirm.isSuccess) {
     return (
-      <AuthLayout title="Password changed">
+      <AuthLayout title="Password changed" icon={<CheckCircleOutlineIcon />} iconTone="ok">
         <Stack spacing={3}>
           <Alert severity="success">Your new password is set. Log in with it now.</Alert>
-          <Button component={RouterLink} to="/login" variant="contained">
+          <Button component={RouterLink} to="/login" variant="contained" size="large">
             Log in
           </Button>
         </Stack>
@@ -60,8 +63,8 @@ export function ResetConfirmPage() {
   const invalidToken = isApiError(err, 400) && err.code === 'invalid_token';
 
   return (
-    <AuthLayout title="Choose a new password">
-      <Stack component="form" spacing={2} onSubmit={onSubmit} noValidate>
+    <AuthLayout title="Choose a new password" icon={<KeyRoundedIcon />}>
+      <Stack component="form" spacing={2.25} onSubmit={onSubmit} noValidate>
         {invalidToken ? (
           <Alert severity="error" role="alert">
             This reset link is invalid or has expired.{' '}

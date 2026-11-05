@@ -47,7 +47,7 @@ export function LoginPage() {
 
   return (
     <AuthLayout title="Log in" subtitle="See your repositories and what Kasper found in them.">
-      <Stack component="form" spacing={2} onSubmit={onSubmit} noValidate>
+      <Stack component="form" spacing={2.25} onSubmit={onSubmit} noValidate>
         {notVerified ? (
           <Alert severity="info" role="alert">
             <strong>Verify your email first.</strong> We sent a link to {email.trim() || 'your address'} when you
@@ -74,8 +74,8 @@ export function LoginPage() {
           onChange={(e) => setPassword(e.target.value)}
           required
         />
-        <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
-          <Link component={RouterLink} to="/reset-password" variant="body2">
+        <Stack direction="row" sx={{ justifyContent: 'flex-end', mt: '8px !important' }}>
+          <Link component={RouterLink} to="/reset-password" variant="body2" sx={{ fontWeight: 600 }}>
             Forgot your password?
           </Link>
         </Stack>
@@ -88,9 +88,9 @@ export function LoginPage() {
         >
           {login.isPending ? 'Logging in…' : 'Log in'}
         </Button>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="text.secondary" sx={{ pt: 2.5, mt: 0.5, borderTop: 1, borderColor: 'divider', textAlign: 'center' }}>
           New to Kasper?{' '}
-          <Link component={RouterLink} to="/register">
+          <Link component={RouterLink} to="/register" sx={{ fontWeight: 600 }}>
             Create an account
           </Link>
         </Typography>

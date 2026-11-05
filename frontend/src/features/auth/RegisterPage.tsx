@@ -34,19 +34,16 @@ export function RegisterPage() {
 
   if (register.isSuccess) {
     return (
-      <AuthLayout title="Check your inbox">
+      <AuthLayout title="Check your inbox" icon={<MarkEmailReadOutlinedIcon />} iconTone="ok">
         <Stack spacing={3}>
-          <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start' }}>
-            <MarkEmailReadOutlinedIcon color="success" sx={{ fontSize: 40 }} aria-hidden="true" />
-            <Typography>
-              We sent a verification link to <strong>{email.trim()}</strong>. Open it to activate your account, then
-              log in.
-            </Typography>
-          </Stack>
+          <Typography>
+            We sent a verification link to <strong>{email.trim()}</strong>. Open it to activate your account, then log
+            in.
+          </Typography>
           <Typography variant="body2" color="text.secondary">
             Nothing arrived after a few minutes? Check your spam folder, or register again with the correct address.
           </Typography>
-          <Button component={RouterLink} to="/login" variant="contained">
+          <Button component={RouterLink} to="/login" variant="contained" size="large">
             Go to log in
           </Button>
         </Stack>
@@ -57,7 +54,7 @@ export function RegisterPage() {
   const err = register.error;
   return (
     <AuthLayout title="Create your account" subtitle="You’ll verify your email address next.">
-      <Stack component="form" spacing={2} onSubmit={onSubmit} noValidate>
+      <Stack component="form" spacing={2.25} onSubmit={onSubmit} noValidate>
         {err ? (
           <Alert severity="error" role="alert">
             {isApiError(err, 400) && err.code === 'validation_failed'
@@ -98,9 +95,9 @@ export function RegisterPage() {
         >
           {register.isPending ? 'Creating account…' : 'Create account'}
         </Button>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="text.secondary" sx={{ pt: 2.5, mt: 0.5, borderTop: 1, borderColor: 'divider', textAlign: 'center' }}>
           Already have an account?{' '}
-          <Link component={RouterLink} to="/login">
+          <Link component={RouterLink} to="/login" sx={{ fontWeight: 600 }}>
             Log in
           </Link>
         </Typography>

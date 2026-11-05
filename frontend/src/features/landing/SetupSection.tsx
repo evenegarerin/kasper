@@ -4,11 +4,15 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Container from '@mui/material/Container';
 import Link from '@mui/material/Link';
+import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import FingerprintRoundedIcon from '@mui/icons-material/FingerprintRounded';
+import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import { CodeBlock } from '../../components/CodeBlock';
 import { config, hookSnippet } from '../../config';
-import { fonts } from '../../theme/theme';
+import { fonts, radius, tokens } from '../../theme/theme';
+import { HEADER_HEIGHT } from './landingStyles';
 import { visuallyHidden } from '../../components/a11y';
 
 const PLACEHOLDER_HASH = 'REPLACE_WITH_RELEASE_HASH';
@@ -23,7 +27,9 @@ function Cmd({ children }: { children: ReactNode }) {
         px: 0.75,
         py: 0.25,
         borderRadius: 1,
-        bgcolor: 'background.sunken',
+        bgcolor: 'background.subtle',
+        border: 1,
+        borderColor: 'divider',
         overflowWrap: 'anywhere',
         boxDecorationBreak: 'clone',
       }}
@@ -82,8 +88,14 @@ const STEPS: Array<{ title: string; body: ReactNode }> = [
 
 export function SetupSection() {
   const snippet = hookSnippet();
+  const unpinned = config.hookSha256 === PLACEHOLDER_HASH;
   return (
-    <Box component="section" id="setup" aria-labelledby="setup-title" sx={{ py: { xs: 10, md: 14 }, scrollMarginTop: 72 }}>
+    <Box
+      component="section"
+      id="setup"
+      aria-labelledby="setup-title"
+      sx={{ py: { xs: 9, md: 13 }, scrollMarginTop: HEADER_HEIGHT, bgcolor: 'background.paper', borderTop: 1, borderBottom: 1, borderColor: 'divider' }}
+    >
       <Container maxWidth="lg">
         <Box
           sx={{
@@ -94,66 +106,102 @@ export function SetupSection() {
           }}
         >
           <Box sx={{ minWidth: 0 }}>
-            <Typography id="setup-title" variant="h2" sx={{ fontSize: 'clamp(2.2rem, 4.5vw, 3.4rem)', mb: 2 }}>
+            <Typography variant="eyebrow" sx={{ color: 'text.secondary', display: 'block', mb: 1.5 }}>
+              Setup
+            </Typography>
+            <Typography id="setup-title" variant="display2" sx={{ mb: 2.5, textWrap: 'balance' }}>
               Five minutes, once per repository
             </Typography>
-            <Typography color="text.secondary" sx={{ fontSize: 18, mb: 5, maxWidth: 460 }}>
+            <Typography color="text.secondary" sx={{ fontSize: { xs: 17, md: 18 }, mb: 5, maxWidth: 460 }}>
               No CI changes, no app to install. Git runs the hook before every push.
             </Typography>
-            <Box component="ol" sx={{ listStyle: 'none', p: 0, m: 0, counterReset: 'step' }}>
-              {STEPS.map((step, i) => (
-                <Box
-                  component="li"
-                  key={step.title}
-                  sx={{
-                    display: 'grid',
-                    gridTemplateColumns: '40px 1fr',
-                    columnGap: 2,
-                    py: 2,
-                    borderTop: 1,
-                    borderColor: 'divider',
-                  }}
-                >
-                  <Typography
-                    aria-hidden="true"
-                    sx={{ fontFamily: fonts.mono, fontSize: 14, color: 'text.secondary', pt: '2px' }}
+            <Box component="ol" sx={{ listStyle: 'none', p: 0, m: 0 }}>
+              {STEPS.map((step, i) => {
+                const last = i === STEPS.length - 1;
+                return (
+                  <Box
+                    component="li"
+                    key={step.title}
+                    sx={{ display: 'grid', gridTemplateColumns: '36px 1fr', columnGap: 2, position: 'relative' }}
                   >
-                    {i + 1}
-                  </Typography>
-                  <Box>
-                    <Typography variant="h6" component="h3" sx={{ mb: 0.5 }}>
-                      <Box component="span" sx={visuallyHidden}>
-                        Step {i + 1}:{' '}
-                      </Box>
-                      {step.title}
-                    </Typography>
-                    <Typography color="text.secondary" sx={{ lineHeight: 1.7 }}>
-                      {step.body}
-                    </Typography>
+                    {last ? null : (
+                      <Box
+                        aria-hidden="true"
+                        sx={{ position: 'absolute', left: 17.5, top: 40, bottom: 4, borderLeft: 1, borderColor: 'divider' }}
+                      />
+                    )}
+                    <Box
+                      aria-hidden="true"
+                      sx={{
+                        width: 36,
+                        height: 36,
+                        display: 'grid',
+                        placeItems: 'center',
+                        borderRadius: '50%',
+                        border: 1,
+                        borderColor: last ? 'lamp.dark' : 'dividerStrong',
+                        bgcolor: last ? 'lamp.main' : 'background.subtle',
+                        color: last ? tokens.ink : 'text.primary',
+                        fontFamily: fonts.mono,
+                        fontSize: 14,
+                        fontWeight: 600,
+                      }}
+                    >
+                      {i + 1}
+                    </Box>
+                    <Box sx={{ pb: last ? 0 : 3, pt: 0.75, minWidth: 0 }}>
+                      <Typography variant="h6" component="h3" sx={{ mb: 0.5 }}>
+                        <Box component="span" sx={visuallyHidden}>
+                          Step {i + 1}:{' '}
+                        </Box>
+                        {step.title}
+                      </Typography>
+                      <Typography color="text.secondary" sx={{ lineHeight: 1.7 }}>
+                        {step.body}
+                      </Typography>
+                    </Box>
                   </Box>
-                </Box>
-              ))}
+                );
+              })}
             </Box>
           </Box>
 
-          <Stack spacing={3} sx={{ position: { md: 'sticky' }, top: { md: 96 }, minWidth: 0 }}>
-            <CodeBlock code={snippet} title=".git/hooks/pre-push" copyLabel="Copy hook snippet" />
-            {config.hookSha256 === PLACEHOLDER_HASH ? (
+          <Stack spacing={2.5} sx={{ position: { md: 'sticky' }, top: { md: HEADER_HEIGHT + 28 }, minWidth: 0 }}>
+            <Box sx={{ borderRadius: `${radius.lg}px`, boxShadow: 3 }}>
+              <CodeBlock code={snippet} title=".git/hooks/pre-push" copyLabel="Copy hook snippet" />
+            </Box>
+            <Stack
+              direction="row"
+              spacing={1.5}
+              sx={{ alignItems: 'center', px: 2, py: 1.25, border: 1, borderColor: 'divider', borderRadius: `${radius.lg}px`, bgcolor: 'background.subtle' }}
+            >
+              <FingerprintRoundedIcon aria-hidden="true" sx={{ color: 'text.secondary', fontSize: 20 }} />
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="eyebrow" component="p" sx={{ color: 'text.secondary', fontSize: 11 }}>
+                  Pinned SHA-256
+                </Typography>
+                <Typography sx={{ fontFamily: fonts.mono, fontSize: 12.5, overflowWrap: 'anywhere' }}>{config.hookSha256}</Typography>
+              </Box>
+            </Stack>
+            {unpinned ? (
               <Alert severity="warning" variant="outlined">
                 This build has no release hash configured (<Cmd>VITE_HOOK_SHA256</Cmd>). The snippet will refuse to run
                 until it does.
               </Alert>
             ) : null}
-            <Box sx={{ borderLeft: 3, borderColor: 'lamp.main', pl: 2.5, py: 0.5 }}>
-              <Typography variant="h6" component="h3" sx={{ mb: 1 }}>
-                Fails closed, on purpose
-              </Typography>
-              <Typography color="text.secondary" sx={{ lineHeight: 1.7 }}>
-                The push is blocked if the script can’t be downloaded, its SHA-256 doesn’t match the pinned hash, or the
-                scan itself fails. A hook that silently stops running would stop protecting you. Results arrive by
-                email.
-              </Typography>
-            </Box>
+            <Paper variant="outlined" sx={{ p: 2.5, borderLeft: 3, borderLeftColor: 'lamp.main', display: 'flex', gap: 2 }}>
+              <ShieldOutlinedIcon aria-hidden="true" sx={{ color: 'text.primary', mt: '2px' }} />
+              <Box>
+                <Typography variant="h6" component="h3" sx={{ mb: 0.75 }}>
+                  Fails closed, on purpose
+                </Typography>
+                <Typography color="text.secondary" sx={{ lineHeight: 1.7 }}>
+                  The push is blocked if the script can’t be downloaded, its SHA-256 doesn’t match the pinned hash, or
+                  the scan itself fails. A hook that silently stops running would stop protecting you. Results arrive by
+                  email.
+                </Typography>
+              </Box>
+            </Paper>
           </Stack>
         </Box>
       </Container>
