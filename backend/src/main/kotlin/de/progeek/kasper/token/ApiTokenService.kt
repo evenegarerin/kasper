@@ -30,6 +30,16 @@ class ApiTokenService(
         return CreatedApiToken(id, name.trim(), now, raw)
     }
 
+    /**
+     * Stores the given raw token under [name] unless a token with the same hash already exists; returns true if
+     * it was created. Used to seed a known dev token. The raw value must be [isWellFormed].
+     */
+    @Transactional
+    fun createWithValueIfAbsent(userId: Long, name: String, rawToken: String): Boolean {
+        require(isWellFormed(rawToken)) { "API token does not have the kspr_ format" }
+        return tokens.insertIfAbsent(userId, name.trim(), SecureTokens.sha256Hex(rawToken), clock.instant()) != null
+    }
+
     @Transactional(readOnly = true)
     fun list(userId: Long): List<ApiTokenSummary> = tokens.findByUser(userId)
 
@@ -50,5 +60,10 @@ class ApiTokenService(
     companion object {
         const val PREFIX = "kspr_"
         private const val MAX_TOKEN_LENGTH = 128
+
+        /** Same shape as generated tokens: [PREFIX] + 32 bytes as unpadded base64url (43 characters). */
+        private val FORMAT = Regex("kspr_[A-Za-z0-9_-]{43}")
+
+        fun isWellFormed(rawToken: String): Boolean = FORMAT.matches(rawToken)
     }
 }

@@ -22,7 +22,7 @@ logs:
 
 # --- Dev ---
 
-# Start Postgres + Mailpit, then backend (:8080) and frontend (:5173) together; Ctrl+C stops both
+# Start Postgres + Mailpit, then backend (:8080, profile dev: seeds the demo user) and frontend (:5173); Ctrl+C stops both
 dev: up
     #!/usr/bin/env bash
     set -euo pipefail
@@ -42,9 +42,15 @@ dev: up
         wait 2>/dev/null || true
     }
     trap stop EXIT INT TERM
-    start backend "$root/backend" ./gradlew bootRun
+    # The dev profile seeds the demo account from DEMO_* in .envrc (only here, not in backend-run).
+    start backend "$root/backend" env SPRING_PROFILES_ACTIVE=dev ./gradlew bootRun
     start frontend "$root/frontend" npm run dev
     echo "dev: backend http://localhost:8080 | frontend http://localhost:5173 | mailpit http://localhost:8025" >&2
+    if [ -n "${DEMO_USER_EMAIL:-}" ]; then
+        echo "dev: demo login ${DEMO_USER_EMAIL} / ${DEMO_USER_PASSWORD:-} | scanner token: git config kasper.token \"\$DEMO_API_TOKEN\"" >&2
+    else
+        echo "dev: DEMO_USER_* not set, no demo account is seeded (see .envrc)" >&2
+    fi
     # If either app exits, stop the other too.
     wait -n
 

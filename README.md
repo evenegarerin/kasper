@@ -31,6 +31,13 @@ just frontend-dev     # frontend on http://localhost:5173 (proxies /api and /hoo
 
 Open http://localhost:8025 to see the emails Kasper sends in development.
 
+`just dev` starts the backend with the Spring profile `dev`, which seeds a demo account so the dashboard
+is populated right away: log in at http://localhost:5173 as `demo@kasper.dev` / `correct horse battery`
+and you'll see the repository `kasper-demo/shop` (branches `main` and `feature/upgrade-deps`) with findings.
+The account also gets the API token `demo` (`git config kasper.token "$DEMO_API_TOKEN"` to use it with the
+scanner). Values come from the fake `DEMO_*` variables in `.envrc`. Seeding is idempotent (it only adds
+what's missing) and runs only with the `dev` profile, so `just backend-run` and production never seed it.
+
 Other useful recipes (run `just` for the full list):
 
 ```sh

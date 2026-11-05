@@ -1,0 +1,9 @@
+# Development profile, activated only by `just dev` (SPRING_PROFILES_ACTIVE=dev).
+# Enables DemoDataSeeder, which creates the demo account, its API token and a demo repository if missing.
+# The values come only from environment variables (fake dev values in .envrc). Empty means "not set":
+# the seeder then logs a warning naming the variable and skips.
+kasper:
+  demo:
+    email: ${DEMO_USER_EMAIL:}
+    password: ${DEMO_USER_PASSWORD:}
+    api-token: ${DEMO_API_TOKEN:}

@@ -69,4 +69,24 @@ class UserService(
         }
         return emailId
     }
+
+    /**
+     * Creates a user whose primary email is already verified, for seeding the dev demo account.
+     * Returns the new user id, or null if the address is already registered (nothing is changed then).
+     */
+    @Transactional
+    fun createVerifiedUser(email: String, passwordHash: String): Long? {
+        val normalized = normalizeEmail(email)
+        if (users.findEmail(normalized) != null) return null
+        val now = clock.instant()
+        val userId = users.insertUser(passwordHash, now)
+        val emailId = users.insertEmailIfAbsent(userId, normalized, primary = true, now = now)
+        if (emailId == null) {
+            // Lost a race against a concurrent registration of the same address.
+            users.deleteUser(userId)
+            return null
+        }
+        users.markEmailVerified(emailId, now)
+        return userId
+    }
 }

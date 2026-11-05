@@ -21,6 +21,23 @@ class ApiTokenRepository(private val jdbc: JdbcClient) {
             .query(Long::class.javaObjectType)
             .single()
 
+    /** Inserts a token; returns its id, or null if a token with this hash already exists. */
+    fun insertIfAbsent(userId: Long, name: String, tokenHash: String, now: Instant): Long? =
+        jdbc.sql(
+            """
+            INSERT INTO api_token (user_id, name, token_hash, created_at) VALUES (:userId, :name, :hash, :now)
+            ON CONFLICT (token_hash) DO NOTHING
+            RETURNING id
+            """,
+        )
+            .param("userId", userId)
+            .param("name", name)
+            .param("hash", tokenHash)
+            .param("now", now.toDb())
+            .query(Long::class.javaObjectType)
+            .optional()
+            .orElse(null)
+
     fun findByUser(userId: Long): List<ApiTokenSummary> =
         jdbc.sql(
             """
