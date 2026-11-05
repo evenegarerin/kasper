@@ -12,7 +12,7 @@ export function Wordmark({ size = 22 }: { size?: number }) {
         aria-hidden="true"
         sx={{ width: size + 4, height: size + 4, flexShrink: 0 }}
       >
-        <rect width="32" height="32" rx="6" fill={tokens.ink} />
+        <rect x="0.5" y="0.5" width="31" height="31" rx="5.5" fill={tokens.ink} stroke="rgb(255 255 255 / 0.16)" />
         <path
           d="M9 7v18M9 16l9-9M12.5 12.5 23 25"
           stroke={tokens.lamp}

@@ -1,4 +1,8 @@
-import type { Advisory, TechnologyNode } from '../../api/types';
+import type { TechnologyNode } from '../../api/types';
+import { highestSeverity, severityRank } from '../../components/severity';
+
+// Severity helpers moved to components/severity; re-exported for existing callers.
+export { highestSeverity, severityRank };
 
 export const KIND_LABELS: Record<string, string> = {
   package: 'Package',
@@ -8,20 +12,6 @@ export const KIND_LABELS: Record<string, string> = {
 
 export function kindLabel(kind: string): string {
   return KIND_LABELS[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1).replace(/[-_]/g, ' ');
-}
-
-const SEVERITY_RANK: Record<string, number> = { CRITICAL: 4, HIGH: 3, MODERATE: 2, MEDIUM: 2, LOW: 1 };
-
-export function severityRank(severity: string | null): number {
-  return severity ? (SEVERITY_RANK[severity.toUpperCase()] ?? 0) : 0;
-}
-
-export function highestSeverity(advisories: readonly Advisory[]): string | null {
-  let best: string | null = null;
-  for (const a of advisories) {
-    if (a.severity && severityRank(a.severity) >= severityRank(best)) best = a.severity;
-  }
-  return best;
 }
 
 export function isVulnerable(node: TechnologyNode): boolean {
