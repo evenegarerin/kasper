@@ -1,0 +1,56 @@
+# --- Dependencies ---
+node_modules/
+
+# --- Build outputs ---
+# Released hook artifacts (hook/release.sh writes dist/hook/...)
+dist/
+build/
+out/
+.gradle/
+.kotlin/
+!gradle/wrapper/gradle-wrapper.jar
+scanner/bin/
+*.class
+*.tsbuildinfo
+.vite/
+
+# --- Test / coverage outputs ---
+coverage/
+*.lcov
+lcov.info
+.nyc_output/
+coverage.out
+coverage.html
+*.coverprofile
+jacoco.exec
+*.exec
+
+# --- Environment / secrets ---
+# .envrc IS committed (fake dev values only); real secrets come from OpenBao.
+.direnv/
+.envrc.local
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Logs ---
+*.log
+logs/
+
+# --- IDEs / editors ---
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+*.swp
+*.swo
+*~
+
+# --- OS junk ---
+.DS_Store
+._*
+Thumbs.db
+desktop.ini

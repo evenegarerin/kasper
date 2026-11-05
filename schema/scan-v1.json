@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kasper.progeek.de/schema/scan-v1.json",
+  "title": "Kasper scan payload, version 1",
+  "description": "Technology graph of a git repository, produced by the Kasper scanner on pre-push and POSTed to the backend. Nodes are technologies (packages, container base images, runtimes); edges are expressed through each node's dependsOn list.",
+  "type": "object",
+  "required": ["schemaVersion", "scanner", "author", "repository", "technologies"],
+  "properties": {
+    "schemaVersion": {
+      "description": "Payload schema version. Always 1 for this schema.",
+      "const": 1
+    },
+    "scanner": {
+      "description": "The scanner binary that produced this payload.",
+      "type": "object",
+      "required": ["version"],
+      "properties": {
+        "version": {
+          "description": "Scanner version, e.g. 1.0.0.",
+          "type": "string",
+          "minLength": 1
+        },
+        "os": {
+          "description": "Operating system the scanner ran on (Go GOOS value), e.g. linux, darwin, windows.",
+          "type": "string"
+        },
+        "arch": {
+          "description": "CPU architecture the scanner ran on (Go GOARCH value), e.g. amd64, arm64.",
+          "type": "string"
+        }
+      }
+    },
+    "author": {
+      "description": "The person pushing; vulnerability reports are emailed to this address.",
+      "type": "object",
+      "required": ["email"],
+      "properties": {
+        "email": {
+          "description": "Author email, typically from `git config user.email`.",
+          "type": "string",
+          "format": "email"
+        }
+      }
+    },
+    "repository": {
+      "description": "The repository and revision that was scanned.",
+      "type": "object",
+      "required": ["remoteUrl", "branch", "commit"],
+      "properties": {
+        "remoteUrl": {
+          "description": "URL of the remote being pushed to, e.g. git@github.com:acme/shop.git.",
+          "type": "string"
+        },
+        "branch": {
+          "description": "Branch name being pushed, e.g. main.",
+          "type": "string"
+        },
+        "commit": {
+          "description": "Commit SHA that was scanned.",
+          "type": "string"
+        }
+      }
+    },
+    "technologies": {
+      "description": "All technologies found in the repository. Each node's id must be unique within the payload (JSON Schema cannot express this; consumers must enforce it), and every dependsOn entry should reference an id in this array.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/technology" }
+    }
+  },
+  "$defs": {
+    "technology": {
+      "description": "A node in the technology graph. Additional properties are allowed for forward compatibility; consumers must ignore properties they do not understand.",
+      "type": "object",
+      "required": ["id", "kind", "ecosystem", "name"],
+      "additionalProperties": true,
+      "properties": {
+        "id": {
+          "description": "Identifier of this node, unique within the payload. Referenced by other nodes' dependsOn.",
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "description": "Kind of technology. Documented values: package (a library from a package registry), container-image (a container base image, e.g. from a Dockerfile FROM line), runtime (a language runtime or platform). Any non-empty string is accepted so new kinds can be added without a schema change.",
+          "type": "string",
+          "minLength": 1,
+          "examples": ["package", "container-image", "runtime"]
+        },
+        "ecosystem": {
+          "description": "Ecosystem the name and version belong to. Documented values: for kind package use npm, Maven, PyPI, Go or crates.io; for kind container-image use docker; for kind runtime use runtime.",
+          "type": "string",
+          "minLength": 1,
+          "examples": ["npm", "Maven", "PyPI", "Go", "crates.io", "docker", "runtime"]
+        },
+        "name": {
+          "description": "Name of the technology. Packages: the package name in its ecosystem (Maven as groupId:artifactId). Container images (ecosystem docker): the image reference without tag or digest, e.g. node or ghcr.io/acme/app. Runtimes (ecosystem runtime): the endoflife.date product name, e.g. nodejs, python, go, java.",
+          "type": "string",
+          "minLength": 1,
+          "examples": ["express", "org.springframework:spring-core", "node", "ghcr.io/acme/app", "nodejs", "python", "go", "java"]
+        },
+        "version": {
+          "description": "Version string as declared or resolved. Container images: the tag, or latest if no tag was given.",
+          "type": "string"
+        },
+        "purl": {
+          "description": "Package URL (https://github.com/package-url/purl-spec), e.g. pkg:npm/express@4.18.2.",
+          "type": "string"
+        },
+        "direct": {
+          "description": "True if the repository declares this technology directly; false if it is pulled in transitively.",
+          "type": "boolean"
+        },
+        "source": {
+          "description": "Repository-relative path of the file this technology was found in, e.g. package-lock.json, Dockerfile, .nvmrc.",
+          "type": "string"
+        },
+        "dependsOn": {
+          "description": "Ids of other technology nodes in this payload that this node depends on.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        }
+      }
+    }
+  }
+}

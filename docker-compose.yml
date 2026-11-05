@@ -1,0 +1,42 @@
+# Local development services for Kasper. Start with `just up`.
+# DATABASE_PASSWORD comes from .envrc (direnv); see README.md.
+name: kasper
+
+services:
+  postgres:
+    image: postgres:17.11-alpine
+    environment:
+      POSTGRES_DB: kasper
+      POSTGRES_USER: kasper
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?DATABASE_PASSWORD must be set (run direnv allow)}
+    ports:
+      # Dedicated host port 5731 (5432 is used by other projects); override via POSTGRES_HOST_PORT.
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5731}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data # postgres <=17 data path
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:v1.33.0
+    ports:
+      - "127.0.0.1:1025:1025" # SMTP
+      - "127.0.0.1:8025:8025" # Web UI
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  pgdata:
