@@ -8,7 +8,8 @@ import { createQueryClient } from './queryClient';
 import { routes } from './routes';
 
 async function bootstrap() {
-  if (config.useMocks) {
+  // The literal DEV guard lets Rollup remove the dynamic import (and the MSW chunk) from production builds.
+  if (import.meta.env.DEV && config.useMocks) {
     const { startMockWorker } = await import('./mocks/browser');
     await startMockWorker();
   }

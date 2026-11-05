@@ -94,7 +94,8 @@ export function LoginPage() {
             Create an account
           </Link>
         </Typography>
-        {config.useMocks ? (
+        {/* Literal DEV guard so production builds drop the demo credentials. */}
+        {import.meta.env.DEV && config.useMocks ? (
           <Alert severity="warning" variant="outlined">
             Mock mode. Use <code>demo@kasper.dev</code> / <code>correct horse battery</code>, or{' '}
             <code>unverified@kasper.dev</code> with the same password to see the verification hint.
