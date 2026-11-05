@@ -1,0 +1,60 @@
+[
+  {
+    "id": "n1",
+    "kind": "runtime",
+    "ecosystem": "runtime",
+    "name": "go",
+    "version": "1.22.1",
+    "source": "go.mod"
+  },
+  {
+    "id": "n2",
+    "kind": "package",
+    "ecosystem": "Go",
+    "name": "github.com/google/uuid",
+    "version": "v1.6.0",
+    "purl": "pkg:golang/github.com/google/uuid@v1.6.0",
+    "direct": true,
+    "source": "go.mod"
+  },
+  {
+    "id": "n3",
+    "kind": "package",
+    "ecosystem": "Go",
+    "name": "github.com/BurntSushi/toml",
+    "version": "v1.4.0",
+    "purl": "pkg:golang/github.com/BurntSushi/toml@v1.4.0",
+    "direct": true,
+    "source": "go.mod"
+  },
+  {
+    "id": "n4",
+    "kind": "package",
+    "ecosystem": "Go",
+    "name": "golang.org/x/net",
+    "version": "v0.24.0",
+    "purl": "pkg:golang/golang.org/x/net@v0.24.0",
+    "direct": false,
+    "source": "go.mod"
+  },
+  {
+    "id": "n5",
+    "kind": "package",
+    "ecosystem": "Go",
+    "name": "github.com/quoted/mod",
+    "version": "v0.0.0-20240101000000-abcdef123456",
+    "purl": "pkg:golang/github.com/quoted/mod@v0.0.0-20240101000000-abcdef123456",
+    "direct": false,
+    "source": "go.mod"
+  },
+  {
+    "id": "n6",
+    "kind": "package",
+    "ecosystem": "Go",
+    "name": "gopkg.in/yaml.v3",
+    "version": "v3.0.1",
+    "purl": "pkg:golang/gopkg.in/yaml.v3@v3.0.1",
+    "direct": true,
+    "source": "go.mod"
+  }
+]

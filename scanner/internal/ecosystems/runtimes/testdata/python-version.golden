@@ -1,0 +1,18 @@
+[
+  {
+    "id": "n1",
+    "kind": "runtime",
+    "ecosystem": "runtime",
+    "name": "python",
+    "version": "3.12.2",
+    "source": ".python-version"
+  },
+  {
+    "id": "n2",
+    "kind": "runtime",
+    "ecosystem": "runtime",
+    "name": "python",
+    "version": "3.11.8",
+    "source": ".python-version"
+  }
+]

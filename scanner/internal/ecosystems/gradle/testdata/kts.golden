@@ -1,0 +1,10 @@
+[
+  {
+    "id": "n1",
+    "kind": "runtime",
+    "ecosystem": "runtime",
+    "name": "java",
+    "version": "17",
+    "source": "build.gradle.kts"
+  }
+]

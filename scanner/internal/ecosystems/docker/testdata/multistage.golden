@@ -1,0 +1,50 @@
+[
+  {
+    "id": "n1",
+    "kind": "container-image",
+    "ecosystem": "docker",
+    "name": "node",
+    "version": "18-alpine",
+    "source": "Dockerfile"
+  },
+  {
+    "id": "n2",
+    "kind": "container-image",
+    "ecosystem": "docker",
+    "name": "golang",
+    "version": "1.22",
+    "source": "Dockerfile"
+  },
+  {
+    "id": "n3",
+    "kind": "container-image",
+    "ecosystem": "docker",
+    "name": "ghcr.io/acme/base-image",
+    "version": "latest",
+    "source": "Dockerfile"
+  },
+  {
+    "id": "n4",
+    "kind": "container-image",
+    "ecosystem": "docker",
+    "name": "alpine",
+    "version": "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+    "source": "Dockerfile"
+  },
+  {
+    "id": "n5",
+    "kind": "container-image",
+    "ecosystem": "docker",
+    "name": "localhost:5000/tools",
+    "version": "2.1",
+    "source": "Dockerfile"
+  },
+  {
+    "id": "n6",
+    "kind": "container-image",
+    "ecosystem": "docker",
+    "name": "debian",
+    "version": "bookworm-slim",
+    "source": "Dockerfile"
+  }
+]

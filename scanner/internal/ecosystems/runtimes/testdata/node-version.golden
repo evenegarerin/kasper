@@ -1,0 +1,10 @@
+[
+  {
+    "id": "n1",
+    "kind": "runtime",
+    "ecosystem": "runtime",
+    "name": "nodejs",
+    "version": "20.11",
+    "source": ".node-version"
+  }
+]

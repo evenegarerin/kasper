@@ -1,0 +1,10 @@
+[
+  {
+    "id": "n1",
+    "kind": "runtime",
+    "ecosystem": "runtime",
+    "name": "nodejs",
+    "version": "18.19.0",
+    "source": ".nvmrc"
+  }
+]

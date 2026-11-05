@@ -1,0 +1,40 @@
+[
+  {
+    "id": "n1",
+    "kind": "package",
+    "ecosystem": "Maven",
+    "name": "com.fasterxml.jackson.core:jackson-databind",
+    "version": "2.17.0",
+    "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.17.0",
+    "direct": true,
+    "source": "pom.xml"
+  },
+  {
+    "id": "n2",
+    "kind": "package",
+    "ecosystem": "Maven",
+    "name": "com.acme:shop-common",
+    "version": "1.4.0",
+    "purl": "pkg:maven/com.acme/shop-common@1.4.0",
+    "direct": true,
+    "source": "pom.xml"
+  },
+  {
+    "id": "n3",
+    "kind": "package",
+    "ecosystem": "Maven",
+    "name": "junit:junit",
+    "version": "4.13.2",
+    "purl": "pkg:maven/junit/junit@4.13.2",
+    "direct": true,
+    "source": "pom.xml"
+  },
+  {
+    "id": "n4",
+    "kind": "runtime",
+    "ecosystem": "runtime",
+    "name": "java",
+    "version": "17",
+    "source": "pom.xml"
+  }
+]
