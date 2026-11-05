@@ -18,6 +18,9 @@ Gotchas in `backend/` (Spring Boot 4.1, Kotlin 2.2, Jackson 3), learned 2026-11-
   EnvironmentPostProcessor points `kasper.osv.*`/`kasper.eol.*` at an in-JVM stub for every `test`-profile context,
   so no second Spring context is needed and ingest tests never hit the real OSV/endoflife.date.
 - Worktree-isolated agents: Bash refuses heredocs/complex compound commands; write files with the Write tool.
+  Also refused: `cd` combined with git, and runtime variables used as command arguments (e.g. `J=...; unzip $J`),
+  because the harness must prove git operations stay in the worktree. Use absolute paths, one plain command per
+  call, and `git -C <worktree>` for git.
 
 **Why:** each cost a compile/test round trip.
 **How to apply:** check these first when writing JdbcClient repositories, DTO validation or integration tests here.

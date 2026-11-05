@@ -1,1 +1,2 @@
-- [Backend gotchas](backend-gotchas.md) — JdbcClient null typing, Jackson 3 JsonNode, Kotlin @Valid on lists, external API test stub
+- [Backend gotchas](backend-gotchas.md) — JdbcClient null typing, Jackson 3 JsonNode, Kotlin @Valid on lists, external API test stub, worktree bash sandbox limits
+- [Backend test gotchas](backend_test_gotchas.md) — firewall 400 on traversal, context forking, JsonPath/hamcrest in Kotlin, global technology rows
