@@ -29,6 +29,7 @@ import { CopyButton } from '../../components/CopyButton';
 import { errorMessage } from '../../components/errors';
 import { EmptyState } from '../../components/EmptyState';
 import { formatDate, formatDateTime, formatRelative } from '../../components/format';
+import { IconTile } from '../../components/IconTile';
 import { useNotify } from '../../components/notifyContext';
 import { QueryError } from '../../components/QueryState';
 import { TableSkeleton } from '../../components/Skeletons';
@@ -216,24 +217,9 @@ export function TokensSection() {
                 <TableRow key={t.id} hover>
                   <TableCell sx={{ pl: { xs: 2, sm: 2.5 } }}>
                     <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
-                      <Box
-                        aria-hidden
-                        sx={{
-                          display: { xs: 'none', sm: 'inline-grid' },
-                          placeItems: 'center',
-                          width: 32,
-                          height: 32,
-                          flexShrink: 0,
-                          borderRadius: 2,
-                          bgcolor: 'background.subtle',
-                          border: 1,
-                          borderColor: 'divider',
-                          color: 'text.secondary',
-                          '& svg': { fontSize: 18 },
-                        }}
-                      >
+                      <IconTile size={32} iconSize={18} sx={{ display: { xs: 'none', sm: 'inline-grid' } }}>
                         <KeyOutlinedIcon />
-                      </Box>
+                      </IconTile>
                       <Typography variant="body2" component="span" sx={{ fontWeight: 650, wordBreak: 'break-word' }}>
                         {t.name}
                       </Typography>

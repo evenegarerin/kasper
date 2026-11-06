@@ -23,8 +23,10 @@ import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import SearchIcon from '@mui/icons-material/Search';
 import SearchOffIcon from '@mui/icons-material/SearchOff';
 import type { TechnologyNode } from '../../api/types';
+import { BreakableText } from '../../components/BreakableText';
 import { EcosystemBadge } from '../../components/EcosystemBadge';
 import { EmptyState } from '../../components/EmptyState';
+import { IconTile } from '../../components/IconTile';
 import { KindIcon } from '../../components/KindIcon';
 import { fonts } from '../../theme/theme';
 import { TechnologyStatus } from './StatusCell';
@@ -42,28 +44,6 @@ const ROWS_PER_PAGE = [25, 50, 100];
 /** Hidden on phones; the version moves under the name there. */
 const hideXs = { display: { xs: 'none', sm: 'table-cell' } } as const;
 const hideBelowMd = { display: { xs: 'none', md: 'table-cell' } } as const;
-
-export function KindTile({ kind, size = 32 }: { kind: string; size?: number }) {
-  return (
-    <Box
-      sx={{
-        display: 'inline-grid',
-        placeItems: 'center',
-        width: size,
-        height: size,
-        flexShrink: 0,
-        borderRadius: 2,
-        bgcolor: 'background.subtle',
-        border: 1,
-        borderColor: 'divider',
-        color: 'text.secondary',
-        '& svg': { fontSize: size * 0.56 },
-      }}
-    >
-      <KindIcon kind={kind} labelled />
-    </Box>
-  );
-}
 
 function DependencyType({ direct }: { direct: boolean }) {
   return direct ? (
@@ -192,9 +172,9 @@ export function TechnologyTable({ nodes, filters, onFiltersChange, onSelect }: T
                   <TableRow key={node.id} hover>
                     <TableCell sx={{ pl: { xs: 2, sm: 2.5 }, py: 1.5 }}>
                       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
-                        <Box sx={{ display: { xs: 'none', sm: 'block' } }}>
-                          <KindTile kind={node.kind} />
-                        </Box>
+                        <IconTile size={32} iconSize={18} decorative={false} sx={{ display: { xs: 'none', sm: 'inline-grid' } }}>
+                          <KindIcon kind={node.kind} labelled />
+                        </IconTile>
                         <Box sx={{ minWidth: 0 }}>
                           <Link
                             component="button"
@@ -202,9 +182,9 @@ export function TechnologyTable({ nodes, filters, onFiltersChange, onSelect }: T
                             onClick={() => onSelect(node.id)}
                             color={flagged ? 'text.primary' : 'inherit'}
                             underline="hover"
-                            sx={{ fontWeight: flagged ? 650 : 560, textAlign: 'left', fontSize: 14.5, wordBreak: 'break-word', display: 'block' }}
+                            sx={{ fontWeight: flagged ? 650 : 560, textAlign: 'left', fontSize: 14.5, overflowWrap: 'break-word', display: 'block' }}
                           >
-                            {node.name}
+                            <BreakableText text={node.name} />
                           </Link>
                           <Stack direction="row" useFlexGap sx={{ mt: 0.5, gap: 1, alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
                             <Box sx={{ display: { xs: 'inline-flex', sm: 'none' }, color: 'text.secondary', '& svg': { fontSize: 16 } }}>

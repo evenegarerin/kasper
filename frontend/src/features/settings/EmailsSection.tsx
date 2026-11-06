@@ -19,6 +19,7 @@ import { useAddEmail, useRemoveEmail } from '../../api/queries';
 import type { User } from '../../api/types';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { errorMessage } from '../../components/errors';
+import { IconTile } from '../../components/IconTile';
 import { useNotify } from '../../components/notifyContext';
 import { ToneBadge } from '../../components/ToneBadge';
 import { SettingsSection } from './SettingsSection';
@@ -68,25 +69,9 @@ export function EmailsSection({ user }: { user: User }) {
                 )
               }
             >
-              <Box
-                aria-hidden
-                sx={{
-                  display: { xs: 'none', sm: 'inline-grid' },
-                  placeItems: 'center',
-                  width: 36,
-                  height: 36,
-                  mr: 1.5,
-                  flexShrink: 0,
-                  borderRadius: 2,
-                  bgcolor: 'background.subtle',
-                  border: 1,
-                  borderColor: 'divider',
-                  color: 'text.secondary',
-                  '& svg': { fontSize: 18 },
-                }}
-              >
+              <IconTile size={36} iconSize={18} sx={{ display: { xs: 'none', sm: 'inline-grid' }, mr: 1.5 }}>
                 <MailOutlinedIcon />
-              </Box>
+              </IconTile>
               <ListItemText
                 sx={{ my: 0, minWidth: 0 }}
                 primary={e.email}

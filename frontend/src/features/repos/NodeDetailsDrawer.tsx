@@ -10,15 +10,17 @@ import CloseIcon from '@mui/icons-material/Close';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import type { Advisory, TechnologyGraph, TechnologyNode } from '../../api/types';
 import { visuallyHidden } from '../../components/a11y';
+import { BreakableText } from '../../components/BreakableText';
 import { CopyButton } from '../../components/CopyButton';
 import { EcosystemBadge } from '../../components/EcosystemBadge';
 import { formatDate } from '../../components/format';
+import { IconTile } from '../../components/IconTile';
+import { KindIcon } from '../../components/KindIcon';
 import { compareSeverity, severityTone } from '../../components/severity';
 import { EolBadge, OkBadge, SeverityBadge } from '../../components/SeverityBadge';
 import { ToneBadge, ToneIcon } from '../../components/ToneBadge';
 import { fonts } from '../../theme/theme';
 import { enter } from './motion';
-import { KindTile } from './TechnologyTable';
 import { highestSeverity, isEol, isVulnerable, kindLabel } from './technology';
 
 interface NodeDetailsDrawerProps {
@@ -152,8 +154,8 @@ function RelatedList({ title, nodes, onSelect }: { title: string; nodes: Technol
                     <ToneIcon tone="ok" />
                   )}
                 </Box>
-                <Typography component="span" variant="body2" sx={{ fontWeight: 600, minWidth: 0, flex: '0 1 auto', wordBreak: 'break-word' }}>
-                  {n.name}
+                <Typography component="span" variant="body2" sx={{ fontWeight: 600, minWidth: 0, flex: '0 1 auto', overflowWrap: 'break-word' }}>
+                  <BreakableText text={n.name} />
                 </Typography>
                 <Typography component="span" sx={{ fontFamily: fonts.mono, fontSize: 12.5, color: 'text.secondary', flexShrink: 0 }}>
                   {n.version}
@@ -215,7 +217,9 @@ function Details({
         }}
       >
         <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
-          <KindTile kind={node.kind} size={40} />
+          <IconTile size={40} iconSize={22} decorative={false}>
+            <KindIcon kind={node.kind} labelled />
+          </IconTile>
           <Box sx={{ flexGrow: 1, minWidth: 0 }}>
             <Stack direction="row" useFlexGap sx={{ gap: 1, alignItems: 'center', flexWrap: 'wrap', mb: 0.5 }}>
               <Typography variant="body2" component="span" color="text.secondary" sx={{ fontWeight: 600 }}>
@@ -226,8 +230,8 @@ function Details({
               </Box>
               <EcosystemBadge ecosystem={node.ecosystem} />
             </Stack>
-            <Typography id={titleId} variant="h5" component="h2" sx={{ wordBreak: 'break-word', lineHeight: 1.25 }}>
-              {node.name}
+            <Typography id={titleId} variant="h5" component="h2" sx={{ overflowWrap: 'break-word', lineHeight: 1.25 }}>
+              <BreakableText text={node.name} />
             </Typography>
             <Typography sx={{ fontFamily: fonts.mono, fontSize: 14, color: 'text.secondary', mt: 0.25, wordBreak: 'break-all' }}>
               {node.version}
@@ -261,8 +265,8 @@ function Details({
               direction="row"
               sx={{ alignItems: 'center', gap: 0.5, bgcolor: 'background.subtle', border: 1, borderColor: 'divider', borderRadius: 2, pl: 1.5, pr: 0.5, py: 0.5 }}
             >
-              <Box component="code" sx={{ fontFamily: fonts.mono, fontSize: 12.5, wordBreak: 'break-all', flexGrow: 1 }}>
-                {node.purl}
+              <Box component="code" sx={{ fontFamily: fonts.mono, fontSize: 12.5, overflowWrap: 'anywhere', flexGrow: 1 }}>
+                <BreakableText text={node.purl} />
               </Box>
               <CopyButton text={node.purl} label="Copy package URL" />
             </Stack>

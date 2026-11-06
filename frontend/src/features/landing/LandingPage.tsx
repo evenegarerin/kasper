@@ -17,12 +17,13 @@ import MarkEmailUnreadOutlinedIcon from '@mui/icons-material/MarkEmailUnreadOutl
 import NotificationsActiveRoundedIcon from '@mui/icons-material/NotificationsActiveRounded';
 import UploadRoundedIcon from '@mui/icons-material/UploadRounded';
 import { EcosystemBadge } from '../../components/EcosystemBadge';
+import { IconTile } from '../../components/IconTile';
 import { KindIcon } from '../../components/KindIcon';
 import { EolBadge, OkBadge, SeverityBadge } from '../../components/SeverityBadge';
 import { Wordmark } from '../../components/Wordmark';
 import { ColorModeToggle } from '../../theme/ColorModeToggle';
 import { fonts, radius, tokens } from '../../theme/theme';
-import { IconTile, SectionIntro } from './landingParts';
+import { SectionIntro } from './landingParts';
 import { gridBackdrop, HEADER_HEIGHT, riseIn } from './landingStyles';
 import { SetupSection } from './SetupSection';
 import { WatchLog } from './WatchLog';
@@ -278,7 +279,9 @@ function HowSection() {
               }}
             >
               <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: { sm: 1 }, alignSelf: 'start' }}>
-                <IconTile accent={step.accent}>{step.icon}</IconTile>
+                <IconTile size={44} iconSize={22} accent={step.accent} sx={step.accent ? undefined : { color: 'text.primary' }}>
+                  {step.icon}
+                </IconTile>
                 {i < HOW.length - 1 ? (
                   <ArrowForwardRoundedIcon aria-hidden="true" sx={{ color: 'text.disabled', display: { xs: 'none', md: 'block' } }} />
                 ) : null}
@@ -347,7 +350,7 @@ function PrivacySection() {
             <Stack component="ul" spacing={3} sx={{ listStyle: 'none', p: 0, m: 0 }}>
               {PRIVACY_POINTS.map((p) => (
                 <Stack component="li" key={p.title} direction="row" spacing={2}>
-                  <IconTile size={40} sx={{ bgcolor: 'background.raised', color: 'lamp.main' }}>
+                  <IconTile size={40} iconSize={20} sx={{ bgcolor: 'background.raised', color: 'lamp.main' }}>
                     {p.icon}
                   </IconTile>
                   <Box>
@@ -442,7 +445,7 @@ function WatchedSection() {
           {WATCHED.map((item) => (
             <Paper key={item.kind} component="article" variant="outlined" sx={{ p: 3, display: 'flex', flexDirection: 'column', gap: 2 }}>
               <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
-                <IconTile>
+                <IconTile size={44} iconSize={22} sx={{ color: 'text.primary' }}>
                   <KindIcon kind={item.kind} />
                 </IconTile>
                 <Typography variant="h5" component="h3">

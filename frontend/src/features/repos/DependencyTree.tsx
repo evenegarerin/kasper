@@ -9,6 +9,7 @@ import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import { SimpleTreeView } from '@mui/x-tree-view/SimpleTreeView';
 import { TreeItem } from '@mui/x-tree-view/TreeItem';
 import type { TechnologyGraph, TechnologyNode } from '../../api/types';
+import { BreakableText } from '../../components/BreakableText';
 import { EmptyState } from '../../components/EmptyState';
 import { KindIcon } from '../../components/KindIcon';
 import { EolBadge, SeverityBadge } from '../../components/SeverityBadge';
@@ -38,8 +39,8 @@ function NodeLabel({ node, refType }: { node: TechnologyNode; refType: Dependenc
       <Box sx={{ display: 'inline-flex', color: vulnerable || eol ? 'text.primary' : 'text.secondary', '& svg': { fontSize: 17 } }}>
         <KindIcon kind={node.kind} labelled />
       </Box>
-      <Typography component="span" sx={{ fontWeight: node.direct ? 650 : 500, fontSize: 14, wordBreak: 'break-word', minWidth: 0 }}>
-        {node.name}
+      <Typography component="span" sx={{ fontWeight: node.direct ? 650 : 500, fontSize: 14, overflowWrap: 'break-word', minWidth: 0 }}>
+        <BreakableText text={node.name} />
       </Typography>
       <Typography component="span" sx={{ fontFamily: fonts.mono, fontSize: 12.5, color: 'text.secondary' }}>
         {node.version}

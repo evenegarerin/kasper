@@ -20,6 +20,7 @@ import { useRepos } from '../../api/queries';
 import type { RepoSummary } from '../../api/types';
 import { EmptyState } from '../../components/EmptyState';
 import { FindingSummary } from '../../components/FindingSummary';
+import { IconTile } from '../../components/IconTile';
 import { formatDateTime, formatRelative } from '../../components/format';
 import { PageHeader } from '../../components/PageHeader';
 import { QueryError } from '../../components/QueryState';
@@ -163,24 +164,9 @@ function RepoRow({ repo, index }: { repo: RepoSummary; index: number }) {
       }}
     >
       <Stack direction="row" spacing={1.5} sx={{ gridArea: 'repo', alignItems: 'center', minWidth: 0 }}>
-        <Box
-          aria-hidden
-          sx={{
-            display: 'inline-grid',
-            placeItems: 'center',
-            width: 36,
-            height: 36,
-            flexShrink: 0,
-            borderRadius: 2,
-            bgcolor: 'background.subtle',
-            border: 1,
-            borderColor: 'divider',
-            color: 'text.secondary',
-            '& svg': { fontSize: 20 },
-          }}
-        >
+        <IconTile size={36} iconSize={20}>
           <SourceOutlinedIcon />
-        </Box>
+        </IconTile>
         <Box sx={{ minWidth: 0 }}>
           <Link
             component={RouterLink}

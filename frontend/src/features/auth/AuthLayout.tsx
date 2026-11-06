@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography';
 import FingerprintRoundedIcon from '@mui/icons-material/FingerprintRounded';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import NotificationsActiveRoundedIcon from '@mui/icons-material/NotificationsActiveRounded';
+import { IconTile } from '../../components/IconTile';
 import { EolBadge, SeverityBadge } from '../../components/SeverityBadge';
 import { Wordmark } from '../../components/Wordmark';
 import { ColorModeToggle } from '../../theme/ColorModeToggle';
@@ -72,20 +73,6 @@ function SampleAlert() {
     </Box>
   );
 }
-
-const iconTileSx = (tone: ToneName) => ({
-  width: 48,
-  height: 48,
-  display: 'grid',
-  placeItems: 'center',
-  mb: 2.5,
-  borderRadius: `${radius.lg}px`,
-  border: 1,
-  bgcolor: `tone.${tone}.bg`,
-  borderColor: `tone.${tone}.border`,
-  color: `tone.${tone}.fg`,
-  '& svg': { fontSize: 26 },
-});
 
 /** Split layout: an ink brand panel with the promise, and the form in a card on the working side. */
 export function AuthLayout({ title, subtitle, icon, iconTone = 'unrated', children }: AuthLayoutProps) {
@@ -196,7 +183,11 @@ export function AuthLayout({ title, subtitle, icon, iconTone = 'unrated', childr
               '&::before': { content: '""', position: 'absolute', insetInline: 0, top: 0, height: 3, bgcolor: 'lamp.main' },
             }}
           >
-            {icon ? <Box aria-hidden="true" sx={iconTileSx(iconTone)}>{icon}</Box> : null}
+            {icon ? (
+              <IconTile size={48} iconSize={26} tone={iconTone} sx={{ display: 'grid', mb: 2.5 }}>
+                {icon}
+              </IconTile>
+            ) : null}
             <Typography variant="h4" component="h1" sx={{ mb: subtitle ? 1 : 3, textWrap: 'balance' }}>
               {title}
             </Typography>

@@ -4,6 +4,7 @@ import Stack from '@mui/material/Stack';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
+import { BreakableText } from './BreakableText';
 
 export interface PageHeaderProps {
   title: string;
@@ -77,5 +78,5 @@ export function PageHeader({ title, eyebrow, subtitle, actions, breadcrumbs, met
 
 /** A URL with line-break opportunities after each `/`, so it wraps at path segments instead of mid-word. */
 export function BreakableUrl({ url }: { url: string }) {
-  return <>{url.split(/(?<=\/)(?!\/)/).flatMap((part, i) => (i === 0 ? [part] : [<wbr key={i} />, part]))}</>;
+  return <BreakableText text={url} breakAfter="/" />;
 }
