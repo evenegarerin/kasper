@@ -97,21 +97,33 @@ function annotatedCode(code: string, lineMarkers: Record<number, ReactNode>, lan
 }
 
 /**
- * Token colours on the always-dark code card (`night`), see DESIGN.md. Every colour reaches AA (at
- * least 7.8:1) on `night`. Lamp marks control flow; commands stay bright, strings cool, variables a
- * pale lamp tint, and the syntax glue recedes to `nightMuted`.
+ * Token colours on the always-dark code card (`night`), following GitHub's dark default syntax colours
+ * so the snippet reads like a bash block in a README, see DESIGN.md. Every colour reaches AA (at least
+ * 6.2:1) on `night`. Selectors run from general to specific: later rules win on equal specificity.
  */
-const STRING_COLOR = '#A4BCFF';
-const VARIABLE_COLOR = '#FFE3A3';
+const syntax = {
+  text: '#E6EDF3',
+  keyword: '#FF7B72',
+  string: '#A5D6FF',
+  command: '#D2A8FF',
+  constant: '#79C0FF',
+  definition: '#FFA657',
+  comment: '#8B949E',
+} as const;
 const tokenColors = {
-  '& .token.keyword, & .token.builtin, & .token.number': { color: tokens.lamp },
-  '& .token.function': { color: tokens.nightText, fontWeight: 600 },
-  '& .token.string': { color: STRING_COLOR },
-  '& .token.variable': { color: VARIABLE_COLOR },
-  // `$( … )` is one variable token around its contents; only its `$(` and `)` take the variable colour.
-  '& .token.variable:has(> .token)': { color: tokens.nightText },
-  '& .token.comment': { color: tokens.nightMuted, fontStyle: 'italic' },
-  '& .token.operator, & .token.punctuation, & .token.parameter, & .token.file-descriptor': { color: tokens.nightMuted },
+  color: syntax.text,
+  '& .token.keyword, & .token.operator, & .token.file-descriptor': { color: syntax.keyword },
+  '& .token.function, & .token.function-name, & .token.builtin': { color: syntax.command },
+  '& .token.string': { color: syntax.string },
+  '& .token.variable, & .token.environment, & .token.number, & .token.boolean': { color: syntax.constant },
+  // Assignment names (`url=`) and loop variables are definitions; flags (`-fsSL`) stay plain like on GitHub.
+  '& .token.variable.assign-left, & .token.variable.for-or-select': { color: syntax.definition },
+  '& .token.variable.parameter, & .token.punctuation': { color: syntax.text },
+  // `$( … )` is one variable token wrapping its command, with `$(` and `)` as its first and last child
+  // tokens. Like GitHub, only the command and variables inside take colour; the rest reads as plain text.
+  '& .token.variable:has(> .token), & .token.variable:has(> .token) > .token.variable:is(:first-child, :last-child)':
+    { color: syntax.text },
+  '& .token.comment, & .token.shebang': { color: syntax.comment, fontStyle: 'italic' },
 } as const;
 
 /** Always-dark code panel with a copy button; long lines scroll inside the block. */
