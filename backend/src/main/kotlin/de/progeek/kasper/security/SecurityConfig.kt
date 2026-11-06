@@ -42,7 +42,7 @@ class SecurityConfig {
             .authorizeHttpRequests {
                 it
                     .requestMatchers(scanIngest).permitAll()
-                    .requestMatchers("/api/auth/**", "/api/csrf", "/hook/**", "/error").permitAll()
+                    .requestMatchers("/api/auth/**", "/api/csrf", "/api/hook", "/hook/**", "/error").permitAll()
                     .requestMatchers("/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
                     .requestMatchers("/api/**").authenticated()
                     .anyRequest().authenticated()

@@ -60,8 +60,10 @@ shows (commented out) how they are fetched. Application code never talks to Open
 | `SMTP_HOST` / `SMTP_PORT` | `localhost` / `1025` (Mailpit) | backend |
 | `SMTP_USERNAME` / `SMTP_PASSWORD` | fake | backend |
 | `MAIL_FROM` | `kasper-dev@example.com` | backend |
-| `APP_BASE_URL` | `http://localhost:5173` | backend (links in emails) |
+| `APP_BASE_URL` | `http://localhost:5173` | backend (links in emails, hook URL in `GET /api/hook`) |
 | `KASPER_HOOK_DIR` | `<repo>/dist/hook` | backend (serves released hook artifacts) |
+| `KASPER_HOOK_VERSION` | unset (`v1`) | backend (current hook version offered by `GET /api/hook`) |
+| `KASPER_HOOK_SHA256` | unset (computed from the file) | backend (expected snippet hash, verified at startup) |
 | `KASPER_URL` | `http://localhost:8080` | pre-push snippet and scanner |
 
 ## Layout
@@ -100,6 +102,26 @@ version and `expected_hash` with the output of `just hook-hash <version>` for th
 The hash is computed over the script with trailing newlines stripped (shell command substitution
 does that), which is exactly what `just hook-hash` does.
 
+### Hook info endpoint
+
+The backend is the single source of truth for the snippet's URL and hash. The landing page reads
+them at runtime from the public endpoint `GET /api/hook` (no login, `Cache-Control: no-cache`):
+
+```json
+{"version":"v1","url":"https://kasper.example.com/hook/v1.sh","sha256":"<64 lowercase hex>"}
+```
+
+- `version` is `KASPER_HOOK_VERSION` (default `v1`), `url` is `APP_BASE_URL` + `/hook/<version>.sh`.
+- `sha256` is computed by the server from `<KASPER_HOOK_DIR>/<version>.sh` with the same semantics
+  as `just hook-hash`. It is cached and recomputed when the file changes, so `just hook-release`
+  is picked up without restarting the backend.
+- If `KASPER_HOOK_SHA256` is set (production), the backend **refuses to start** when the script is
+  missing or its hash differs, and the error names the version, both hashes, the file and the fix
+  (`just hook-hash <version>`). If the file stops matching later, the endpoint answers 503 and the
+  backend logs an error; it never publishes a hash that doesn't match the served file.
+- Without `KASPER_HOOK_SHA256` (development) a missing script only logs a warning at startup, and
+  the endpoint answers 503 `{"error":"hook_unavailable",...}` until `just hook-release` has run.
+
 ## Deployment & production mail
 
 Production runs as a container stack defined in `docker-compose.prod.yml` (compose project
@@ -110,17 +132,15 @@ There is no Mailpit; the backend sends through a real SMTP relay.
 
 ```sh
 just hook-release                                  # dist/hook/v1.sh + scanner binaries (once per hook version)
-KASPER_PUBLIC_URL=https://kasper.example.com \
-  just docker-build "$(git rev-parse --short HEAD)"
+just docker-build "$(git rev-parse --short HEAD)"
 just prod-up "$(git rev-parse --short HEAD)"       # waits until all services are healthy
 just prod-logs                                     # follow logs
 just prod-down                                     # stop (the pgdata-prod volume is kept)
 ```
 
 - `just docker-build <tag>` builds `kasper-backend:<tag>` (context: repo root) and
-  `kasper-frontend:<tag>` (context: `frontend/`). The frontend bakes in the hook snippet URL
-  (`$KASPER_PUBLIC_URL/hook/v1.sh`, default `http://localhost:5780`) and its hash from
-  `just hook-hash`, so it fails if `dist/hook/v1.sh` does not exist yet.
+  `kasper-frontend:<tag>` (context: `frontend/`). Neither image contains the hook URL or hash:
+  the landing page reads them from `GET /api/hook` at runtime (see "Hook info endpoint").
 - `just prod-up` reads all settings from the environment of the deploy shell (see the
   "Production" block in `.envrc`) and never pulls images; build or load them first. `TAG`
   defaults to `local`.
@@ -132,7 +152,9 @@ just prod-down                                     # stop (the pgdata-prod volum
 **Hook releases are mounted, not baked in.** `dist/hook/` is mounted read-only at `/app/hook` in
 the backend. Released hook versions are immutable and pinned by hash in every developer's
 pre-push snippet, so they must survive image rebuilds and rollbacks unchanged. Keep `dist/hook/`
-on the server (or back it up) and only ever add new versions to it.
+on the server (or back it up) and only ever add new versions to it. Set `KASPER_HOOK_SHA256` to
+the hash published with the release (`just hook-hash v1`), so a missing or mismatched file stops
+the backend at startup instead of silently breaking every new user's push.
 
 **TLS terminates upstream.** Only the frontend publishes a port, and only on loopback
 (`127.0.0.1:${KASPER_HTTP_PORT:-5780}`). Put a reverse proxy or ingress in front of it that
@@ -170,7 +192,7 @@ nginx renders its config from templates at startup).
 | `DATABASE_USERNAME` / `DATABASE_PASSWORD` | yes | Also used to initialise the Postgres container |
 | `SMTP_HOST` / `SMTP_PORT` | yes | Your SMTP relay |
 | `MAIL_FROM` | yes | Sender address, on a domain you control (see deliverability) |
-| `APP_BASE_URL` | yes | Public HTTPS URL, used for links in emails |
+| `APP_BASE_URL` | yes | Public HTTPS URL, used for links in emails and the hook URL in `GET /api/hook` |
 | `SMTP_USERNAME` / `SMTP_PASSWORD` | no | Credentials for the relay |
 | `SMTP_AUTH` | no | `true` to authenticate (default `false`) |
 | `SMTP_STARTTLS` | no | `true` to upgrade with STARTTLS, typically on port 587 |
@@ -180,7 +202,8 @@ nginx renders its config from templates at startup).
 | `TAG` | no | Image tag for `prod-up` (default `local`) |
 | `KASPER_HTTP_PORT` | no | Loopback port of the frontend (default `5780`) |
 | `TRUSTED_PROXY_CIDR` | no | Address or range of the TLS terminator, the only peer allowed to set `X-Forwarded-For`/`-Proto` (default `127.0.0.1/32`: trust no upstream) |
-| `KASPER_PUBLIC_URL` | no | Public URL baked into the frontend by `docker-build` (default `http://localhost:5780`) |
+| `KASPER_HOOK_VERSION` | no | Current hook version offered by `GET /api/hook` (default `v1`) |
+| `KASPER_HOOK_SHA256` | no, recommended | Expected snippet hash of that version (`just hook-hash v1`); startup fails if the mounted script is missing or differs |
 
 ### SMTP
 

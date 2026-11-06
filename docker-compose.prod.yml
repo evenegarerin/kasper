@@ -66,6 +66,10 @@ services:
       MAIL_FROM: ${MAIL_FROM:?MAIL_FROM must be set}
       MAIL_REPLY_TO:
       APP_BASE_URL: ${APP_BASE_URL:?APP_BASE_URL must be set (public https URL of Kasper)}
+      # Current hook version (default v1) and its expected snippet hash (`just hook-hash <version>`),
+      # verified against the mounted script at startup. Empty means unset (hash computed, not verified).
+      KASPER_HOOK_VERSION:
+      KASPER_HOOK_SHA256:
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
     volumes:
       # Released hook artifacts (just hook-release); served under /hook/ by the backend.

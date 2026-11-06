@@ -31,6 +31,19 @@ class HookIntegrationTest : IntegrationTest() {
     }
 
     @Test
+    fun `api hook returns version, public url and snippet hash without login`() {
+        // sha256 = printf '%s' "$(cat v1.sh)" | sha256sum for SCRIPT below
+        mockMvc.get("/api/hook").andExpect {
+            status { isOk() }
+            header { string("Cache-Control", "no-cache") }
+            content { json("""
+                {"version":"v1","url":"http://localhost:5173/hook/v1.sh",
+                 "sha256":"9f5647f16600f291a240ee438d5d16fecb248bc2108937a8977f8e11e2f310cc"}
+            """, strict = true) }
+        }
+    }
+
+    @Test
     fun `serves scanner binaries as octet streams`() {
         listOf("kasper-scanner-linux-amd64" to LINUX_BINARY, "kasper-scanner-windows-arm64.exe" to WINDOWS_BINARY)
             .forEach { (name, bytes) ->

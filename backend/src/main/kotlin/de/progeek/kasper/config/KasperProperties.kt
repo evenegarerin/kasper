@@ -3,6 +3,7 @@ package de.progeek.kasper.config
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Positive
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.validation.annotation.Validated
@@ -19,6 +20,18 @@ data class KasperProperties(
     @field:NotBlank val baseUrl: String,
     /** Directory with the static hook files served under the `/hook` path (`KASPER_HOOK_DIR`). */
     val hookDir: Path,
+    /**
+     * Current hook version offered to users, e.g. `v1` (`KASPER_HOOK_VERSION`); blank means `v1`.
+     * Its script is `<hookDir>/<version>.sh`.
+     */
+    @field:Pattern(regexp = "\\s*(v[0-9]+)?\\s*", message = "must look like v1, v2, ...")
+    val hookVersion: String? = null,
+    /**
+     * Expected snippet SHA-256 of the current hook script, 64 hex characters (`KASPER_HOOK_SHA256`).
+     * Blank means the hash is computed from the file without verification (development).
+     */
+    @field:Pattern(regexp = "\\s*([0-9a-fA-F]{64})?\\s*", message = "must be 64 hexadecimal characters")
+    val hookSha256: String? = null,
     @field:Valid val mail: Mail,
     @field:Valid val ingest: Ingest,
     @field:Valid val osv: Osv,
