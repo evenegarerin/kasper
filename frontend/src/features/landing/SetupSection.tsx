@@ -176,6 +176,7 @@ function HookSnippet() {
       <Box sx={{ borderRadius: `${radius.lg}px`, boxShadow: 3 }}>
         <CodeBlock
           code={code}
+          language="bash"
           lineMarkers={snippetMarkers(code)}
           loading={!info}
           loadingLines={SNIPPET_LINES}

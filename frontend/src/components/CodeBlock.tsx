@@ -1,10 +1,24 @@
-import { Fragment, type ReactNode } from 'react';
+import { createElement, Fragment, type ReactNode } from 'react';
+import { refractor } from 'refractor/core';
+import bash from 'refractor/bash';
 import Box from '@mui/material/Box';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { fonts, tokens } from '../theme/theme';
 import { CopyButton } from './CopyButton';
+
+refractor.register(bash);
+// Prism's bash command list lacks the checksum tools; add them to it so they are tagged like `curl` and
+// `cut`. The grammar shares this token object with its `$( … )` patterns, so both pick up the change.
+const bashCommand = refractor.languages.bash.function as { pattern: RegExp };
+bashCommand.pattern = new RegExp(
+  bashCommand.pattern.source.replace('(?:', '(?:b2sum|md5sum|sha(?:1|224|256|384|512)sum|'),
+  bashCommand.pattern.flags,
+);
+
+/** Languages {@link CodeBlock} can highlight. */
+export type CodeLanguage = 'bash';
 
 interface CodeBlockProps {
   code: string;
@@ -21,22 +35,87 @@ interface CodeBlockProps {
    * own (draw it with CSS generated content, see {@link CodeLineMarker}) so manual selection skips it too.
    */
   lineMarkers?: Record<number, ReactNode>;
+  /** Highlights the code. Tokens are `<span class="token …">` elements coloured by class, so no inline styles. */
+  language?: CodeLanguage;
 }
 
-/** Renders `code` line by line with the given markers after their lines; its text content equals `code`. */
-function annotatedCode(code: string, lineMarkers: Record<number, ReactNode>) {
-  const lines = code.split('\n');
+type HighlightRoot = ReturnType<typeof refractor.highlight>;
+type HighlightNode = HighlightRoot['children'][number];
+
+/**
+ * Splits highlighted nodes into lines. A token spanning a newline is cut in two, each half keeping the
+ * token's classes, so every line can carry its own marker.
+ */
+function splitLines(nodes: HighlightNode[]): HighlightNode[][] {
+  const lines: HighlightNode[][] = [[]];
+  for (const node of nodes) {
+    if (node.type === 'text') {
+      node.value.split('\n').forEach((part, i) => {
+        if (i > 0) lines.push([]);
+        if (part) lines[lines.length - 1].push({ type: 'text', value: part });
+      });
+    } else if (node.type === 'element') {
+      splitLines(node.children as HighlightNode[]).forEach((children, i) => {
+        if (i > 0) lines.push([]);
+        if (children.length) lines[lines.length - 1].push({ ...node, children: children as typeof node.children });
+      });
+    }
+  }
+  return lines;
+}
+
+function renderNode(node: HighlightNode, key: number): ReactNode {
+  if (node.type === 'text') return node.value;
+  if (node.type !== 'element') return null;
+  const { className } = node.properties;
+  return createElement(
+    node.tagName,
+    { key, className: Array.isArray(className) ? className.join(' ') : undefined },
+    (node.children as HighlightNode[]).map(renderNode),
+  );
+}
+
+/** Code split into lines: plain strings, or highlighted token nodes when a language is given. */
+function codeLines(code: string, language: CodeLanguage | undefined): ReactNode[] {
+  if (!language) return code.split('\n');
+  return splitLines(refractor.highlight(code, language).children).map((line) => line.map(renderNode));
+}
+
+/**
+ * Renders `code` line by line with the given markers after their lines; its text content equals `code`.
+ * Highlighted lines are wrapped in a span, so a marker always directly follows its whole line.
+ */
+function annotatedCode(code: string, lineMarkers: Record<number, ReactNode>, language: CodeLanguage | undefined) {
+  const lines = codeLines(code, language);
   return lines.map((line, i) => (
     <Fragment key={i}>
-      {line}
+      {language ? <span>{line}</span> : line}
       {lineMarkers[i]}
       {i < lines.length - 1 ? '\n' : null}
     </Fragment>
   ));
 }
 
+/**
+ * Token colours on the always-dark code card (`night`), see DESIGN.md. Every colour reaches AA (at
+ * least 7.8:1) on `night`. Lamp marks control flow; commands stay bright, strings cool, variables a
+ * pale lamp tint, and the syntax glue recedes to `nightMuted`.
+ */
+const STRING_COLOR = '#A4BCFF';
+const VARIABLE_COLOR = '#FFE3A3';
+const tokenColors = {
+  '& .token.keyword, & .token.builtin, & .token.number': { color: tokens.lamp },
+  '& .token.function': { color: tokens.nightText, fontWeight: 600 },
+  '& .token.string': { color: STRING_COLOR },
+  '& .token.variable': { color: VARIABLE_COLOR },
+  // `$( … )` is one variable token around its contents; only its `$(` and `)` take the variable colour.
+  '& .token.variable:has(> .token)': { color: tokens.nightText },
+  '& .token.comment': { color: tokens.nightMuted, fontStyle: 'italic' },
+  '& .token.operator, & .token.punctuation, & .token.parameter, & .token.file-descriptor': { color: tokens.nightMuted },
+} as const;
+
 /** Always-dark code panel with a copy button; long lines scroll inside the block. */
-export function CodeBlock({ code, title, copyLabel = 'Copy code', loading = false, loadingLines = 6, lineMarkers }: CodeBlockProps) {
+export function CodeBlock({ code, title, copyLabel = 'Copy code', loading = false, loadingLines = 6, lineMarkers, language }: CodeBlockProps) {
   return (
     <Box
       sx={{
@@ -89,9 +168,10 @@ export function CodeBlock({ code, title, copyLabel = 'Copy code', loading = fals
             fontSize: 13.5,
             lineHeight: 1.65,
             '&:focus-visible': { outline: `2px solid ${tokens.lamp}`, outlineOffset: -2 },
+            ...(language ? tokenColors : {}),
           }}
         >
-          <code>{lineMarkers ? annotatedCode(code, lineMarkers) : code}</code>
+          <code>{lineMarkers || language ? annotatedCode(code, lineMarkers ?? {}, language) : code}</code>
         </Box>
       )}
     </Box>
