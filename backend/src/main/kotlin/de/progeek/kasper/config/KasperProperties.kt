@@ -18,7 +18,7 @@ import java.nio.file.Path
 data class KasperProperties(
     /** Public frontend URL used to build links in mails (`APP_BASE_URL`). */
     @field:NotBlank val baseUrl: String,
-    /** Directory with the static hook files served under the `/hook` path (`KASPER_HOOK_DIR`). */
+    /** Directory with the released hook scripts, `<version>/script.sh`, served under `/hook` (`KASPER_HOOK_DIR`). */
     val hookDir: Path,
     /**
      * Current hook version offered to users, e.g. `v1` (`KASPER_HOOK_VERSION`); blank means `v1`.

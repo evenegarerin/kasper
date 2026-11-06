@@ -82,3 +82,10 @@ tasks.processResources {
 tasks.withType<Test> {
     useJUnitPlatform()
 }
+
+tasks.test {
+    // HookGoldenPayloadsTest validates these against the scan schema; re-run when goldens change.
+    inputs.dir("../hook/test/cases")
+        .withPropertyName("hookGoldens")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

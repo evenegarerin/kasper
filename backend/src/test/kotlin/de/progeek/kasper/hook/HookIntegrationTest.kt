@@ -11,7 +11,6 @@ import org.springframework.test.web.servlet.get
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
-import kotlin.random.Random
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -44,16 +43,14 @@ class HookIntegrationTest : IntegrationTest() {
     }
 
     @Test
-    fun `serves scanner binaries as octet streams`() {
-        listOf("kasper-scanner-linux-amd64" to LINUX_BINARY, "kasper-scanner-windows-arm64.exe" to WINDOWS_BINARY)
-            .forEach { (name, bytes) ->
-                val response = mockMvc.get("/hook/v1/$name").andExpect {
-                    status { isOk() }
-                    header { string("Cache-Control", "public, max-age=31536000, immutable") }
-                    content { contentType(MediaType.APPLICATION_OCTET_STREAM) }
-                }.andReturn().response
-                assertContentEquals(bytes, response.contentAsByteArray)
+    fun `former scanner binary paths are not served even if such files exist`() {
+        listOf("/hook/v1/kasper-scanner-linux-amd64", "/hook/v1/kasper-scanner-windows-amd64.exe").forEach { path ->
+            mockMvc.get(path).andExpect {
+                status { isNotFound() }
+                jsonPath("$.error") { value("not_found") }
+                header { string("Cache-Control", not(containsString("immutable"))) }
             }
+        }
     }
 
     @Test
@@ -63,7 +60,6 @@ class HookIntegrationTest : IntegrationTest() {
             "/hook/v1.sh", // old flat layout is no longer served
             "/hook/v0.sh", // a stray flat file in the hook dir is not served either
             "/hook/v1/v1.sh",
-            "/hook/v1/kasper-scanner-darwin-arm64", // valid name, no such file
             "/hook/secret.txt", // exists in the hook dir, but not an allowed name
             "/hook/v1/secret.txt", // exists in the version dir, but not an allowed name
             "/hook/V1/script.sh",
@@ -73,12 +69,8 @@ class HookIntegrationTest : IntegrationTest() {
             "/hook/vx/script.sh",
             "/hook/1/script.sh",
             "/hook/script.sh",
-            "/hook/1/kasper-scanner-linux-amd64", // bad version
-            "/hook/v1x/kasper-scanner-linux-amd64",
-            "/hook/v1/kasper-scanner-linux-amd64.exe", // .exe only for windows
-            "/hook/v1/kasper-scanner-linux-386",
-            "/hook/v1/kasper-scanner-plan9-amd64",
-            "/hook/v1/other-binary",
+            "/hook/v1/kasper-scanner-darwin-arm64", // former binary name, no such file
+            "/hook/1/kasper-scanner-linux-amd64",
         ).forEach { path ->
             mockMvc.get(path).andExpect {
                 status { isNotFound() }
@@ -120,8 +112,6 @@ class HookIntegrationTest : IntegrationTest() {
 
         // Bytes that would change under any re-encoding or newline conversion.
         private val SCRIPT = "#!/usr/bin/env bash\r\n# äöü ✓\nset -euo pipefail\n\n".toByteArray()
-        private val LINUX_BINARY = Random(1).nextBytes(64 * 1024)
-        private val WINDOWS_BINARY = Random(2).nextBytes(1024)
 
         init {
             Files.writeString(hookDir.resolve("secret.txt"), "secret")
@@ -129,8 +119,9 @@ class HookIntegrationTest : IntegrationTest() {
             Files.createDirectories(hookDir.resolve("v1"))
             Files.write(hookDir.resolve("v1/script.sh"), SCRIPT)
             Files.writeString(hookDir.resolve("v1/secret.txt"), "secret")
-            Files.write(hookDir.resolve("v1/kasper-scanner-linux-amd64"), LINUX_BINARY)
-            Files.write(hookDir.resolve("v1/kasper-scanner-windows-arm64.exe"), WINDOWS_BINARY)
+            // Leftovers of the former scanner binaries must not become reachable.
+            Files.writeString(hookDir.resolve("v1/kasper-scanner-linux-amd64"), "secret")
+            Files.writeString(hookDir.resolve("v1/kasper-scanner-windows-amd64.exe"), "secret")
         }
 
         @JvmStatic
