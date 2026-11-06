@@ -10,7 +10,9 @@ import Paper from '@mui/material/Paper';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import CodeRoundedIcon from '@mui/icons-material/CodeRounded';
 import FingerprintRoundedIcon from '@mui/icons-material/FingerprintRounded';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import { CodeBlock } from '../../components/CodeBlock';
 import { hookSnippet } from '../../config';
@@ -89,6 +91,20 @@ const STEPS: Array<{ title: string; body: ReactNode }> = [
   },
 ];
 
+/** A short supporting line under the hash block: small leading icon, secondary text, no frame. */
+function SnippetNote({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <Box component="li" sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
+      <Box aria-hidden="true" sx={{ display: 'flex', color: 'text.secondary', mt: '1px', '& svg': { fontSize: 18 } }}>
+        {icon}
+      </Box>
+      <Typography color="text.secondary" sx={{ fontSize: 13.5, lineHeight: 1.5, minWidth: 0 }}>
+        {children}
+      </Typography>
+    </Box>
+  );
+}
+
 /** Line count of {@link hookSnippet}, so the loading placeholder has the same height. */
 const SNIPPET_LINES = 12;
 
@@ -139,26 +155,45 @@ function HookSnippet() {
           copyLabel="Copy hook snippet"
         />
       </Box>
-      <Stack
-        direction="row"
-        spacing={1.5}
-        sx={{ alignItems: 'center', px: 2, py: 1.25, border: 1, borderColor: 'divider', borderRadius: `${radius.lg}px`, bgcolor: 'background.subtle' }}
-      >
-        <FingerprintRoundedIcon aria-hidden="true" sx={{ color: 'text.secondary', fontSize: 20 }} />
-        <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Typography variant="eyebrow" component="p" sx={{ color: 'text.secondary', fontSize: 11 }}>
-            Pinned SHA-256
-          </Typography>
-          {info ? (
-            <Typography sx={{ fontFamily: fonts.mono, fontSize: 12.5, overflowWrap: 'anywhere' }}>{info.sha256}</Typography>
-          ) : (
-            <Typography sx={{ fontSize: 12.5 }}>
-              <Skeleton variant="text" width="90%" aria-hidden="true" />
-              <Box component="span" sx={visuallyHidden}>
-                Loading…
-              </Box>
+      <Stack spacing={1.5}>
+        <Stack
+          direction="row"
+          spacing={1.5}
+          sx={{ alignItems: 'center', px: 2, py: 1.25, border: 1, borderColor: 'divider', borderRadius: `${radius.lg}px`, bgcolor: 'background.subtle' }}
+        >
+          <FingerprintRoundedIcon aria-hidden="true" sx={{ color: 'text.secondary', fontSize: 20 }} />
+          <Box sx={{ minWidth: 0, flex: 1 }}>
+            <Typography variant="eyebrow" component="p" sx={{ color: 'text.secondary', fontSize: 11 }}>
+              Pinned SHA-256
             </Typography>
-          )}
+            {info ? (
+              <Typography sx={{ fontFamily: fonts.mono, fontSize: 12.5, overflowWrap: 'anywhere' }}>{info.sha256}</Typography>
+            ) : (
+              <Typography sx={{ fontSize: 12.5 }}>
+                <Skeleton variant="text" width="90%" aria-hidden="true" />
+                <Box component="span" sx={visuallyHidden}>
+                  Loading…
+                </Box>
+              </Typography>
+            )}
+          </Box>
+        </Stack>
+        {/* Inset so the note icons line up under the fingerprint icon in the hash block. */}
+        <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, pl: '18px', pr: 2, display: 'grid', gap: 0.75 }}>
+          <SnippetNote icon={<CodeRoundedIcon />}>
+            Check out exactly what the script does{' '}
+            {info ? (
+              <Link href={info.url} target="_blank" rel="noopener noreferrer" aria-label="View the hook script (opens in a new tab)">
+                here
+              </Link>
+            ) : (
+              'here'
+            )}
+            .
+          </SnippetNote>
+          <SnippetNote icon={<LockOutlinedIcon />}>
+            Pinned against a hash, so nobody can change what runs on your computer.
+          </SnippetNote>
         </Box>
       </Stack>
     </>

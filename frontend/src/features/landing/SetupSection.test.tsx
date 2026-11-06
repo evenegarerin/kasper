@@ -22,6 +22,18 @@ describe('landing setup snippet', () => {
     expect(within(section).queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('links to the hook script the snippet downloads, in a new tab', async () => {
+    renderApp('/');
+    const section = await setupSection();
+
+    const link = await within(section).findByRole('link', { name: 'View the hook script (opens in a new tab)' });
+    expect(link).toHaveAttribute('href', MOCK_HOOK_INFO.url);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link).toHaveTextContent('here');
+    expect(within(section).getByText(/Pinned against a hash, so nobody can change what runs on your computer\./)).toBeInTheDocument();
+  });
+
   it('shows placeholders and a disabled copy button while loading', async () => {
     server.use(
       http.get('/api/hook', async () => {
