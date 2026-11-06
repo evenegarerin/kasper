@@ -145,13 +145,28 @@ sed "s/@@HASH@@/$snippet_hash/; s/@@VERSION@@/$version/" <<'SNIPPET'
 (
   url="${KASPER_URL:-https://kasper.progeek.de}/hook/@@VERSION@@.sh"
   expected_hash="@@HASH@@"
-  script=$(curl -fsSL "$url")
-  actual_hash=$(printf '%s' "$script" | sha256sum | cut -d' ' -f1)
-  if [ "$actual_hash" = "$expected_hash" ]; then
-    bash -c "$script" kasper-hook "$@"
-  else
-    echo "failed to run script from: $url, script either didn't load or failed hash check" >&2
+
+  # 1. Load the script
+  if ! script=$(curl -fsSL "$url") || [ -z "$script" ]; then
+    echo "kasper-hook: could not load script from: $url" >&2
     exit 1
+  fi
+
+  # 2. Verify the hash
+  actual_hash=$(printf '%s' "$script" | sha256sum | cut -d' ' -f1)
+  if [ "$actual_hash" != "$expected_hash" ]; then
+    echo "kasper-hook: hash mismatch for script from: $url" >&2
+    echo "  expected: $expected_hash" >&2
+    echo "  actual:   $actual_hash" >&2
+    exit 1
+  fi
+
+  # 3. Run the script
+  bash -c "$script" kasper-hook "$@"
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "kasper-hook: script from $url failed with exit code $status" >&2
+    exit "$status"
   fi
 )
 SNIPPET

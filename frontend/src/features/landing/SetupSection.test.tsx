@@ -67,7 +67,8 @@ describe('landing setup snippet', () => {
     const code = await within(section).findByLabelText('Code: .git/hooks/pre-push');
 
     const tokens = (cls: string) => Array.from(code.querySelectorAll(`.token.${cls}`)).map((el) => el.textContent);
-    expect(tokens('keyword')).toEqual(expect.arrayContaining(['if', 'then', 'else', 'fi']));
+    expect(tokens('keyword')).toEqual(expect.arrayContaining(['if', 'then', 'fi']));
+    expect(tokens('comment')).toEqual(['# 1. Load the script', '# 2. Verify the hash', '# 3. Run the script']);
     expect(tokens('builtin')).toEqual(expect.arrayContaining(['printf', 'echo', 'exit']));
     expect(tokens('function')).toEqual(expect.arrayContaining(['curl', 'sha256sum', 'cut', 'bash']));
     expect(tokens('string')).toContain(`"${MOCK_HOOK_INFO.url}"`);

@@ -132,7 +132,7 @@ function snippetMarkers(code: string): Record<number, ReactNode> {
 }
 
 /** Line count of {@link hookSnippet}, so the loading placeholder has the same height. */
-const SNIPPET_LINES = 12;
+const SNIPPET_LINES = 27;
 
 /**
  * The pre-push snippet with the released hook's URL and hash from `GET /api/hook`. Without a valid

@@ -88,19 +88,38 @@ version and `expected_hash` with the output of `just hook-hash <version>` for th
 (
   url="${KASPER_URL:-https://kasper.progeek.de}/hook/v1.sh"
   expected_hash="<from just hook-hash>"
-  script=$(curl -fsSL "$url")
-  actual_hash=$(printf '%s' "$script" | sha256sum | cut -d' ' -f1)
-  if [ "$actual_hash" = "$expected_hash" ]; then
-    bash -c "$script" kasper-hook "$@"
-  else
-    echo "failed to run script from: $url, script either didn't load or failed hash check" >&2
+
+  # 1. Load the script
+  if ! script=$(curl -fsSL "$url") || [ -z "$script" ]; then
+    echo "kasper-hook: could not load script from: $url" >&2
     exit 1
+  fi
+
+  # 2. Verify the hash
+  actual_hash=$(printf '%s' "$script" | sha256sum | cut -d' ' -f1)
+  if [ "$actual_hash" != "$expected_hash" ]; then
+    echo "kasper-hook: hash mismatch for script from: $url" >&2
+    echo "  expected: $expected_hash" >&2
+    echo "  actual:   $actual_hash" >&2
+    exit 1
+  fi
+
+  # 3. Run the script
+  bash -c "$script" kasper-hook "$@"
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "kasper-hook: script from $url failed with exit code $status" >&2
+    exit "$status"
   fi
 )
 ```
 
 The hash is computed over the script with trailing newlines stripped (shell command substitution
 does that), which is exactly what `just hook-hash` does.
+
+The push is blocked if the script can't be loaded (or is empty), its hash doesn't match, or it exits
+non-zero; each case prints a `kasper-hook:` message to stderr, and a failing script's exit code is
+passed through.
 
 ### Hook info endpoint
 
