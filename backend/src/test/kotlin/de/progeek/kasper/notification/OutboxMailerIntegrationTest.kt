@@ -1,8 +1,11 @@
 package de.progeek.kasper.notification
 
+import de.progeek.kasper.config.KasperProperties
+import de.progeek.kasper.hook.HookInfoService
 import de.progeek.kasper.matching.TechnologyGraphTest
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import java.time.Clock
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createFile
@@ -21,6 +24,21 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
 
     @Autowired
     lateinit var hookVersions: HookVersionService
+
+    @Autowired
+    lateinit var properties: KasperProperties
+
+    @Autowired
+    lateinit var clock: Clock
+
+    /** A [HookVersionService] whose advertised hook comes from [dir] and `kasper.hook-version` = [version]. */
+    private fun hookVersionsFor(dir: Path, version: String) = HookVersionService(
+        jdbc,
+        outbox,
+        HookInfoService(properties.copy(hookDir = dir, hookVersion = version, hookSha256 = null)),
+        transactionTemplate,
+        clock,
+    )
 
     private val baseUrl = "http://localhost:5173"
 
@@ -153,9 +171,10 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
     @Test
     fun `hook update notice is sent once per version to users with an outdated hook`() {
         val dir: Path = Files.createTempDirectory("kasper-hooks")
-        listOf("v1.sh", "v3.sh", "v2.sh", "v10.sh.tmpl", "release.sh").forEach { dir.resolve(it).createFile() }
-        assertEquals(3, hookVersions.latestVersion(dir))
-        assertEquals(null, hookVersions.latestVersion(dir.resolve("missing")))
+        listOf("v1.sh", "v3.sh", "v4.sh").forEach { dir.resolve(it).createFile() }
+        // The configured (advertised) version counts, not the highest file in the hook directory.
+        assertEquals(3, hookVersionsFor(dir, "v3").advertisedVersion())
+        assertEquals(null, hookVersionsFor(dir, "v5").advertisedVersion(), "not advertised while its script is missing")
 
         val outdated = createUser()
         val outdatedBranch = createBranch(createRepository(outdated.id))
