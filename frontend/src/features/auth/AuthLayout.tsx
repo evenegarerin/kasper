@@ -68,7 +68,7 @@ function SampleAlert() {
           <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>Day 214 · no pushes since day 0</Typography>
         </Box>
       </Stack>
-      {row('pkg:docker/node@18-alpine', 'node 18: end of life since 2025-04-30', <EolBadge />)}
+      {row('pkg:npm/next@13.4.19', 'next 13: reached end of life', <EolBadge />)}
       {row('pkg:npm/lodash@4.17.20', 'New advisory, transitive', <SeverityBadge severity="HIGH" />)}
     </Box>
   );

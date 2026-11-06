@@ -168,7 +168,7 @@ function Hero() {
             <Typography
               sx={{ fontSize: { xs: 18, md: 20 }, lineHeight: 1.55, color: 'text.secondary', maxWidth: 540, mb: 4, textWrap: 'pretty', ...riseIn(120) }}
             >
-              A git pre-push hook sends Kasper the packages, base images and runtimes your repository uses. When any of
+              A git pre-push hook sends Kasper the dependencies of your npm, Go, Python and Maven projects. When any of
               them turns vulnerable or reaches end-of-life, you get an email, even if you never push again.
             </Typography>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' }, mb: 4.5, ...riseIn(180) }}>
@@ -218,13 +218,13 @@ const HOW: Array<{ icon: ReactNode; when: string; title: string; body: string; a
     icon: <UploadRoundedIcon />,
     when: 'On git push',
     title: 'The hook runs',
-    body: 'Git calls the pre-push hook. It downloads the scanner and refuses to run it unless the SHA-256 matches.',
+    body: 'Git calls the pre-push hook. It downloads the Kasper script and runs it only if its SHA-256 matches the pinned hash.',
   },
   {
     icon: <AccountTreeOutlinedIcon />,
     when: 'On your machine',
     title: 'Your stack is mapped',
-    body: 'Packages, base images and runtimes are resolved into a graph, direct and transitive. Code stays local.',
+    body: 'The script reads the dependency files in the pushed commit and builds a graph of your packages. Code stays local.',
   },
   {
     icon: <Inventory2OutlinedIcon />,
@@ -310,7 +310,7 @@ const SENT_EXAMPLE = `{
   "nodes": [
     { "purl": "pkg:npm/next@13.4.19", "direct": true },
     { "purl": "pkg:npm/postcss@8.4.14" },
-    { "purl": "pkg:docker/node@18-alpine", "direct": true }
+    { "purl": "pkg:npm/react@18.2.0", "direct": true }
   ],
   "edges": [ ["next", "postcss"] ]
 }`;
@@ -318,8 +318,8 @@ const SENT_EXAMPLE = `{
 const PRIVACY_POINTS: Array<{ icon: ReactNode; title: string; body: string }> = [
   {
     icon: <ComputerOutlinedIcon />,
-    title: 'The scanner runs on your machine',
-    body: 'It resolves what your project depends on and sends only that: package names and versions, base images, runtimes, and how they depend on each other. Your source code and file contents never leave the machine.',
+    title: 'The script runs on your machine',
+    body: 'It reads the dependency files in the commit you push (package-lock.json, go.mod, requirements.txt, pom.xml) and sends only what they list: package names and versions, the Go version, and how packages depend on each other. Your source code never leaves the machine.',
   },
   {
     icon: <FingerprintRoundedIcon />,
@@ -413,20 +413,14 @@ const WATCHED: Array<{ kind: string; label: string; ecosystems: string[]; exampl
   {
     kind: 'package',
     label: 'Packages',
-    ecosystems: ['npm', 'maven', 'pypi'],
-    note: 'Direct and transitive. The dependency you never chose is usually the one with the advisory.',
-  },
-  {
-    kind: 'container-image',
-    label: 'Base images',
-    ecosystems: ['docker'],
-    examples: 'FROM node:18-alpine',
-    note: 'The image your container starts from, tracked like any other dependency.',
+    ecosystems: ['npm', 'go', 'pypi', 'maven'],
+    note: 'The full tree from package-lock.json: the dependency you never chose is usually the one with the advisory. Plus the modules in go.mod, pinned packages in requirements.txt and direct dependencies in pom.xml.',
   },
   {
     kind: 'runtime',
-    label: 'Runtimes',
-    ecosystems: ['nodejs', 'java', 'python'],
+    label: 'Go version',
+    ecosystems: ['go'],
+    examples: 'go 1.22 in go.mod',
     note: 'End-of-life dates matter as much as advisories: no more security fixes after them.',
   },
 ];
@@ -438,10 +432,10 @@ function WatchedSection() {
         <SectionIntro
           id="watch-title"
           eyebrow="What’s watched"
-          title="Everything your build stands on"
-          lead="Kasper keeps each branch’s technology list and checks it against new advisories and end-of-life dates. You choose how often to hear about it: every push, only on findings, a daily digest, or not at all."
+          title="What your build stands on"
+          lead="Kasper keeps each branch’s technology list and checks it against new advisories and end-of-life dates. Today the hook reads npm, Go, Python and Maven projects, with more project types to follow. You choose how often to hear about it: every push, only on findings, a daily digest, or not at all."
         />
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: { xs: 2, md: 2.5 } }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: `repeat(${WATCHED.length}, 1fr)` }, gap: { xs: 2, md: 2.5 } }}>
           {WATCHED.map((item) => (
             <Paper key={item.kind} component="article" variant="outlined" sx={{ p: 3, display: 'flex', flexDirection: 'column', gap: 2 }}>
               <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>

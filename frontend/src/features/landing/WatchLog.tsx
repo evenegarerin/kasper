@@ -48,8 +48,8 @@ const ENTRIES: Entry[] = [
   { day: '', title: 'No pushes since', detail: 'Your technology list stays on file and keeps being checked', tone: 'quiet' },
   {
     day: 'Day 97',
-    title: 'node 18 reached end of life',
-    detail: 'Runtime in Dockerfile: node:18-alpine',
+    title: 'next 13 reached end of life',
+    detail: 'Direct dependency in package-lock.json',
     tone: 'alert',
     badges: <EolBadge />,
   },

@@ -256,7 +256,8 @@ export function SetupSection() {
               Five minutes, once per repository
             </Typography>
             <Typography color="text.secondary" sx={{ fontSize: { xs: 17, md: 18 }, mb: 5, maxWidth: 460 }}>
-              No CI changes, no app to install. Git runs the hook before every push.
+              No CI changes, no app to install. Git runs the hook before every push. It needs only bash, git, curl
+              and standard Unix tools, so it works on Linux, macOS and Git Bash on Windows.
             </Typography>
             <Box component="ol" sx={{ listStyle: 'none', p: 0, m: 0 }}>
               {STEPS.map((step, i) => {
