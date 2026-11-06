@@ -10,11 +10,9 @@ import Paper from '@mui/material/Paper';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import CodeRoundedIcon from '@mui/icons-material/CodeRounded';
 import FingerprintRoundedIcon from '@mui/icons-material/FingerprintRounded';
-import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
-import { CodeBlock } from '../../components/CodeBlock';
+import { CodeBlock, CodeLineMarker } from '../../components/CodeBlock';
 import { hookSnippet } from '../../config';
 import { isApiError } from '../../api/client';
 import { useHookInfo } from '../../api/queries';
@@ -91,18 +89,46 @@ const STEPS: Array<{ title: string; body: ReactNode }> = [
   },
 ];
 
-/** A short supporting line under the hash block: small leading icon, secondary text, no frame. */
-function SnippetNote({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+/** A footnote under the hash block, referenced by a superscript marker in the snippet. */
+function SnippetNote({ n, children }: { n: number; children: ReactNode }) {
   return (
-    <Box component="li" sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
-      <Box aria-hidden="true" sx={{ display: 'flex', color: 'text.secondary', mt: '1px', '& svg': { fontSize: 18 } }}>
-        {icon}
+    <Box component="li" id={`fn-hook-${n}`} sx={{ display: 'flex', gap: 1, alignItems: 'baseline', scrollMarginTop: HEADER_HEIGHT + 24 }}>
+      <Box
+        component="sup"
+        sx={(t) => ({
+          flexShrink: 0,
+          minWidth: '1ch',
+          fontFamily: fonts.mono,
+          fontSize: 10.5,
+          fontWeight: 700,
+          lineHeight: 1,
+          position: 'relative',
+          top: '-0.45em',
+          color: 'text.primary',
+          ...t.applyStyles('dark', { color: tokens.lamp }),
+        })}
+      >
+        {n}
       </Box>
       <Typography color="text.secondary" sx={{ fontSize: 13.5, lineHeight: 1.5, minWidth: 0 }}>
         {children}
       </Typography>
     </Box>
   );
+}
+
+/** Footnote markers after the snippet's `url=` and `expected_hash=` lines, linking to the notes. */
+function snippetMarkers(code: string): Record<number, ReactNode> {
+  const lines = code.split('\n');
+  const markers: Record<number, ReactNode> = {};
+  (['url=', 'expected_hash='] as const).forEach((prefix, i) => {
+    const index = lines.findIndex((line) => line.trimStart().startsWith(prefix));
+    if (index >= 0) {
+      const n = i + 1;
+      markers[index] = <CodeLineMarker label={String(n)} href={`#fn-hook-${n}`} ariaLabel={`Footnote ${n}`} />;
+    }
+  });
+  return markers;
 }
 
 /** Line count of {@link hookSnippet}, so the loading placeholder has the same height. */
@@ -144,11 +170,13 @@ function HookSnippet() {
   }
 
   const info = hook.data;
+  const code = info ? hookSnippet(info.url, info.sha256) : '';
   return (
     <>
       <Box sx={{ borderRadius: `${radius.lg}px`, boxShadow: 3 }}>
         <CodeBlock
-          code={info ? hookSnippet(info.url, info.sha256) : ''}
+          code={code}
+          lineMarkers={snippetMarkers(code)}
           loading={!info}
           loadingLines={SNIPPET_LINES}
           title=".git/hooks/pre-push"
@@ -178,22 +206,24 @@ function HookSnippet() {
             )}
           </Box>
         </Stack>
-        {/* Inset so the note icons line up under the fingerprint icon in the hash block. */}
-        <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, pl: '18px', pr: 2, display: 'grid', gap: 0.75 }}>
-          <SnippetNote icon={<CodeRoundedIcon />}>
+        {/* Inset so the footnote numbers line up under the fingerprint icon in the hash block. */}
+        <Box component="ol" aria-label="Footnotes" sx={{ listStyle: 'none', m: 0, p: 0, pl: '22px', pr: 2, display: 'grid', gap: 0.75 }}>
+          <SnippetNote n={1}>
             Check out exactly what the script does{' '}
             {info ? (
-              <Link href={info.url} target="_blank" rel="noopener noreferrer" aria-label="View the hook script (opens in a new tab)">
+              <Link href={info.url} target="_blank" rel="noopener noreferrer">
                 here
+                <Box component="span" sx={visuallyHidden}>
+                  {' '}
+                  (the hook script, opens in a new tab)
+                </Box>
               </Link>
             ) : (
               'here'
             )}
             .
           </SnippetNote>
-          <SnippetNote icon={<LockOutlinedIcon />}>
-            Pinned against a hash, so nobody can change what runs on your computer.
-          </SnippetNote>
+          <SnippetNote n={2}>Pinned against a hash, so nobody can change what runs on your computer.</SnippetNote>
         </Box>
       </Stack>
     </>

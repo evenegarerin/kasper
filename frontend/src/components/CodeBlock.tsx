@@ -1,3 +1,4 @@
+import { Fragment, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
@@ -14,10 +15,28 @@ interface CodeBlockProps {
   loading?: boolean;
   /** Number of placeholder lines while loading. */
   loadingLines?: number;
+  /**
+   * Decoration rendered at the end of a line, keyed by zero-based line index. It is not part of the
+   * copied text: the Copy button copies `code` as is, and a marker should carry no text content of its
+   * own (draw it with CSS generated content, see {@link CodeLineMarker}) so manual selection skips it too.
+   */
+  lineMarkers?: Record<number, ReactNode>;
+}
+
+/** Renders `code` line by line with the given markers after their lines; its text content equals `code`. */
+function annotatedCode(code: string, lineMarkers: Record<number, ReactNode>) {
+  const lines = code.split('\n');
+  return lines.map((line, i) => (
+    <Fragment key={i}>
+      {line}
+      {lineMarkers[i]}
+      {i < lines.length - 1 ? '\n' : null}
+    </Fragment>
+  ));
 }
 
 /** Always-dark code panel with a copy button; long lines scroll inside the block. */
-export function CodeBlock({ code, title, copyLabel = 'Copy code', loading = false, loadingLines = 6 }: CodeBlockProps) {
+export function CodeBlock({ code, title, copyLabel = 'Copy code', loading = false, loadingLines = 6, lineMarkers }: CodeBlockProps) {
   return (
     <Box
       sx={{
@@ -72,9 +91,54 @@ export function CodeBlock({ code, title, copyLabel = 'Copy code', loading = fals
             '&:focus-visible': { outline: `2px solid ${tokens.lamp}`, outlineOffset: -2 },
           }}
         >
-          <code>{code}</code>
+          <code>{lineMarkers ? annotatedCode(code, lineMarkers) : code}</code>
         </Box>
       )}
     </Box>
+  );
+}
+
+interface CodeLineMarkerProps {
+  /** Shown as a small superscript, e.g. a footnote number. Drawn by CSS, so it is never selected or copied. */
+  label: string;
+  /** Turns the marker into a link, e.g. "#fn-1" for a footnote. */
+  href?: string;
+  /** Accessible name, e.g. "Footnote 1". Without it the marker is hidden from assistive technology. */
+  ariaLabel?: string;
+}
+
+/**
+ * A superscript marker for {@link CodeBlock}'s `lineMarkers`. It has no text content (the label comes
+ * from `::after`) and zero width, so it changes neither the selected text nor the line's scroll width.
+ */
+export function CodeLineMarker({ label, href, ariaLabel }: CodeLineMarkerProps) {
+  return (
+    <Box
+      component={href ? 'a' : 'span'}
+      href={href}
+      aria-label={ariaLabel}
+      aria-hidden={ariaLabel ? undefined : true}
+      data-marker={label}
+      sx={{
+        display: 'inline-block',
+        width: 0,
+        overflow: 'visible',
+        verticalAlign: 'super',
+        lineHeight: 0,
+        userSelect: 'none',
+        textDecoration: 'none',
+        color: tokens.lamp,
+        '&::after': {
+          content: 'attr(data-marker)',
+          pl: '3px',
+          fontFamily: fonts.mono,
+          fontSize: 10.5,
+          fontWeight: 700,
+        },
+        '&:hover::after': { textDecoration: 'underline' },
+        '&:focus-visible': { outline: 'none' },
+        '&:focus-visible::after': { outline: `2px solid ${tokens.lamp}`, outlineOffset: 1, borderRadius: '2px' },
+      }}
+    />
   );
 }

@@ -1,6 +1,8 @@
 import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { hookSnippet } from '../../config';
 import { MOCK_HOOK_INFO } from '../../mocks/handlers';
 import { renderApp } from '../../test/render';
 import { server } from '../../test/server';
@@ -26,12 +28,53 @@ describe('landing setup snippet', () => {
     renderApp('/');
     const section = await setupSection();
 
-    const link = await within(section).findByRole('link', { name: 'View the hook script (opens in a new tab)' });
+    const link = await within(section).findByRole('link', { name: 'here (the hook script, opens in a new tab)' });
     expect(link).toHaveAttribute('href', MOCK_HOOK_INFO.url);
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     expect(link).toHaveTextContent('here');
     expect(within(section).getByText(/Pinned against a hash, so nobody can change what runs on your computer\./)).toBeInTheDocument();
+  });
+
+  it('marks the url and expected_hash lines with footnotes that link to the matching notes', async () => {
+    renderApp('/');
+    const section = await setupSection();
+    const code = await within(section).findByLabelText('Code: .git/hooks/pre-push');
+
+    const lines = code.textContent.split('\n');
+    for (const [n, prefix] of [
+      [1, 'url='],
+      [2, 'expected_hash='],
+    ] as const) {
+      const marker = within(code).getByRole('link', { name: `Footnote ${n}` });
+      expect(marker).toHaveAttribute('href', `#fn-hook-${n}`);
+      expect(marker).toHaveAttribute('data-marker', String(n));
+      expect(marker).toHaveTextContent(/^$/);
+      // The marker sits at the end of its line.
+      expect(marker.previousSibling?.textContent).toBe(lines.find((l) => l.trimStart().startsWith(prefix)));
+
+      const note = section.querySelector(`#fn-hook-${n}`);
+      expect(note).not.toBeNull();
+      expect(note?.querySelector('sup')).toHaveTextContent(String(n));
+    }
+    expect(section.querySelector('#fn-hook-1')).toHaveTextContent(/Check out exactly what the script does here/);
+    expect(section.querySelector('#fn-hook-2')).toHaveTextContent(/Pinned against a hash/);
+  });
+
+  it('copies the plain snippet, without footnote markers', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText');
+    renderApp('/');
+    const section = await setupSection();
+    const code = await within(section).findByLabelText('Code: .git/hooks/pre-push');
+
+    const snippet = hookSnippet(MOCK_HOOK_INFO.url, MOCK_HOOK_INFO.sha256);
+    // What a manual selection of the block yields: markers carry no text content.
+    expect(code.textContent).toBe(snippet);
+
+    await user.click(within(section).getByRole('button', { name: 'Copy hook snippet' }));
+    expect(writeText).toHaveBeenCalledWith(snippet);
+    await expect(navigator.clipboard.readText()).resolves.toBe(snippet);
   });
 
   it('shows placeholders and a disabled copy button while loading', async () => {
