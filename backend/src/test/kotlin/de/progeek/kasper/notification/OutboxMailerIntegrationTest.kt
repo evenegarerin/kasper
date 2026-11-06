@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import java.time.Clock
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.createDirectories
 import kotlin.io.path.createFile
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -171,10 +172,14 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
     @Test
     fun `hook update notice is sent once per version to users with an outdated hook`() {
         val dir: Path = Files.createTempDirectory("kasper-hooks")
-        listOf("v1.sh", "v3.sh", "v4.sh").forEach { dir.resolve(it).createFile() }
-        // The configured (advertised) version counts, not the highest file in the hook directory.
+        listOf("v1", "v3", "v4").forEach { dir.resolve(it).createDirectories().resolve("script.sh").createFile() }
+        dir.resolve("v5").createDirectories() // a version directory without script.sh
+        dir.resolve("v6.sh").createFile() // a stray file in the old flat layout
+        // The configured (advertised) version counts, not the highest version in the hook directory.
         assertEquals(3, hookVersionsFor(dir, "v3").advertisedVersion())
-        assertEquals(null, hookVersionsFor(dir, "v5").advertisedVersion(), "not advertised while its script is missing")
+        assertEquals(null, hookVersionsFor(dir, "v5").advertisedVersion(), "not advertised without its script.sh")
+        assertEquals(null, hookVersionsFor(dir, "v6").advertisedVersion(), "a flat v6.sh is not a released version")
+        assertEquals(null, hookVersionsFor(dir, "v7").advertisedVersion(), "not advertised while its script is missing")
 
         val outdated = createUser()
         val outdatedBranch = createBranch(createRepository(outdated.id))

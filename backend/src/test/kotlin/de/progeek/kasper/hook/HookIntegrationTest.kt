@@ -21,7 +21,7 @@ class HookIntegrationTest : IntegrationTest() {
 
     @Test
     fun `serves the loader script byte for byte with immutable caching`() {
-        val response = mockMvc.get("/hook/v1.sh").andExpect {
+        val response = mockMvc.get("/hook/v1/script.sh").andExpect {
             status { isOk() }
             header { string("Cache-Control", "public, max-age=31536000, immutable") }
             content { contentTypeCompatibleWith(MediaType.parseMediaType("text/x-shellscript;charset=utf-8")) }
@@ -32,12 +32,12 @@ class HookIntegrationTest : IntegrationTest() {
 
     @Test
     fun `api hook returns version, public url and snippet hash without login`() {
-        // sha256 = printf '%s' "$(cat v1.sh)" | sha256sum for SCRIPT below
+        // sha256 = printf '%s' "$(cat v1/script.sh)" | sha256sum for SCRIPT below
         mockMvc.get("/api/hook").andExpect {
             status { isOk() }
             header { string("Cache-Control", "no-cache") }
             content { json("""
-                {"version":"v1","url":"http://localhost:5173/hook/v1.sh",
+                {"version":"v1","url":"http://localhost:5173/hook/v1/script.sh",
                  "sha256":"9f5647f16600f291a240ee438d5d16fecb248bc2108937a8977f8e11e2f310cc"}
             """, strict = true) }
         }
@@ -59,12 +59,20 @@ class HookIntegrationTest : IntegrationTest() {
     @Test
     fun `missing files and names outside the allow-list are not found`() {
         listOf(
-            "/hook/v2.sh", // valid name, no such file
+            "/hook/v2/script.sh", // valid name, no such file
+            "/hook/v1.sh", // old flat layout is no longer served
+            "/hook/v0.sh", // a stray flat file in the hook dir is not served either
+            "/hook/v1/v1.sh",
             "/hook/v1/kasper-scanner-darwin-arm64", // valid name, no such file
             "/hook/secret.txt", // exists in the hook dir, but not an allowed name
-            "/hook/V1.sh",
-            "/hook/v1.sh.bak",
-            "/hook/vx.sh",
+            "/hook/v1/secret.txt", // exists in the version dir, but not an allowed name
+            "/hook/V1/script.sh",
+            "/hook/v1/script.sh.bak",
+            "/hook/v1/other.sh",
+            "/hook/v1/Script.sh",
+            "/hook/vx/script.sh",
+            "/hook/1/script.sh",
+            "/hook/script.sh",
             "/hook/1/kasper-scanner-linux-amd64", // bad version
             "/hook/v1x/kasper-scanner-linux-amd64",
             "/hook/v1/kasper-scanner-linux-amd64.exe", // .exe only for windows
@@ -90,8 +98,13 @@ class HookIntegrationTest : IntegrationTest() {
             "/hook/v1/..%2f..%2fsecret.txt",
             "/hook/%2e%2e/secret.txt",
             "/hook/v1/..%5csecret.txt",
-            "/hook/v1/%2e%2e%2fv1.sh",
-            "/hook/v1/../v1.sh",
+            "/hook/v1/%2e%2e%2fv1%2fscript.sh",
+            "/hook/v1/../v1/script.sh",
+            "/hook/v1/..%2fscript.sh",
+            "/hook/v2/..%2fv1%2fscript.sh",
+            "/hook/v2/../v1/script.sh",
+            "/hook/v1/..%2fsecret.txt",
+            "/hook/..%2fv1%2fscript.sh",
         ).forEach { path ->
             val response = mockMvc.get(URI.create(path)).andReturn().response
             assertTrue(response.status == 400 || response.status == 404, "$path returned ${response.status}")
@@ -111,9 +124,11 @@ class HookIntegrationTest : IntegrationTest() {
         private val WINDOWS_BINARY = Random(2).nextBytes(1024)
 
         init {
-            Files.write(hookDir.resolve("v1.sh"), SCRIPT)
             Files.writeString(hookDir.resolve("secret.txt"), "secret")
+            Files.writeString(hookDir.resolve("v0.sh"), "secret")
             Files.createDirectories(hookDir.resolve("v1"))
+            Files.write(hookDir.resolve("v1/script.sh"), SCRIPT)
+            Files.writeString(hookDir.resolve("v1/secret.txt"), "secret")
             Files.write(hookDir.resolve("v1/kasper-scanner-linux-amd64"), LINUX_BINARY)
             Files.write(hookDir.resolve("v1/kasper-scanner-windows-arm64.exe"), WINDOWS_BINARY)
         }

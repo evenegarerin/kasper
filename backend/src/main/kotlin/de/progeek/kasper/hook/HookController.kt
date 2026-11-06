@@ -16,7 +16,7 @@ import java.nio.file.Path
 
 /**
  * Serves released hook files from `kasper.hook-dir` byte for byte (users pin the script's SHA-256):
- * `GET /hook/v1.sh` and `GET /hook/v1/kasper-scanner-<os>-<arch>[.exe]`. Released files never change,
+ * `GET /hook/v1/script.sh` and `GET /hook/v1/kasper-scanner-<os>-<arch>[.exe]`. Released files never change,
  * so they are cacheable forever. Only names matching a strict allow-list are resolved, so no other file
  * (and no path outside the directory) can be reached.
  */
@@ -26,10 +26,10 @@ class HookController(properties: KasperProperties) {
 
     private val hookDir: Path = properties.hookDir.toAbsolutePath().normalize()
 
-    @GetMapping("/{script}")
-    fun script(@PathVariable script: String): ResponseEntity<Resource> {
-        if (!SCRIPT.matches(script)) throw NotFoundException()
-        return serve(hookDir.resolve(script), SHELL_SCRIPT)
+    @GetMapping("/{version}/$SCRIPT")
+    fun script(@PathVariable version: String): ResponseEntity<Resource> {
+        if (!VERSION.matches(version)) throw NotFoundException()
+        return serve(hookDir.resolve(version).resolve(SCRIPT), SHELL_SCRIPT)
     }
 
     @GetMapping("/{version}/{binary}")
@@ -50,7 +50,8 @@ class HookController(properties: KasperProperties) {
     private companion object {
         const val CACHE_FOREVER = "public, max-age=31536000, immutable"
         val VERSION = Regex("v[0-9]+")
-        val SCRIPT = Regex("v[0-9]+\\.sh")
+        /** File name of a version's loader script, `<hook-dir>/<version>/script.sh`. */
+        const val SCRIPT = "script.sh"
         val BINARY = Regex("kasper-scanner-(?:(?:linux|darwin)-(?:amd64|arm64)|windows-(?:amd64|arm64)(?:\\.exe)?)")
         val SHELL_SCRIPT: MediaType = MediaType("text", "x-shellscript", Charsets.UTF_8)
     }

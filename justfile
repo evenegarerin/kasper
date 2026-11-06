@@ -108,12 +108,12 @@ scanner-test:
 hook-release VERSION="v1":
     hook/release.sh {{ quote(VERSION) }}
 
-# Print the pre-push snippet hash of dist/hook/<VERSION>.sh
+# Print the pre-push snippet hash of dist/hook/<VERSION>/script.sh
 hook-hash VERSION="v1":
     #!/usr/bin/env bash
     set -euo pipefail
     version={{ quote(VERSION) }}
-    file="dist/hook/$version.sh"
+    file="dist/hook/$version/script.sh"
     [ -f "$file" ] || { echo "missing $file; run 'just hook-release $version' first" >&2; exit 1; }
     # Same as the snippet: command substitution strips trailing newlines before hashing.
     printf '%s' "$(cat "$file")" | sha256sum | cut -d' ' -f1
@@ -144,7 +144,7 @@ prod-logs:
 prod-smoke TAG="local":
     #!/usr/bin/env bash
     set -euo pipefail
-    [ -f dist/hook/v1.sh ] || { echo "prod-smoke: dist/hook/v1.sh is missing; run 'just hook-release' first" >&2; exit 1; }
+    [ -f dist/hook/v1/script.sh ] || { echo "prod-smoke: dist/hook/v1/script.sh is missing; run 'just hook-release' first" >&2; exit 1; }
     port="${KASPER_SMOKE_PORT:-5781}"
     base="http://127.0.0.1:$port"
     # Own project name, so a real kasper-prod stack on this host is never touched.
@@ -158,7 +158,7 @@ prod-smoke TAG="local":
     export MAIL_FROM="kasper-smoke@example.com"
     export APP_BASE_URL="$base"
     export SESSION_COOKIE_SECURE="false"
-    # Exercises the backend's startup integrity check against the mounted dist/hook/v1.sh.
+    # Exercises the backend's startup integrity check against the mounted dist/hook/v1/script.sh.
     export KASPER_HOOK_SHA256="$(just hook-hash v1)"
     unset KASPER_HOOK_VERSION
     unset SMTP_USERNAME SMTP_PASSWORD SMTP_SSL MAIL_REPLY_TO
@@ -174,12 +174,12 @@ prod-smoke TAG="local":
     curl -fsS -o /dev/null "$base/healthz"
     echo "prod-smoke: GET /api/csrf" >&2
     curl -fsS -o /dev/null "$base/api/csrf"
-    echo "prod-smoke: GET /hook/v1.sh (hash check)" >&2
+    echo "prod-smoke: GET /hook/v1/script.sh (hash check)" >&2
     # Same semantics as hook-hash and the pre-push snippet: hash with trailing newlines stripped.
-    actual="$(printf '%s' "$(curl -fsS "$base/hook/v1.sh")" | sha256sum | cut -d' ' -f1)"
+    actual="$(printf '%s' "$(curl -fsS "$base/hook/v1/script.sh")" | sha256sum | cut -d' ' -f1)"
     expected="$(just hook-hash v1)"
     if [ "$actual" != "$expected" ]; then
-        echo "prod-smoke: /hook/v1.sh hash mismatch (got $actual, expected $expected)" >&2
+        echo "prod-smoke: /hook/v1/script.sh hash mismatch (got $actual, expected $expected)" >&2
         exit 1
     fi
     echo "prod-smoke: GET /api/hook (sha256 check)" >&2

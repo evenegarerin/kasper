@@ -25,7 +25,7 @@ class HookIntegrityException(message: String) : IllegalStateException(message)
 
 /**
  * Single source of truth for the pre-push snippet: version (`kasper.hook-version`), public URL (derived from
- * `kasper.base-url`) and the SHA-256 of `<hook-dir>/<version>.sh`, computed from the file the server actually serves.
+ * `kasper.base-url`) and the SHA-256 of `<hook-dir>/<version>/script.sh`, computed from the file the server actually serves.
  *
  * The hash is cached and recomputed when the file's size, modification time or identity changes, so a new
  * `just hook-release` is picked up without a restart. If an expected hash (`kasper.hook-sha256`) is configured,
@@ -38,9 +38,9 @@ class HookInfoService(properties: KasperProperties) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     private val version: String = properties.hookVersion?.trim().takeUnless { it.isNullOrEmpty() } ?: DEFAULT_VERSION
-    private val scriptFile: Path = properties.hookDir.toAbsolutePath().normalize().resolve("$version.sh")
+    private val scriptFile: Path = properties.hookDir.toAbsolutePath().normalize().resolve(version).resolve(SCRIPT_FILE)
     private val expectedSha256: String? = properties.hookSha256?.trim()?.lowercase().takeUnless { it.isNullOrEmpty() }
-    private val url: String = properties.link("/hook/$version.sh")
+    private val url: String = properties.link("/hook/$version/$SCRIPT_FILE")
 
     @Volatile
     private var cached: Snapshot? = null
@@ -135,6 +135,9 @@ class HookInfoService(properties: KasperProperties) {
 
     companion object {
         const val DEFAULT_VERSION = "v1"
+
+        /** File name of a version's loader script; served as `GET /hook/<version>/script.sh`. */
+        const val SCRIPT_FILE = "script.sh"
         private val VERSION = Regex("v[0-9]+")
         private val SHA256 = Regex("[0-9a-f]{64}")
 

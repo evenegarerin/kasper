@@ -54,19 +54,19 @@ class HookConfigMappingTest {
 
     @Test
     fun `empty variables mean default version and computed hash`() {
-        Files.writeString(dir.resolve("v1.sh"), "echo hi\n")
+        Files.writeString(Files.createDirectories(dir.resolve("v1")).resolve("script.sh"), "echo hi\n")
         runner(mapOf("KASPER_HOOK_VERSION" to "", "KASPER_HOOK_SHA256" to "")).run { context ->
             assertNull(context.startupFailure)
             val info = context.getBean(HookInfoService::class.java).current()
             assertEquals("v1", info.version)
-            assertEquals("https://kasper.example.test/hook/v1.sh", info.url)
+            assertEquals("https://kasper.example.test/hook/v1/script.sh", info.url)
             assertEquals(HookInfoService.snippetSha256("echo hi".toByteArray()), info.sha256)
         }
     }
 
     @Test
     fun `variables select the version and verify the hash`() {
-        Files.writeString(dir.resolve("v2.sh"), "echo two\n")
+        Files.writeString(Files.createDirectories(dir.resolve("v2")).resolve("script.sh"), "echo two\n")
         val sha = HookInfoService.snippetSha256("echo two".toByteArray())
         runner(mapOf("KASPER_HOOK_VERSION" to "v2", "KASPER_HOOK_SHA256" to sha.uppercase())).run { context ->
             assertNull(context.startupFailure)
@@ -76,7 +76,7 @@ class HookConfigMappingTest {
 
     @Test
     fun `startup fails on a hash mismatch`() {
-        Files.writeString(dir.resolve("v1.sh"), "echo hi\n")
+        Files.writeString(Files.createDirectories(dir.resolve("v1")).resolve("script.sh"), "echo hi\n")
         runner(mapOf("KASPER_HOOK_SHA256" to "f".repeat(64))).run { context ->
             val failure = assertNotNull(context.startupFailure)
             val root = generateSequence(failure as Throwable) { it.cause }.last()

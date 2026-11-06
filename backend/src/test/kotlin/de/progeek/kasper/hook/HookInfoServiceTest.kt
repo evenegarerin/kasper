@@ -32,8 +32,9 @@ class HookInfoServiceTest {
             jobs = KasperProperties.Jobs("-", "-", "-", "-"),
         )
 
-    private fun writeScript(name: String, content: String): Path =
-        Files.writeString(dir.resolve(name), content)
+    /** Writes the loader script of [version] to `<dir>/<version>/script.sh`. */
+    private fun writeScript(version: String, content: String): Path =
+        Files.writeString(Files.createDirectories(dir.resolve(version)).resolve("script.sh"), content)
 
     @Test
     fun `snippet hash strips all trailing newlines like printf of a command substitution`() {
@@ -60,12 +61,12 @@ class HookInfoServiceTest {
 
     @Test
     fun `computes version, url and hash without an expected hash`() {
-        writeScript("v1.sh", "echo hi\n\n\n")
+        writeScript("v1", "echo hi\n\n\n")
         val info = HookInfoService(properties()).current()
         assertEquals(
             HookInfo(
                 "v1",
-                "https://kasper.example.test/hook/v1.sh",
+                "https://kasper.example.test/hook/v1/script.sh",
                 "56a79f3b115448072387c2480044bfa2cf8f90e4f5fddd8c943b4e051b81f80b",
             ),
             info,
@@ -74,17 +75,17 @@ class HookInfoServiceTest {
 
     @Test
     fun `uses the configured version and treats blank values as unset`() {
-        writeScript("v1.sh", "echo hi\n")
-        writeScript("v2.sh", "echo yo\n")
+        writeScript("v1", "echo hi\n")
+        writeScript("v2", "echo yo\n")
         assertEquals("v1", HookInfoService(properties(version = "", sha256 = " ")).current().version)
         val v2 = HookInfoService(properties(version = "v2")).current()
-        assertEquals("https://kasper.example.test/hook/v2.sh", v2.url)
+        assertEquals("https://kasper.example.test/hook/v2/script.sh", v2.url)
         assertEquals("e5c1097162fc0c65b044376a86b8b72a110b0f97dd926e21ecbde769c544e79a", v2.sha256)
     }
 
     @Test
     fun `accepts a matching expected hash in upper case`() {
-        writeScript("v1.sh", "echo hi\n")
+        writeScript("v1", "echo hi\n")
         val sha = HookInfoService.snippetSha256("echo hi".toByteArray())
         assertEquals(sha, HookInfoService(properties(sha256 = sha.uppercase())).current().sha256)
     }
@@ -97,13 +98,20 @@ class HookInfoServiceTest {
         assertEquals(503, ex.status.value())
 
         // Released while the server runs: picked up without a restart.
-        writeScript("v1.sh", "echo hi\n")
+        writeScript("v1", "echo hi\n")
         assertEquals("v1", service.current().version)
     }
 
     @Test
+    fun `a script outside the version directory does not count`() {
+        Files.writeString(dir.resolve("v1.sh"), "echo old layout\n")
+        Files.createDirectories(dir.resolve("v1"))
+        assertFailsWith<HookUnavailableException> { HookInfoService(properties()).current() }
+    }
+
+    @Test
     fun `startup fails when the expected hash does not match the script`() {
-        val file = writeScript("v1.sh", "echo hi\n")
+        val file = writeScript("v1", "echo hi\n")
         val expected = "0".repeat(64)
         val ex = assertFailsWith<HookIntegrityException> { HookInfoService(properties(sha256 = expected)) }
         val message = ex.message.orEmpty()
@@ -119,7 +127,7 @@ class HookInfoServiceTest {
         val ex = assertFailsWith<HookIntegrityException> { HookInfoService(properties(version = "v3", sha256 = "a".repeat(64))) }
         val message = ex.message.orEmpty()
         assertTrue(message.contains("v3"), message)
-        assertTrue(message.contains(dir.resolve("v3.sh").toAbsolutePath().normalize().toString()), message)
+        assertTrue(message.contains(dir.resolve("v3").resolve("script.sh").toAbsolutePath().normalize().toString()), message)
         assertTrue(message.contains("just hook-hash v3"), message)
     }
 
@@ -132,7 +140,7 @@ class HookInfoServiceTest {
 
     @Test
     fun `recomputes the hash when the file's modification time changes`() {
-        val file = writeScript("v1.sh", "echo hi\n")
+        val file = writeScript("v1", "echo hi\n")
         val modified = Files.getLastModifiedTime(file)
         val service = HookInfoService(properties())
         val first = service.current().sha256
@@ -151,7 +159,7 @@ class HookInfoServiceTest {
 
     @Test
     fun `a script changed after startup no longer matching the expected hash is unavailable`() {
-        val file = writeScript("v1.sh", "echo hi\n")
+        val file = writeScript("v1", "echo hi\n")
         val service = HookInfoService(properties(sha256 = HookInfoService.snippetSha256("echo hi".toByteArray())))
         service.current()
 

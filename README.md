@@ -42,8 +42,8 @@ Other useful recipes (run `just` for the full list):
 
 ```sh
 just test             # backend, frontend and scanner tests
-just hook-release     # build dist/hook/v1.sh and scanner binaries, print the snippet hash
-just hook-hash        # print the snippet hash of dist/hook/v1.sh
+just hook-release     # build dist/hook/v1/script.sh and scanner binaries, print the snippet hash
+just hook-hash        # print the snippet hash of dist/hook/v1/script.sh
 just down             # stop Docker services (data is kept)
 ```
 
@@ -74,7 +74,7 @@ frontend/   Vite + React + MUI web app (npm)
 scanner/    Go scanner that builds the technology graph
 hook/       Bash loader run by the pre-push snippet, plus release.sh
 schema/     JSON Schema of the scan payload (scan-v1.json) and examples
-dist/       Release output (git-ignored), e.g. dist/hook/v1.sh and dist/hook/v1/kasper-scanner-*
+dist/       Release output (git-ignored), e.g. dist/hook/v1/script.sh and dist/hook/v1/kasper-scanner-*
 ```
 
 `schema/scan-v1.json` is the contract between the scanner and the backend.
@@ -86,7 +86,7 @@ version and `expected_hash` with the output of `just hook-hash <version>` for th
 
 ```sh
 (
-  url="${KASPER_URL:-https://kasper.progeek.de}/hook/v1.sh"
+  url="${KASPER_URL:-https://kasper.progeek.de}/hook/v1/script.sh"
   expected_hash="<from just hook-hash>"
 
   # 1. Load the script
@@ -127,11 +127,11 @@ The backend is the single source of truth for the snippet's URL and hash. The la
 them at runtime from the public endpoint `GET /api/hook` (no login, `Cache-Control: no-cache`):
 
 ```json
-{"version":"v1","url":"https://kasper.example.com/hook/v1.sh","sha256":"<64 lowercase hex>"}
+{"version":"v1","url":"https://kasper.example.com/hook/v1/script.sh","sha256":"<64 lowercase hex>"}
 ```
 
-- `version` is `KASPER_HOOK_VERSION` (default `v1`), `url` is `APP_BASE_URL` + `/hook/<version>.sh`.
-- `sha256` is computed by the server from `<KASPER_HOOK_DIR>/<version>.sh` with the same semantics
+- `version` is `KASPER_HOOK_VERSION` (default `v1`), `url` is `APP_BASE_URL` + `/hook/<version>/script.sh`.
+- `sha256` is computed by the server from `<KASPER_HOOK_DIR>/<version>/script.sh` with the same semantics
   as `just hook-hash`. It is cached and recomputed when the file changes, so `just hook-release`
   is picked up without restarting the backend.
 - If `KASPER_HOOK_SHA256` is set (production), the backend **refuses to start** when the script is
@@ -150,7 +150,7 @@ There is no Mailpit; the backend sends through a real SMTP relay.
 ### Build and run
 
 ```sh
-just hook-release                                  # dist/hook/v1.sh + scanner binaries (once per hook version)
+just hook-release                                  # dist/hook/v1/script.sh + scanner binaries (once per hook version)
 just docker-build "$(git rev-parse --short HEAD)"
 just prod-up "$(git rev-parse --short HEAD)"       # waits until all services are healthy
 just prod-logs                                     # follow logs
@@ -165,7 +165,7 @@ just prod-down                                     # stop (the pgdata-prod volum
   defaults to `local`.
 - `just prod-smoke <tag>` starts a throwaway copy of the stack (project `kasper-prod-smoke`,
   port `127.0.0.1:5781`) with `docker-compose.prod.mailpit.yml` and fake secrets, checks
-  `/healthz`, `/api/csrf` and the hash of `/hook/v1.sh`, then removes it again. Use it before
+  `/healthz`, `/api/csrf` and the hash of `/hook/v1/script.sh`, then removes it again. Use it before
   deploying a new tag.
 
 **Hook releases are mounted, not baked in.** `dist/hook/` is mounted read-only at `/app/hook` in

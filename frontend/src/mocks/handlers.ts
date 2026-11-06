@@ -23,7 +23,7 @@ const noContent = () => new HttpResponse(null, { status: 204 });
 /** Fake hook release served by `GET /api/hook`; the hash is fixed, not computed from a real script. */
 export const MOCK_HOOK_INFO = {
   version: 'v1',
-  url: 'http://localhost:5173/hook/v1.sh',
+  url: 'http://localhost:5173/hook/v1/script.sh',
   sha256: '3f9a1c7e5b2d8a4f6e0c9b7d1a3e5f7c9b2d4f6a8c0e1b3d5f7a9c2e4b6d8f0a',
 } as const;
 

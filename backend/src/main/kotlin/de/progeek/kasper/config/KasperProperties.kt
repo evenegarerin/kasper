@@ -22,7 +22,7 @@ data class KasperProperties(
     val hookDir: Path,
     /**
      * Current hook version offered to users, e.g. `v1` (`KASPER_HOOK_VERSION`); blank means `v1`.
-     * Its script is `<hookDir>/<version>.sh`.
+     * Its script is `<hookDir>/<version>/script.sh`.
      */
     @field:Pattern(regexp = "\\s*(v[0-9]+)?\\s*", message = "must look like v1, v2, ...")
     val hookVersion: String? = null,

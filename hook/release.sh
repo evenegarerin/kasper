@@ -5,10 +5,10 @@
 #
 # Cross-compiles scanner/ for linux, darwin and windows on amd64 and arm64
 # into dist/hook/<version>/, renders hook/<version>.sh.tmpl into
-# dist/hook/<version>.sh with the binaries' SHA-256 hashes, and prints the
+# dist/hook/<version>/script.sh with the binaries' SHA-256 hashes, and prints the
 # hash users pin in their pre-push snippet.
 #
-# Released loaders are immutable: an existing dist/hook/<version>.sh with
+# Released loaders are immutable: an existing dist/hook/<version>/script.sh with
 # different content is never overwritten unless --force is given.
 #
 # Uses `go` from PATH (or $GO). If Go is not installed, falls back to the
@@ -46,7 +46,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 tmpl="$root/hook/$version.sh.tmpl"
 [ -f "$tmpl" ] || die "missing template $tmpl"
 out="$root/dist/hook"
-script="$out/$version.sh"
+script="$out/$version/script.sh"
 
 sha256() {
   if command -v sha256sum >/dev/null 2>&1; then
@@ -103,12 +103,12 @@ for platform in $PLATFORMS; do
   render+=(-e "s/$placeholder/$hash/")
 done
 
-"${render[@]}" "$tmpl" >"$work/$version.sh"
-if grep -q '@@SHA256_' "$work/$version.sh"; then
+"${render[@]}" "$tmpl" >"$work/script.sh"
+if grep -q '@@SHA256_' "$work/script.sh"; then
   die "template has unsubstituted placeholders"
 fi
 
-if [ -e "$script" ] && ! cmp -s "$script" "$work/$version.sh"; then
+if [ -e "$script" ] && ! cmp -s "$script" "$work/script.sh"; then
   if [ "$force" -ne 1 ]; then
     die "$script already exists with different content; released versions are immutable (use --force to overwrite)"
   fi
@@ -123,7 +123,7 @@ for platform in $PLATFORMS; do
   [ "$goos" = windows ] && ext=".exe"
   mv -f "$work/kasper-scanner-$goos-$goarch$ext" "$out/$version/"
 done
-mv -f "$work/$version.sh" "$script"
+mv -f "$work/script.sh" "$script"
 chmod 644 "$script"
 
 # Same computation as the snippet: command substitution strips trailing
@@ -143,7 +143,7 @@ echo "Pre-push snippet (add to .git/hooks/pre-push after a #!/bin/sh line, and c
 echo
 sed "s/@@HASH@@/$snippet_hash/; s/@@VERSION@@/$version/" <<'SNIPPET'
 (
-  url="${KASPER_URL:-https://kasper.progeek.de}/hook/@@VERSION@@.sh"
+  url="${KASPER_URL:-https://kasper.progeek.de}/hook/@@VERSION@@/script.sh"
   expected_hash="@@HASH@@"
 
   # 1. Load the script
