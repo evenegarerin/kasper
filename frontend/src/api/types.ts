@@ -11,6 +11,14 @@ export interface ApiErrorBody {
   message?: string;
 }
 
+/** `GET /api/hook`: the released pre-push hook the setup snippet pins. 503 `hook_unavailable` until it is released. */
+export interface HookInfo {
+  version: string;
+  url: string;
+  /** 64 lowercase hex characters. */
+  sha256: string;
+}
+
 export interface UserEmail {
   email: string;
   verified: boolean;

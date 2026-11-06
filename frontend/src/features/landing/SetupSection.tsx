@@ -1,21 +1,24 @@
 import type { ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router';
 import Alert from '@mui/material/Alert';
+import AlertTitle from '@mui/material/AlertTitle';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Container from '@mui/material/Container';
 import Link from '@mui/material/Link';
 import Paper from '@mui/material/Paper';
+import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import FingerprintRoundedIcon from '@mui/icons-material/FingerprintRounded';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import { CodeBlock } from '../../components/CodeBlock';
-import { config, hookSnippet } from '../../config';
+import { hookSnippet } from '../../config';
+import { isApiError } from '../../api/client';
+import { useHookInfo } from '../../api/queries';
 import { fonts, radius, tokens } from '../../theme/theme';
 import { HEADER_HEIGHT } from './landingStyles';
 import { visuallyHidden } from '../../components/a11y';
-
-const PLACEHOLDER_HASH = 'REPLACE_WITH_RELEASE_HASH';
 
 function Cmd({ children }: { children: ReactNode }) {
   return (
@@ -86,9 +89,83 @@ const STEPS: Array<{ title: string; body: ReactNode }> = [
   },
 ];
 
+/** Line count of {@link hookSnippet}, so the loading placeholder has the same height. */
+const SNIPPET_LINES = 12;
+
+/**
+ * The pre-push snippet with the released hook's URL and hash from `GET /api/hook`. Without a valid
+ * release there is no snippet at all: copying one with a wrong hash would block every push.
+ */
+function HookSnippet() {
+  const hook = useHookInfo();
+
+  if (hook.isError) {
+    const unavailable = isApiError(hook.error, 503);
+    return (
+      <Alert
+        severity="warning"
+        variant="outlined"
+        action={
+          unavailable ? undefined : (
+            <Button color="inherit" size="small" onClick={() => void hook.refetch()} disabled={hook.isFetching}>
+              Try again
+            </Button>
+          )
+        }
+      >
+        <AlertTitle>{unavailable ? 'The hook snippet isn’t available right now' : 'Couldn’t load the hook snippet'}</AlertTitle>
+        {import.meta.env.DEV && unavailable ? (
+          <>
+            This dev environment has no released hook yet. Run <Cmd>just hook-release</Cmd>, then reload the page.
+          </>
+        ) : unavailable ? (
+          'The hook release isn’t available right now. Please check back later.'
+        ) : (
+          'Check your connection and try again.'
+        )}
+      </Alert>
+    );
+  }
+
+  const info = hook.data;
+  return (
+    <>
+      <Box sx={{ borderRadius: `${radius.lg}px`, boxShadow: 3 }}>
+        <CodeBlock
+          code={info ? hookSnippet(info.url, info.sha256) : ''}
+          loading={!info}
+          loadingLines={SNIPPET_LINES}
+          title=".git/hooks/pre-push"
+          copyLabel="Copy hook snippet"
+        />
+      </Box>
+      <Stack
+        direction="row"
+        spacing={1.5}
+        sx={{ alignItems: 'center', px: 2, py: 1.25, border: 1, borderColor: 'divider', borderRadius: `${radius.lg}px`, bgcolor: 'background.subtle' }}
+      >
+        <FingerprintRoundedIcon aria-hidden="true" sx={{ color: 'text.secondary', fontSize: 20 }} />
+        <Box sx={{ minWidth: 0, flex: 1 }}>
+          <Typography variant="eyebrow" component="p" sx={{ color: 'text.secondary', fontSize: 11 }}>
+            Pinned SHA-256
+          </Typography>
+          {info ? (
+            <Typography sx={{ fontFamily: fonts.mono, fontSize: 12.5, overflowWrap: 'anywhere' }}>{info.sha256}</Typography>
+          ) : (
+            <Typography sx={{ fontSize: 12.5 }}>
+              <Skeleton variant="text" width="90%" aria-hidden="true" />
+              <Box component="span" sx={visuallyHidden}>
+                Loading…
+              </Box>
+            </Typography>
+          )}
+        </Box>
+      </Stack>
+    </>
+  );
+}
+
 export function SetupSection() {
-  const snippet = hookSnippet();
-  const unpinned = config.hookSha256 === PLACEHOLDER_HASH;
   return (
     <Box
       component="section"
@@ -167,28 +244,7 @@ export function SetupSection() {
           </Box>
 
           <Stack spacing={2.5} sx={{ position: { md: 'sticky' }, top: { md: HEADER_HEIGHT + 28 }, minWidth: 0 }}>
-            <Box sx={{ borderRadius: `${radius.lg}px`, boxShadow: 3 }}>
-              <CodeBlock code={snippet} title=".git/hooks/pre-push" copyLabel="Copy hook snippet" />
-            </Box>
-            <Stack
-              direction="row"
-              spacing={1.5}
-              sx={{ alignItems: 'center', px: 2, py: 1.25, border: 1, borderColor: 'divider', borderRadius: `${radius.lg}px`, bgcolor: 'background.subtle' }}
-            >
-              <FingerprintRoundedIcon aria-hidden="true" sx={{ color: 'text.secondary', fontSize: 20 }} />
-              <Box sx={{ minWidth: 0 }}>
-                <Typography variant="eyebrow" component="p" sx={{ color: 'text.secondary', fontSize: 11 }}>
-                  Pinned SHA-256
-                </Typography>
-                <Typography sx={{ fontFamily: fonts.mono, fontSize: 12.5, overflowWrap: 'anywhere' }}>{config.hookSha256}</Typography>
-              </Box>
-            </Stack>
-            {unpinned ? (
-              <Alert severity="warning" variant="outlined">
-                This build has no release hash configured (<Cmd>VITE_HOOK_SHA256</Cmd>). The snippet will refuse to run
-                until it does.
-              </Alert>
-            ) : null}
+            <HookSnippet />
             <Paper variant="outlined" sx={{ p: 2.5, borderLeft: 3, borderLeftColor: 'lamp.main', display: 'flex', gap: 2 }}>
               <ShieldOutlinedIcon aria-hidden="true" sx={{ color: 'text.primary', mt: '2px' }} />
               <Box>

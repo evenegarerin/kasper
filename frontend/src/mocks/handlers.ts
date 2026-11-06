@@ -20,6 +20,13 @@ const error = (status: number, code: string, message?: string) =>
 
 const noContent = () => new HttpResponse(null, { status: 204 });
 
+/** Fake hook release served by `GET /api/hook`; the hash is fixed, not computed from a real script. */
+export const MOCK_HOOK_INFO = {
+  version: 'v1',
+  url: 'http://localhost:5173/hook/v1.sh',
+  sha256: '3f9a1c7e5b2d8a4f6e0c9b7d1a3e5f7c9b2d4f6a8c0e1b3d5f7a9c2e4b6d8f0a',
+} as const;
+
 const randomToken = (prefix: string) => `${prefix}${crypto.randomUUID().replace(/-/g, '')}`;
 
 /**
@@ -311,6 +318,11 @@ export function createHandlers(holder: MockServerState = { state: createSeedStat
         const graph = branch ? db().graphs[String(branch.id)] : undefined;
         return graph ? HttpResponse.json(graph) : error(404, 'not_found', 'Branch not found.');
       }),
+    ),
+
+    http.get(
+      '/api/hook',
+      publicRoute(() => HttpResponse.json(MOCK_HOOK_INFO)),
     ),
 
     http.get(

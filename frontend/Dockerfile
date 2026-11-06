@@ -1,10 +1,9 @@
 # syntax=docker/dockerfile:1
 #
 # Kasper frontend: Vite build served by unprivileged nginx on port 8080.
-#   docker build -t kasper-frontend:local \
-#     --build-arg VITE_HOOK_URL=https://kasper.example/hook/v1.sh \
-#     --build-arg VITE_HOOK_SHA256=<sha256 of hook/v1.sh> \
-#     frontend
+#   docker build -t kasper-frontend:local frontend
+# The hook URL and SHA-256 shown in the setup snippet are fetched from the backend (GET /api/hook) at runtime,
+# so one image works for every deployment.
 # Runtime env: BACKEND_URL (default http://backend:8080, scheme://host:port with no path),
 #              TRUSTED_PROXY_CIDR (default 127.0.0.1/32, the TLS terminator's address or range).
 
@@ -14,12 +13,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY . .
-# Public values baked into the bundle (shown in the landing-page snippet). Not secrets.
-ARG VITE_HOOK_URL=""
-ARG VITE_HOOK_SHA256=""
-ENV VITE_HOOK_URL=${VITE_HOOK_URL} \
-    VITE_HOOK_SHA256=${VITE_HOOK_SHA256} \
-    VITE_USE_MOCKS=false
+ENV VITE_USE_MOCKS=false
 # Fail the build if any MSW mock code or the service worker made it into dist/.
 RUN npm run build \
  && test ! -e dist/mockServiceWorker.js \

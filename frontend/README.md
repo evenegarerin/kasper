@@ -14,6 +14,6 @@ Mock data survives reloads in localStorage; reset it with `localStorage.removeIt
 Verification and reset links in mock mode are logged to the browser console.
 
 Build-time settings (public, not secrets), see `.env.example`:
-`VITE_USE_MOCKS`, `VITE_HOOK_URL`, `VITE_HOOK_SHA256`.
+`VITE_USE_MOCKS`. The hook URL and SHA-256 in the setup snippet come from the backend at runtime (`GET /api/hook`).
 
 Design decisions: see `DESIGN.md`.

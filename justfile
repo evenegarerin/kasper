@@ -120,21 +120,13 @@ hook-hash VERSION="v1":
 
 # --- Production (Docker) ---
 
-# Build kasper-backend:TAG and kasper-frontend:TAG (hook URL from $KASPER_PUBLIC_URL)
+# Build kasper-backend:TAG and kasper-frontend:TAG (the hook URL and hash come from the backend at runtime)
 docker-build TAG="local":
     #!/usr/bin/env bash
     set -euo pipefail
     tag={{ quote(TAG) }}
-    [ -f dist/hook/v1.sh ] || { echo "docker-build: dist/hook/v1.sh is missing; run 'just hook-release' first" >&2; exit 1; }
-    public_url="${KASPER_PUBLIC_URL:-http://localhost:5780}"
-    public_url="${public_url%/}"
-    hook_sha256="$(just hook-hash v1)"
-    echo "docker-build: VITE_HOOK_URL=$public_url/hook/v1.sh VITE_HOOK_SHA256=$hook_sha256" >&2
     docker build -f backend/Dockerfile -t "kasper-backend:$tag" .
-    docker build \
-        --build-arg "VITE_HOOK_URL=$public_url/hook/v1.sh" \
-        --build-arg "VITE_HOOK_SHA256=$hook_sha256" \
-        -t "kasper-frontend:$tag" frontend
+    docker build -t "kasper-frontend:$tag" frontend
 
 # Start the production stack with images tagged TAG (env from the deploy shell, waits until healthy)
 prod-up TAG="local":
@@ -166,6 +158,9 @@ prod-smoke TAG="local":
     export MAIL_FROM="kasper-smoke@example.com"
     export APP_BASE_URL="$base"
     export SESSION_COOKIE_SECURE="false"
+    # Exercises the backend's startup integrity check against the mounted dist/hook/v1.sh.
+    export KASPER_HOOK_SHA256="$(just hook-hash v1)"
+    unset KASPER_HOOK_VERSION
     unset SMTP_USERNAME SMTP_PASSWORD SMTP_SSL MAIL_REPLY_TO
     # The smoke project's volume is throwaway, so removing it on teardown is safe.
     cleanup() { "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true; }
@@ -185,6 +180,17 @@ prod-smoke TAG="local":
     expected="$(just hook-hash v1)"
     if [ "$actual" != "$expected" ]; then
         echo "prod-smoke: /hook/v1.sh hash mismatch (got $actual, expected $expected)" >&2
+        exit 1
+    fi
+    echo "prod-smoke: GET /api/hook (sha256 check)" >&2
+    hook_json="$(curl -fsS "$base/api/hook")"
+    if command -v jq >/dev/null 2>&1; then
+        api_sha256="$(printf '%s' "$hook_json" | jq -r '.sha256')"
+    else
+        api_sha256="$(printf '%s' "$hook_json" | sed -n 's/.*"sha256"[[:space:]]*:[[:space:]]*"\([0-9a-f]*\)".*/\1/p')"
+    fi
+    if [ "$api_sha256" != "$expected" ]; then
+        echo "prod-smoke: /api/hook sha256 mismatch (got ${api_sha256:-none}, expected $expected)" >&2
         exit 1
     fi
     echo "prod-smoke: OK" >&2

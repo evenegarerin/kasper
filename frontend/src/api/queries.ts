@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { meApi, notificationsApi, reposApi, tokensApi } from './endpoints';
+import { isApiError } from './client';
+import { getHookInfo, meApi, notificationsApi, reposApi, tokensApi } from './endpoints';
 import type { Id, NotificationSettings } from './types';
 
 export const queryKeys = {
@@ -9,7 +10,22 @@ export const queryKeys = {
   repo: (id: Id) => ['repos', String(id)] as const,
   technologies: (id: Id, branchId: Id) => ['repos', String(id), 'branches', String(branchId), 'technologies'] as const,
   notificationSettings: ['notification-settings'] as const,
+  hook: ['hook'] as const,
 };
+
+/**
+ * The released hook for the setup snippet. It only changes with a new release, so it stays fresh for
+ * 15 minutes. HTTP errors (503 `hook_unavailable` before a release) are not retried; network
+ * failures are retried once.
+ */
+export function useHookInfo() {
+  return useQuery({
+    queryKey: queryKeys.hook,
+    queryFn: ({ signal }) => getHookInfo(signal),
+    staleTime: 15 * 60_000,
+    retry: (count, err) => !isApiError(err) && count < 1,
+  });
+}
 
 export function useMe() {
   return useQuery({ queryKey: queryKeys.me, queryFn: ({ signal }) => meApi.get(signal), retry: false });

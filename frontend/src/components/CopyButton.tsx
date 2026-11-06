@@ -10,6 +10,8 @@ interface CopyButtonProps {
   /** Accessible name, e.g. "Copy token". */
   label?: string;
   variant?: 'icon' | 'button';
+  /** E.g. while the text to copy is still loading. */
+  disabled?: boolean;
 }
 
 async function writeClipboard(text: string): Promise<boolean> {
@@ -21,7 +23,7 @@ async function writeClipboard(text: string): Promise<boolean> {
   }
 }
 
-export function CopyButton({ text, label = 'Copy to clipboard', variant = 'icon' }: CopyButtonProps) {
+export function CopyButton({ text, label = 'Copy to clipboard', variant = 'icon', disabled = false }: CopyButtonProps) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   const handleClick = async () => {
@@ -36,6 +38,7 @@ export function CopyButton({ text, label = 'Copy to clipboard', variant = 'icon'
     return (
       <Button
         onClick={handleClick}
+        disabled={disabled}
         size="small"
         variant="outlined"
         startIcon={state === 'copied' ? <CheckIcon /> : <ContentCopyIcon />}
@@ -43,6 +46,14 @@ export function CopyButton({ text, label = 'Copy to clipboard', variant = 'icon'
       >
         <span aria-live="polite">{state === 'copied' ? 'Copied' : 'Copy'}</span>
       </Button>
+    );
+  }
+  if (disabled) {
+    // A disabled button fires no events, so it gets no tooltip.
+    return (
+      <IconButton aria-label={label} disabled size="small" color="inherit">
+        <ContentCopyIcon fontSize="small" />
+      </IconButton>
     );
   }
   return (
