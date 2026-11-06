@@ -1,0 +1,6 @@
+Jinja2 == 3.1.3 ; python_version >= "3.8"   # templating
+zope.interface==6.2
+uvicorn[standard]==0.29.0
+PyYAML>=6.0,<7
+attrs
+# commented==1.0

@@ -1,0 +1,5 @@
+# Reviewed, expected differences between the hook and the oracles.
+# Columns (tab-separated): repo id (or * for every repo), type, ecosystem,
+# subject, detail, reason. Fields 1-5 match the difference report exactly;
+# * is a wildcard. Every entry must still match something, else the test fails.
+socket-io	warning	-	skipping packages/engine.io/examples/latency/package-lock.json (npm parser): unsupported lockfileVersion 1 (no "packages" map)	-	lockfile v1 (npm 5/6) has no "packages" map; the hook supports v2/v3 only and says so (arborist reads v1, so the oracle would expect its packages)

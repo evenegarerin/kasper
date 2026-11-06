@@ -15,12 +15,25 @@
 # expect_ls_tree_calls (how often the hook may run git ls-tree). "@commit" as
 # local ref stands for the bare commit sha. case.sh may also define a
 # prepare_repo function, which runs in the work tree before the commit (to
-# generate large or oddly named files).
+# generate large or oddly named files), and an after_commit function, which
+# runs in the work tree after it (commit_all_fixed commits with stable shas).
+# remote_url="none" adds no origin remote.
 # The hook runs as the pre-push snippet runs it, `bash -c "$script" kasper-hook
 # <remote> <url>`, with fake curl and uname commands and a logging git wrapper
 # first on PATH.
 #
-# --update rewrites expected.json from the first uploaded body.
+# User mode: mode="user" runs `bash -c "$script" kasper-hook --user-mode
+# "${user_args[@]}"` instead (stdin still attached, it must stay unread) in
+# run_dir (relative to the case work dir, default repo). Its stdout is
+# compared with expected-stdout.json (the "commit" value may be written as
+# @commit) and may be checked with expect_stdout (substrings, one per line);
+# expect_no_file names a path below the case work dir that must not exist.
+# Every hook case whose first upload went to main is also rerun in user mode
+# on the same repository, whose stdout must equal the uploaded body.
+# In user mode the fake curl fails the case if it is called at all.
+#
+# --update rewrites expected.json from the first uploaded body (and
+# expected-stdout.json from the user mode stdout).
 # KASPER_TEST_AWK=<awk binary> runs the hook with that awk as `awk`.
 # KASPER_HOOK_SCRIPT=<file> tests another script (default hook/v1/script.sh).
 set -euo pipefail
@@ -64,6 +77,10 @@ set -eu
 capture=$FAKE_CURL_CAPTURE
 count=$(($(cat "$capture/count" 2>/dev/null || echo 0) + 1))
 echo "$count" >"$capture/count"
+if [ "${FAKE_CURL_FORBIDDEN:-0}" = 1 ]; then
+  echo "fake curl: called in user mode" >&2
+  exit 99
+fi
 : >"$capture/args.$count"
 output=""
 write_out=""
@@ -134,6 +151,16 @@ git_isolated() {
 mkdir -p "$work/home"
 : >"$work/home/gitconfig"
 
+commit_all_fixed() {
+  local repo=$1 message=$2
+  git_isolated -C "$repo" add -A
+  GIT_AUTHOR_NAME="Kasper Test" GIT_AUTHOR_EMAIL="author@example.com" \
+    GIT_AUTHOR_DATE="2026-01-01T12:00:00Z" \
+    GIT_COMMITTER_NAME="Kasper Test" GIT_COMMITTER_EMAIL="committer@example.com" \
+    GIT_COMMITTER_DATE="2026-01-01T12:00:00Z" \
+    git_isolated -C "$repo" commit -q -m "$message"
+}
+
 commit_case_repo() {
   local case_dir=$1 repo=$2
   mkdir -p "$repo"
@@ -145,12 +172,7 @@ commit_case_repo() {
   if declare -F prepare_repo >/dev/null; then
     (cd "$repo" && prepare_repo)
   fi
-  git_isolated -C "$repo" add -A
-  GIT_AUTHOR_NAME="Kasper Test" GIT_AUTHOR_EMAIL="author@example.com" \
-    GIT_AUTHOR_DATE="2026-01-01T12:00:00Z" \
-    GIT_COMMITTER_NAME="Kasper Test" GIT_COMMITTER_EMAIL="committer@example.com" \
-    GIT_COMMITTER_DATE="2026-01-01T12:00:00Z" \
-    git_isolated -C "$repo" commit -q -m "test case $(basename "$case_dir")"
+  commit_all_fixed "$repo" "test case $(basename "$case_dir")"
 }
 
 push_input() {
@@ -174,6 +196,36 @@ case_failed() {
   case_ok=0
 }
 
+run_user_mode() {
+  local case_work=$1 dir=$2 capture=$3 out=$4
+  shift 4
+  (
+    cd "$dir"
+    unset KASPER_TOKEN KASPER_URL
+    status=0
+    HOME="$work/home" GIT_CONFIG_GLOBAL="$work/home/gitconfig" GIT_CONFIG_NOSYSTEM=1 \
+      GIT_CEILING_DIRECTORIES="$work" PATH="$fake_bin:$PATH" \
+      FAKE_CURL_CAPTURE="$capture" FAKE_CURL_FORBIDDEN=1 FAKE_GIT_LOG="$case_work/git.log" \
+      bash -c "$(cat "$script")" kasper-hook --user-mode "$@" >"$out.stdout" 2>"$out.stderr" || status=$?
+    cat >"$out.stdin-rest"
+    exit "$status"
+  ) <"$case_work/stdin"
+}
+
+check_user_mode_run() {
+  local case_work=$1 capture=$2 out=$3
+  local calls
+  calls=$(cat "$capture/count" 2>/dev/null || echo 0)
+  [ "$calls" -eq 0 ] || case_failed "user mode called curl $calls times"
+  cmp -s "$case_work/stdin" "$out.stdin-rest" || case_failed "user mode read from stdin"
+  if grep -qF -- "$fake_token" "$out.stdout" "$out.stderr"; then
+    case_failed "user mode printed the token"
+  fi
+  if LC_ALL=C grep -q "$(printf '\033')" "$out.stderr"; then
+    case_failed "user mode stderr contains an escape character"
+  fi
+}
+
 run_case() {
   local case_dir=$1 name
   name=$(basename "$case_dir")
@@ -195,7 +247,12 @@ run_case() {
   expect_stderr=""
   expect_no_stderr=0
   expect_ls_tree_calls=""
-  unset -f prepare_repo
+  mode="hook"
+  user_args=()
+  run_dir="repo"
+  expect_stdout=""
+  expect_no_file=""
+  unset -f prepare_repo after_commit
   # shellcheck source=/dev/null
   [ ! -f "$case_dir/case.sh" ] || . "$case_dir/case.sh"
   if [ -z "$expect_uploads" ]; then
@@ -205,13 +262,21 @@ run_case() {
   commit_case_repo "$case_dir" "$repo"
   local commit
   commit=$(git_isolated -C "$repo" rev-parse HEAD)
+  if declare -F after_commit >/dev/null; then
+    (cd "$repo" && after_commit)
+  fi
   [ "$email" = "none" ] || git_isolated -C "$repo" config user.email "$email"
   [ "$token" != "config" ] || git_isolated -C "$repo" config kasper.token "$fake_token"
-  git_isolated -C "$repo" remote add origin "$remote_url"
+  [ "$remote_url" = "none" ] || git_isolated -C "$repo" remote add origin "$remote_url"
   if [ -n "$raw_stdin" ]; then
     printf '%s\n' "$raw_stdin" >"$case_work/stdin"
   else
     push_input "$commit" >"$case_work/stdin"
+  fi
+
+  if [ "$mode" = "user" ]; then
+    run_user_mode_case "$case_dir" "$case_work" "$capture" "$commit"
+    return
   fi
 
   local status=0
@@ -282,14 +347,66 @@ run_case() {
     fi
   done
 
+  if [ "$uploads" -ge 1 ] && [ "${expect_branches%% *}" = "main" ] && [ "$email" != "none" ] && [ "$remote_url" != "none" ]; then
+    local user_capture="$case_work/user-capture" user_status=0
+    mkdir -p "$user_capture"
+    run_user_mode "$case_work" "$repo" "$user_capture" "$case_work/user" || user_status=$?
+    [ "$user_status" -eq 0 ] || case_failed "user mode rerun exited $user_status"
+    check_user_mode_run "$case_work" "$user_capture" "$case_work/user"
+    if ! cmp -s "$capture/body.1" "$case_work/user.stdout"; then
+      case_failed "user mode stdout differs from the uploaded body:"
+      diff "$capture/body.1" "$case_work/user.stdout" | sed 's/^/    /' || true
+    fi
+  fi
+
+  report_case "$name" "$case_work/stderr"
+}
+
+report_case() {
   if [ "$case_ok" -eq 1 ]; then
     passed=$((passed + 1))
-    echo "ok   $name"
+    echo "ok   $1"
   else
     failures=$((failures + 1))
-    echo "FAIL $name"
-    sed 's/^/    stderr: /' "$case_work/stderr"
+    echo "FAIL $1"
+    sed 's/^/    stderr: /' "$2"
   fi
+}
+
+run_user_mode_case() {
+  local case_dir=$1 case_work=$2 capture=$3 commit=$4 status=0 expected line
+  run_user_mode "$case_work" "$case_work/$run_dir" "$capture" "$case_work/user" \
+    ${user_args[@]+"${user_args[@]}"} || status=$?
+  case_ok=1
+  [ "$status" -eq "$expect_exit" ] || case_failed "exit code $status, expected $expect_exit"
+  check_user_mode_run "$case_work" "$capture" "$case_work/user"
+  if [ -n "$expect_stderr" ] && ! grep -qF -- "$expect_stderr" "$case_work/user.stderr"; then
+    case_failed "stderr does not contain: $expect_stderr"
+  fi
+  if [ -n "$expect_stdout" ]; then
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      grep -qF -- "$line" "$case_work/user.stdout" || case_failed "stdout does not contain: $line"
+    done <<<"$expect_stdout"
+  fi
+  if [ "$status" -ne 0 ] && [ -s "$case_work/user.stdout" ]; then
+    case_failed "unexpected stdout output on failure"
+  fi
+  if [ -n "$expect_no_file" ] && [ -e "$case_work/$expect_no_file" ]; then
+    case_failed "$expect_no_file was created"
+  fi
+  expected="$case_dir/expected-stdout.json"
+  if [ "$update" -eq 1 ] && [ "$status" -eq 0 ] && [ -f "$expected" ]; then
+    sed "s|\"commit\":\"$commit\"|\"commit\":\"@commit\"|" "$case_work/user.stdout" >"$expected"
+  fi
+  if [ -f "$expected" ]; then
+    sed "s|\"commit\":\"@commit\"|\"commit\":\"$commit\"|" "$expected" >"$case_work/expected-stdout"
+    if ! cmp -s "$case_work/expected-stdout" "$case_work/user.stdout"; then
+      case_failed "stdout differs from expected-stdout.json:"
+      diff "$case_work/expected-stdout" "$case_work/user.stdout" | sed 's/^/    /' || true
+    fi
+  fi
+  report_case "$(basename "$case_dir")" "$case_work/user.stderr"
 }
 
 case_dirs=()

@@ -1,0 +1,19 @@
+# Kasper hook e2e corpus: real repositories pinned to full commit shas.
+# Columns (tab-separated): id, primary ecosystem, clone URL, commit sha, what it exercises.
+# Every manifest the hook recognises in a repo is compared, not only the primary ecosystem.
+npm-cli	npm	https://github.com/npm/cli	60e11343e61316d966c86805d803df5a0eb99230	lockfile v3, npm workspaces (link entries), scoped packages, ~400 nested node_modules, peer deps
+socket-io	npm	https://github.com/socketio/socket.io	91d1f57334f424f952c4e08ba0cd0403737c47a8	7 lockfiles: v3 workspaces with links, a v1 lockfile the hook skips (allowlisted)
+mocha	npm	https://github.com/mochajs/mocha	202e9b8b4d1b6611c96d95d631c49d631d88c827	lockfile v2 (v10.2.0), nested duplicate versions, optional and peer deps
+etcd	gomod	https://github.com/etcd-io/etcd	d622ec57cf46c119f1a550343c34b26327cead0f	multi-module repo, local-path replace directives, indirect requires
+gh-cli	gomod	https://github.com/cli/cli	eeb44bc432c0107de002dadd34a61b4e2bd15882	large go.mod with ~110 indirect requires, plus an npm lockfile
+grpc-go	gomod	https://github.com/grpc/grpc-go	cbf30c41309983ce66c6a81abe569a75fd2b9dcd	nested modules (examples, gcp, stats), replace => ../ local paths
+cilium	gomod	https://github.com/cilium/cilium	7d0c8c64dbdba8e101b35cd502371ea762590183	very large go.mod, replace by a forked module at a version (controller-tools => cilium fork)
+securedrop	requirements	https://github.com/freedomofpress/securedrop	822bafcd8bd71c0cfe664c1a8b66473970b8d523	uv-generated pins with --hash continuation lines and "# via" comment lines
+certbot	requirements	https://github.com/certbot/certbot	138defe9c7c68ceb29a66cbd5f3a346567139211	poetry-exported pins, every line with an environment marker
+python-docs-samples	requirements	https://github.com/GoogleCloudPlatform/python-docs-samples	355a49d1921ea4194fe6ca48c2060528cbb532bb	hundreds of requirements*.txt, env markers, ranges, -r includes
+home-assistant	requirements	https://github.com/home-assistant/core	13118e5e15cef4ec5d4279610be12816926d4aca	very large pinned files, -r/-c options, comments, unpinned lines
+jsoup	maven	https://github.com/jhy/jsoup	d90d57521d931db7bf7ee464a4c0a1a9293db088	parent-less pom, properties
+petclinic	maven	https://github.com/spring-projects/spring-petclinic	500158f732419217507c7656904b8e6aa1bcc0d6	Spring Boot parent, versionless (managed) dependencies, java.version
+guava	maven	https://github.com/google/guava	ed0921b633d73d5a1d32c8c147784ca7add48757	multi-module, ${project.version} deps, versions from parent properties (unresolvable by design)
+openapi-generator	maven	https://github.com/OpenAPITools/openapi-generator	47df6d38bba64a7f83da6d76946efa85b1984eec	hundreds of generated sample poms with in-pom ${...} version properties, plus npm, Go and requirements samples
+commons-lang	maven	https://github.com/apache/commons-lang	e547d704b21a1b10a2dae0158f7288d7afa4d064	commons-parent child, versions from own properties, maven.compiler.release

@@ -45,6 +45,7 @@ just test             # backend, frontend and hook tests
 just hook-test        # hook script tests (hook/test/cases) with the host's bash and awk
 just hook-test-portable  # the same under bash 3.2 with busybox awk and mawk (Docker)
 just hook-lint        # shellcheck the hook scripts (Docker)
+just hook-e2e         # end-to-end: hook scans of pinned real repos vs. npm/Go/pip/Maven tooling (network + Docker, slow)
 just hook-release     # copy hook/v1/script.sh to dist/hook/v1/script.sh, print the snippet hash
 just hook-hash        # print the snippet hash of dist/hook/v1/script.sh
 just down             # stop Docker services (data is kept)
@@ -74,9 +75,9 @@ shows (commented out) how they are fetched. Application code never talks to Open
 ```
 backend/    Kotlin / Spring Boot API (Gradle)
 frontend/   Vite + React + MUI web app (npm)
-hook/       Pre-push hook script per version (hook/v1/script.sh), release.sh and tests (hook/test/)
+hook/       Pre-push hook script per version (hook/v1/script.sh), release.sh, tests (hook/test/) and e2e test (hook/e2e/)
 schema/     JSON Schema of the scan payload (scan-v1.json) and examples
-dist/       Release output (git-ignored): dist/hook/<version>/script.sh
+dist/       Release output (git-ignored): dist/hook/<version>/script.sh; dist/e2e-cache/ for the e2e test
 ```
 
 `schema/scan-v1.json` is the contract between the hook script and the backend.
@@ -123,10 +124,36 @@ Requirements on developer machines: bash 3.2 or newer, git, curl and a POSIX awk
 busybox or gawk) plus standard tools (`sed`, `sort`, `tr`, `mktemp`). That covers Linux, macOS and
 Git Bash on Windows; `sha256sum` is needed by the snippet.
 
+### Check what the script does
+
+Run the script by hand in user mode to see exactly what the hook would report, without sending
+anything:
+
+```sh
+curl -fsSL https://kasper.progeek.de/hook/v1/script.sh | bash -s -- --user-mode [<rev>]
+```
+
+It scans `<rev>` (default `HEAD`) of the repository you are in with the same code as the hook and
+prints the JSON document the hook would upload on stdout; a one-line summary and any warnings go to
+stderr. User mode never runs curl, does not read stdin and needs no token; in a partial clone
+git fetches missing objects on demand, as it does in the hook. The branch is the current branch when
+`<rev>` is `HEAD` (else `<rev>` as given), the remote URL is `origin`'s without credentials, and a
+missing `origin` or `user.email` shows up as `""`. Exit status: 0 on success, 1 if the commit can't
+be scanned, 2 on a usage error. Pipe the output into `python3 -m json.tool` or `jq` to read it.
+
 Adding an ecosystem means adding two functions to the script, `<name>_detect` (prints the file paths
 it handles, matched by file name) and `<name>_scan <path> <file>` (prints graph records), and adding
 `<name>` to `ECOSYSTEMS`. The project rule `.claude/rules/hook-script.md` applies: the script has a
 single header comment and no other comments.
+
+**End-to-end test.** `just hook-e2e [<repo id | npm | gomod | requirements | maven>]` runs user mode
+on real open-source repositories pinned to fixed commits in `hook/e2e/corpus.tsv` and compares the
+result with each ecosystem's own tooling in pinned Docker images: npm's arborist, `go mod edit -json`,
+pip's requirements parser and Maven's model reader and interpolator. It also checks that the JSON is
+valid with canonical purls, that two runs are byte-identical, the run time, and that bash 3.2 with
+busybox awk and mawk print the same bytes. Deliberate differences are listed with a reason in
+`hook/e2e/allowlist.tsv`; anything else fails. It needs network access (first run) and Docker,
+caches clones under `dist/e2e-cache/` and is not part of `just test`. See `hook/e2e/run.sh` for details.
 
 ## Pre-push snippet
 

@@ -2,7 +2,7 @@
 node_modules/
 
 # --- Build outputs ---
-# Released hook artifacts (hook/release.sh writes dist/hook/...)
+# Released hook artifacts (hook/release.sh writes dist/hook/...) and the hook e2e cache (dist/e2e-cache/)
 dist/
 build/
 out/

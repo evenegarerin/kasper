@@ -1,0 +1,15 @@
+# Production deps
+-r requirements.txt
+--index-url https://pypi.org/simple
+-e git+https://github.com/acme/lib.git#egg=lib
+Django==4.2.11
+requests[socks]==2.31.0 ; python_version >= "3.8"
+Flask_SQLAlchemy == 3.1.1  # trailing comment
+numpy>=1.26
+pandas
+urllib3===2.2.1
+celery==5.*
+gunicorn==21.2.0 \
+    --hash=sha256:3213aa5e8c24949e792bcacfc176fef362e7aac80b76c56f6b5122bf350722f0
+./local/package
+https://example.com/pkg.whl

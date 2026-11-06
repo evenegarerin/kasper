@@ -42,6 +42,20 @@
 # A missing token or email, a git error, an unreachable server or a rejected
 # upload (any non-2xx status except 413) makes the script exit non-zero, which
 # blocks the push. Files that cannot be parsed are skipped with a warning.
+#
+# User mode, to see exactly what the hook would report: run it by hand inside
+# a repository (any directory of the work tree, or a bare repository) as
+#     curl -fsSL https://kasper.progeek.de/hook/v1/script.sh | bash -s -- --user-mode [<rev>]
+#     bash script.sh --user-mode [<rev>]
+# It scans the commit <rev> (default HEAD) with the same code as the hook and
+# prints the JSON document the hook would send to stdout, with a one-line
+# summary on stderr. It sends nothing to Kasper: it never runs curl, does not
+# read stdin and needs no token (in a partial clone git fetches missing objects
+# on demand, exactly as in the hook). The branch is the current branch when
+# <rev> is HEAD and HEAD is attached, else <rev> as given; the remote URL is
+# the `origin` remote without credentials; a missing origin or user.email is
+# printed as "". Exit status: 0 on success, 1 when the commit cannot be
+# scanned, 2 on a usage error.
 set +x
 set -eu
 set -o pipefail
@@ -74,8 +88,13 @@ warn() {
 
 usage_error() {
     printf 'kasper: %s\n' "$(without_control_characters "$*")" >&2
-    printf 'usage: kasper-hook <remote-name> <remote-url>   (reads git pre-push stdin)\n' >&2
+    printf 'usage: kasper-hook <remote-name> <remote-url>   (reads git pre-push stdin, uploads the scan)\n' >&2
+    printf '       kasper-hook --user-mode [<rev>]          (prints the scan of <rev>, default HEAD; sends nothing)\n' >&2
     exit 2
+}
+
+inform() {
+    printf 'kasper: %s\n' "$(without_control_characters "$*")" >&2
 }
 
 first_line_of() {
@@ -126,7 +145,7 @@ select_pushed_branches() {
 
 require_tools() {
     local tool
-    for tool in git curl awk sed sort tr cut mktemp uname; do
+    for tool in "$@" git awk sed sort tr cut mktemp uname; do
         command -v "$tool" >/dev/null 2>&1 || fail "$tool is required but was not found on PATH"
     done
 }
@@ -627,7 +646,7 @@ END {
         }
     }
     for (position = 1; position <= package_count; position++) {
-        if (position in node_name) emit_node("package", "npm", node_name[position], package_version[position], purl("npm", node_name[position], package_version[position]), node_direct[position])
+        if (position in node_name) emit_node("package", "npm", node_name[position], package_version[position], purl("npm", tolower(node_name[position]), package_version[position]), node_direct[position])
     }
     for (position = 1; position <= edge_count; position++) {
         emit_edge(npm_node_key(edge_from[position]), npm_node_key(edge_to[position]))
@@ -1272,13 +1291,82 @@ upload_payload() {
     fail "server rejected scan: HTTP $http_status$(upload_status_hint "$http_status")"
 }
 
+resolve_commit() {
+    local rev=$1 commit
+    case $rev in
+        -*) fail "not a commit: $rev" ;;
+    esac
+    commit=$(git rev-parse --verify --quiet --end-of-options "$rev^{commit}" </dev/null 2>"$WORK_DIR/git.err") ||
+        fail "not a commit: $rev"
+    is_hex_sha "$commit" || fail "unexpected commit id for $rev: $commit"
+    printf '%s' "$commit"
+}
+
+current_branch_or() {
+    local rev=$1 branch=""
+    if [ "$rev" = "HEAD" ]; then
+        branch=$(git symbolic-ref --short -q HEAD </dev/null 2>/dev/null) || branch=""
+    fi
+    if [ -n "$branch" ]; then
+        printf '%s' "$branch"
+    else
+        printf '%s' "$rev"
+    fi
+}
+
+origin_url_without_credentials() {
+    local url status=0
+    url=$(git remote get-url origin </dev/null 2>"$WORK_DIR/git.err") || status=$?
+    case $status in
+        0) remote_url_without_credentials "$url" ;;
+        2) ;;
+        *) fail "git remote get-url origin failed: $(first_line_of "$WORK_DIR/git.err")" ;;
+    esac
+}
+
+line_count_of() {
+    local count
+    count=$(wc -l <"$1")
+    printf '%s' "$((count + 0))"
+}
+
+user_mode_main() {
+    local rev commit branch payload_size
+    [ "$#" -le 1 ] || usage_error "--user-mode takes at most one <rev>, got $# arguments"
+    rev=${1-HEAD}
+    exec </dev/null
+    require_tools
+    umask 077
+    create_work_dir
+    git rev-parse --git-dir >/dev/null 2>"$WORK_DIR/git.err" || fail "not inside a git repository: $(first_line_of "$WORK_DIR/git.err")"
+    commit=$(resolve_commit "$rev") || exit 1
+    branch=$(current_branch_or "$rev")
+    REMOTE_URL=$(origin_url_without_credentials) || exit 1
+    AUTHOR_EMAIL=$(read_git_config user.email) || exit 1
+    SCANNER_OS=$(normalized_os)
+    SCANNER_ARCH=$(normalized_arch)
+    scan_commit "$commit" "$WORK_DIR/graph"
+    write_payload "$branch" "$commit" "$WORK_DIR/graph"
+    cat "$WORK_DIR/payload.json"
+    payload_size=$(payload_size_in_bytes)
+    if [ "$payload_size" -gt "$MAX_PAYLOAD_BYTES" ]; then
+        inform "user mode: the scan is $payload_size bytes; the hook would not send it (the server accepts at most $MAX_PAYLOAD_BYTES)"
+    fi
+    inform "user mode: scanned $(printf '%.12s' "$commit") ($branch): $(line_count_of "$WORK_DIR/nodes") technologies from $(line_count_of "$WORK_DIR/manifests") manifest(s); nothing was sent."
+}
+
 main() {
     local pushed branch commit
+    if [ "${1-}" = "--user-mode" ]; then
+        shift
+        user_mode_main "$@"
+        exit 0
+    fi
     [ "$#" -eq 2 ] || usage_error "expected <remote-name> <remote-url>, got $# arguments"
     REMOTE_URL=$(remote_url_without_credentials "$2")
     pushed=$(select_pushed_branches) || exit 1
     [ -n "$pushed" ] || exit 0
-    require_tools
+    require_tools curl
     umask 077
     create_work_dir
     AUTHOR_EMAIL=$(read_author_email) || exit 1
