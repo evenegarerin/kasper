@@ -1,0 +1,4 @@
+{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"https://github.com/acme/shop.git","branch":"main","commit":"ccd3db2627583a992477830f75d5b0bf72f5c702"},"technologies":[
+{"id":"n1","kind":"runtime","ecosystem":"runtime","name":"go","version":"1.23.4","source":"go.mod"},
+{"id":"n2","kind":"package","ecosystem":"Go","name":"golang.org/x/net","version":"v0.23.0","purl":"pkg:golang/golang.org/x/net@v0.23.0","direct":true,"source":"go.mod"}
+]}

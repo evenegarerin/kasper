@@ -1,0 +1,12 @@
+{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"23516b6d4aa5b8b62004a5838b647c602775a549"},"technologies":[
+{"id":"n1","kind":"runtime","ecosystem":"runtime","name":"go","version":"1.22.1","source":"go.mod"},
+{"id":"n2","kind":"package","ecosystem":"Go","name":"github.com/google/uuid","purl":"pkg:golang/github.com/google/uuid","direct":true,"source":"go.mod"},
+{"id":"n3","kind":"package","ecosystem":"Go","name":"github.com/BurntSushi/toml","version":"v1.4.0","purl":"pkg:golang/github.com/BurntSushi/toml@v1.4.0","direct":true,"source":"go.mod"},
+{"id":"n4","kind":"package","ecosystem":"Go","name":"golang.org/x/net","version":"v0.24.0","purl":"pkg:golang/golang.org/x/net@v0.24.0","direct":false,"source":"go.mod"},
+{"id":"n5","kind":"package","ecosystem":"Go","name":"github.com/quoted/mod","version":"v0.0.0-20240101000000-abcdef123456","purl":"pkg:golang/github.com/quoted/mod@v0.0.0-20240101000000-abcdef123456","direct":true,"source":"go.mod"},
+{"id":"n6","kind":"package","ecosystem":"Go","name":"github.com/acme/yaml","version":"v3.0.2-fork","purl":"pkg:golang/github.com/acme/yaml@v3.0.2-fork","direct":true,"source":"go.mod"},
+{"id":"n7","kind":"package","ecosystem":"Go","name":"golang.org/x/text","version":"v0.14.0","purl":"pkg:golang/golang.org/x/text@v0.14.0","direct":false,"source":"go.mod"},
+{"id":"n8","kind":"package","ecosystem":"Go","name":"golang.org/x/sys","version":"v0.18.0","purl":"pkg:golang/golang.org/x/sys@v0.18.0","direct":true,"source":"go.mod"},
+{"id":"n9","kind":"package","ecosystem":"Go","name":"github.com/pkg/errors","version":"v0.9.1","purl":"pkg:golang/github.com/pkg/errors@v0.9.1","direct":true,"source":"go.mod"},
+{"id":"n10","kind":"package","ecosystem":"Go","name":"github.com/acme/forked-v2","version":"v2.0.0","purl":"pkg:golang/github.com/acme/forked-v2@v2.0.0","direct":false,"source":"go.mod"}
+]}

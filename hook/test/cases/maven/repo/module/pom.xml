@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!DOCTYPE project>
+<!-- A module that inherits groupId and version from its parent. -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.acme</groupId>
+    <artifactId>shop</artifactId>
+    <version>1.4.0</version>
+  </parent>
+  <artifactId>shop-module</artifactId>
+  <properties>
+    <maven.compiler.release>${missing.release}</maven.compiler.release>
+    <java.version>21</java.version>
+    <guava.version><![CDATA[33.1.0-jre]]></guava.version>
+    <empty.property/>
+  </properties>
+  <dependencies>
+    <!-- <dependency><groupId>commented</groupId><artifactId>out</artifactId><version>1</version></dependency> -->
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>shop-common</artifactId>
+      <version>${project.parent.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.google.guava</groupId>
+      <artifactId>guava</artifactId>
+      <version>${guava.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-lang3</artifactId>
+      <version>3.14.0${empty.property}</version>
+      <optional>true</optional>
+    </dependency>
+  </dependencies>
+  <profiles>
+    <profile>
+      <id>extra</id>
+      <dependencies>
+        <dependency>
+          <groupId>org.profile</groupId>
+          <artifactId>only-in-profile</artifactId>
+          <version>1.0</version>
+        </dependency>
+      </dependencies>
+    </profile>
+  </profiles>
+</project>

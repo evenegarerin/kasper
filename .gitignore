@@ -9,7 +9,6 @@ out/
 .gradle/
 .kotlin/
 !gradle/wrapper/gradle-wrapper.jar
-scanner/bin/
 *.class
 *.tsbuildinfo
 .vite/

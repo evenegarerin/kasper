@@ -1,0 +1,316 @@
+#!/usr/bin/env bash
+# Test suite for the Kasper pre-push hook script.
+#
+#   hook/test/run.sh [--update] [case ...]
+#
+# Each case in hook/test/cases/<name>/ has a repo/ directory that is committed
+# into a fresh git repository (fixed author, committer and dates, so commit
+# shas are stable), an optional case.sh with settings and, for scans that
+# upload, an expected.json with the exact body. case.sh may set (defaults in
+# run_case): push ("<local ref> <remote ref>" lines, "(delete)" as local ref
+# for deletions), raw_stdin, token (config|env|none), email (or none),
+# remote_url, kasper_url, http_status, curl_exit, expect_exit, expect_uploads,
+# expect_branches (one per upload, substituted into expected.json),
+# expect_stderr (substring), expect_no_stderr (1 = stderr must be empty) and
+# expect_ls_tree_calls (how often the hook may run git ls-tree). "@commit" as
+# local ref stands for the bare commit sha. case.sh may also define a
+# prepare_repo function, which runs in the work tree before the commit (to
+# generate large or oddly named files).
+# The hook runs as the pre-push snippet runs it, `bash -c "$script" kasper-hook
+# <remote> <url>`, with fake curl and uname commands and a logging git wrapper
+# first on PATH.
+#
+# --update rewrites expected.json from the first uploaded body.
+# KASPER_TEST_AWK=<awk binary> runs the hook with that awk as `awk`.
+# KASPER_HOOK_SCRIPT=<file> tests another script (default hook/v1/script.sh).
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+script=${KASPER_HOOK_SCRIPT:-$root/hook/v1/script.sh}
+cases_dir="$root/hook/test/cases"
+fake_token="kasper-test-token-not-real"
+zero_sha="0000000000000000000000000000000000000000"
+
+update=0
+selected=()
+for arg in "$@"; do
+  case "$arg" in
+    --update) update=1 ;;
+    -*)
+      echo "usage: hook/test/run.sh [--update] [case ...]" >&2
+      exit 2
+      ;;
+    *) selected+=("$arg") ;;
+  esac
+done
+
+[ -f "$script" ] || {
+  echo "missing $script" >&2
+  exit 1
+}
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/kasper-hook-test.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+
+fake_bin="$work/bin"
+mkdir -p "$fake_bin"
+
+# Records every call (arguments, headers file, body) into $FAKE_CURL_CAPTURE
+# and answers with $FAKE_CURL_STATUS, or fails like an unreachable server
+# when $FAKE_CURL_EXIT is non-zero.
+cat >"$fake_bin/curl" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+capture=$FAKE_CURL_CAPTURE
+count=$(($(cat "$capture/count" 2>/dev/null || echo 0) + 1))
+echo "$count" >"$capture/count"
+: >"$capture/args.$count"
+output=""
+write_out=""
+while [ "$#" -gt 0 ]; do
+  printf '%s\n' "$1" >>"$capture/args.$count"
+  case "$1" in
+    --data-binary) cp "${2#@}" "$capture/body.$count" ;;
+    --header) cp "${2#@}" "$capture/headers.$count" ;;
+    --output) output=$2 ;;
+    --write-out) write_out=$2 ;;
+    --url) echo "$2" >"$capture/url.$count" ;;
+  esac
+  case "$1" in
+    --data-binary | --header | --output | --write-out | --url | --max-time | --user-agent)
+      printf '%s\n' "$2" >>"$capture/args.$count"
+      shift
+      ;;
+  esac
+  shift
+done
+if [ "${FAKE_CURL_EXIT:-0}" -ne 0 ]; then
+  echo "curl: (7) Failed to connect to kasper.example.test port 443: Connection refused" >&2
+  exit "$FAKE_CURL_EXIT"
+fi
+[ -z "$output" ] || : >"$output"
+[ "$write_out" = '%{http_code}' ] || {
+  echo "fake curl: unexpected --write-out '$write_out'" >&2
+  exit 99
+}
+printf '%s' "${FAKE_CURL_STATUS:-202}"
+EOF
+
+# Logs every git call to $FAKE_GIT_LOG, then runs the real git.
+real_git=$(command -v git)
+cat >"$fake_bin/git" <<EOF
+#!/bin/sh
+[ -z "\${FAKE_GIT_LOG:-}" ] || printf '%s\\n' "\$*" >>"\$FAKE_GIT_LOG"
+exec "$real_git" "\$@"
+EOF
+
+cat >"$fake_bin/uname" <<'EOF'
+#!/bin/sh
+case "${1:-}" in
+  -s) echo Linux ;;
+  -m) echo x86_64 ;;
+  *) echo Linux ;;
+esac
+EOF
+chmod +x "$fake_bin/curl" "$fake_bin/uname" "$fake_bin/git"
+
+if [ -n "${KASPER_TEST_AWK:-}" ]; then
+  awk_path=$(command -v "$KASPER_TEST_AWK") || {
+    echo "KASPER_TEST_AWK=$KASPER_TEST_AWK not found" >&2
+    exit 1
+  }
+  ln -s "$awk_path" "$fake_bin/awk"
+fi
+
+awk_name=$(PATH="$fake_bin:$PATH" awk --version 2>&1 | sed -n '1p' || true)
+case "$awk_name" in
+  *[Uu]sage* | *unrecognized* | *illegal* | *invalid* | "") awk_name=$(PATH="$fake_bin:$PATH" awk 2>&1 | sed -n '1p' || true) ;;
+esac
+echo "hook tests: bash $(bash -c 'echo "$BASH_VERSION"'), awk: ${awk_name:-unknown}"
+
+git_isolated() {
+  HOME="$work/home" GIT_CONFIG_GLOBAL="$work/home/gitconfig" GIT_CONFIG_NOSYSTEM=1 git "$@"
+}
+mkdir -p "$work/home"
+: >"$work/home/gitconfig"
+
+commit_case_repo() {
+  local case_dir=$1 repo=$2
+  mkdir -p "$repo"
+  git_isolated init -q "$repo"
+  git_isolated -C "$repo" symbolic-ref HEAD refs/heads/main
+  git_isolated -C "$repo" config core.autocrlf false
+  git_isolated -C "$repo" config commit.gpgsign false
+  cp -R "$case_dir/repo/." "$repo/"
+  if declare -F prepare_repo >/dev/null; then
+    (cd "$repo" && prepare_repo)
+  fi
+  git_isolated -C "$repo" add -A
+  GIT_AUTHOR_NAME="Kasper Test" GIT_AUTHOR_EMAIL="author@example.com" \
+    GIT_AUTHOR_DATE="2026-01-01T12:00:00Z" \
+    GIT_COMMITTER_NAME="Kasper Test" GIT_COMMITTER_EMAIL="committer@example.com" \
+    GIT_COMMITTER_DATE="2026-01-01T12:00:00Z" \
+    git_isolated -C "$repo" commit -q -m "test case $(basename "$case_dir")"
+}
+
+push_input() {
+  local commit=$1 local_ref remote_ref
+  while read -r local_ref remote_ref; do
+    [ -n "$local_ref" ] || continue
+    [ "$local_ref" != "@commit" ] || local_ref=$commit
+    if [ "$local_ref" = "(delete)" ]; then
+      printf '%s %s %s %s\n' "$local_ref" "$zero_sha" "$remote_ref" "$commit"
+    else
+      printf '%s %s %s %s\n' "$local_ref" "$commit" "$remote_ref" "$zero_sha"
+    fi
+  done <<<"$push"
+}
+
+failures=0
+passed=0
+
+case_failed() {
+  echo "  FAIL: $*"
+  case_ok=0
+}
+
+run_case() {
+  local case_dir=$1 name
+  name=$(basename "$case_dir")
+  local case_work="$work/cases/$name"
+  local repo="$case_work/repo" capture="$case_work/capture"
+  mkdir -p "$capture"
+
+  push="refs/heads/main refs/heads/main"
+  raw_stdin=""
+  token="config"
+  email="dev@example.com"
+  remote_url="git@github.com:acme/shop.git"
+  kasper_url="https://kasper.example.test/"
+  http_status=202
+  curl_exit=0
+  expect_exit=0
+  expect_uploads=""
+  expect_branches="main"
+  expect_stderr=""
+  expect_no_stderr=0
+  expect_ls_tree_calls=""
+  unset -f prepare_repo
+  # shellcheck source=/dev/null
+  [ ! -f "$case_dir/case.sh" ] || . "$case_dir/case.sh"
+  if [ -z "$expect_uploads" ]; then
+    if [ -f "$case_dir/expected.json" ]; then expect_uploads=1; else expect_uploads=0; fi
+  fi
+
+  commit_case_repo "$case_dir" "$repo"
+  local commit
+  commit=$(git_isolated -C "$repo" rev-parse HEAD)
+  [ "$email" = "none" ] || git_isolated -C "$repo" config user.email "$email"
+  [ "$token" != "config" ] || git_isolated -C "$repo" config kasper.token "$fake_token"
+  git_isolated -C "$repo" remote add origin "$remote_url"
+  if [ -n "$raw_stdin" ]; then
+    printf '%s\n' "$raw_stdin" >"$case_work/stdin"
+  else
+    push_input "$commit" >"$case_work/stdin"
+  fi
+
+  local status=0
+  (
+    cd "$repo"
+    unset KASPER_TOKEN KASPER_URL
+    [ "$token" != "env" ] || export KASPER_TOKEN="  $fake_token  "
+    export KASPER_URL="$kasper_url"
+    export HOME="$work/home" GIT_CONFIG_GLOBAL="$work/home/gitconfig" GIT_CONFIG_NOSYSTEM=1
+    export PATH="$fake_bin:$PATH"
+    export FAKE_CURL_CAPTURE="$capture" FAKE_CURL_STATUS="$http_status" FAKE_CURL_EXIT="$curl_exit"
+    export FAKE_GIT_LOG="$case_work/git.log"
+    bash -c "$(cat "$script")" kasper-hook origin "$remote_url" <"$case_work/stdin" >"$case_work/stdout" 2>"$case_work/stderr"
+  ) || status=$?
+
+  case_ok=1
+  [ "$status" -eq "$expect_exit" ] || case_failed "exit code $status, expected $expect_exit"
+  local uploads
+  uploads=$(cat "$capture/count" 2>/dev/null || echo 0)
+  [ "$uploads" -eq "$expect_uploads" ] || case_failed "$uploads uploads, expected $expect_uploads"
+  if [ -n "$expect_stderr" ] && ! grep -qF -- "$expect_stderr" "$case_work/stderr"; then
+    case_failed "stderr does not contain: $expect_stderr"
+  fi
+  if [ "$expect_no_stderr" -eq 1 ] && [ -s "$case_work/stderr" ]; then
+    case_failed "unexpected stderr output"
+  fi
+  if grep -qF -- "$fake_token" "$case_work/stdout" "$case_work/stderr"; then
+    case_failed "the token was printed"
+  fi
+  [ ! -s "$case_work/stdout" ] || case_failed "unexpected stdout output"
+  if LC_ALL=C grep -q "$(printf '\033')" "$case_work/stderr"; then
+    case_failed "stderr contains an escape character"
+  fi
+  if [ -n "$expect_ls_tree_calls" ]; then
+    local ls_tree_calls
+    ls_tree_calls=$(grep -c '^ls-tree' "$case_work/git.log" 2>/dev/null || true)
+    [ "${ls_tree_calls:-0}" -eq "$expect_ls_tree_calls" ] ||
+      case_failed "${ls_tree_calls:-0} git ls-tree calls, expected $expect_ls_tree_calls"
+  fi
+  if grep -q '^ls-tree.* -l' "$case_work/git.log" 2>/dev/null; then
+    case_failed "git ls-tree was called with -l (reads every blob in partial clones)"
+  fi
+
+  local index=0 branch
+  for branch in $expect_branches; do
+    index=$((index + 1))
+    [ "$index" -le "$uploads" ] || break
+    [ "$(cat "$capture/url.$index")" = "https://kasper.example.test/api/v1/scans" ] ||
+      case_failed "upload $index went to $(cat "$capture/url.$index")"
+    grep -qxF "Authorization: Bearer $fake_token" "$capture/headers.$index" ||
+      case_failed "upload $index has no Authorization: Bearer header"
+    [ "$(sed -n '1p' "$capture/args.$index")" = "--disable" ] ||
+      case_failed "upload $index: curl's first argument is not --disable"
+    grep -qxF "Content-Type: application/json" "$capture/headers.$index" ||
+      case_failed "upload $index has no Content-Type: application/json header"
+    if grep -qF -- "$fake_token" "$capture/args.$index"; then
+      case_failed "upload $index passed the token as a command line argument"
+    fi
+    if [ "$update" -eq 1 ] && [ "$index" -eq 1 ] && [ "$status" -eq 0 ]; then
+      sed "s|\"branch\":\"$branch\"|\"branch\":\"main\"|" "$capture/body.$index" >"$case_dir/expected.json"
+    fi
+    if [ -f "$case_dir/expected.json" ]; then
+      sed "s|\"branch\":\"main\"|\"branch\":\"$branch\"|" "$case_dir/expected.json" >"$case_work/expected.$index"
+      if ! cmp -s "$case_work/expected.$index" "$capture/body.$index"; then
+        case_failed "upload $index body differs from expected.json (branch $branch):"
+        diff "$case_work/expected.$index" "$capture/body.$index" | sed 's/^/    /' || true
+      fi
+    fi
+  done
+
+  if [ "$case_ok" -eq 1 ]; then
+    passed=$((passed + 1))
+    echo "ok   $name"
+  else
+    failures=$((failures + 1))
+    echo "FAIL $name"
+    sed 's/^/    stderr: /' "$case_work/stderr"
+  fi
+}
+
+case_dirs=()
+if [ "${#selected[@]}" -gt 0 ]; then
+  for name in "${selected[@]}"; do
+    case_dirs+=("$cases_dir/$name")
+  done
+else
+  for dir in "$cases_dir"/*/; do
+    case_dirs+=("${dir%/}")
+  done
+fi
+
+for case_dir in "${case_dirs[@]}"; do
+  [ -d "$case_dir/repo" ] || {
+    echo "FAIL $(basename "$case_dir"): no repo/ directory"
+    failures=$((failures + 1))
+    continue
+  }
+  run_case "$case_dir"
+done
+
+echo "hook tests: $passed passed, $failures failed"
+[ "$failures" -eq 0 ]

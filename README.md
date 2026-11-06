@@ -3,8 +3,8 @@
 Kasper watches your repositories for vulnerable and end-of-life technologies.
 
 Developers add a small, hash-pinned snippet to their git `pre-push` hook. On every push it downloads
-the Kasper scanner, which builds a graph of the repository's technologies (packages, container base
-images, runtimes) and sends it to the Kasper backend. The backend stores the graph, emails a
+the Kasper hook script, a single readable bash file that builds a graph of the pushed commit's
+technologies (packages and runtimes) and sends it to the Kasper backend. The backend stores the graph, emails a
 vulnerability report to the author, and keeps checking for new vulnerabilities and end-of-life
 versions after the push.
 
@@ -15,7 +15,7 @@ versions after the push.
 - [direnv](https://direnv.net/)
 - JDK 21+
 - Node.js 22+ (with npm)
-- Go 1.23+
+- bash, git, curl and a POSIX awk for the hook tests (`just hook-test`)
 
 ## Quick start
 
@@ -35,14 +35,17 @@ Open http://localhost:8025 to see the emails Kasper sends in development.
 is populated right away: log in at http://localhost:5173 as `demo@kasper.dev` / `correct horse battery`
 and you'll see the repository `kasper-demo/shop` (branches `main` and `feature/upgrade-deps`) with findings.
 The account also gets the API token `demo` (`git config kasper.token "$DEMO_API_TOKEN"` to use it with the
-scanner). Values come from the fake `DEMO_*` variables in `.envrc`. Seeding is idempotent (it only adds
+pre-push hook). Values come from the fake `DEMO_*` variables in `.envrc`. Seeding is idempotent (it only adds
 what's missing) and runs only with the `dev` profile, so `just backend-run` and production never seed it.
 
 Other useful recipes (run `just` for the full list):
 
 ```sh
-just test             # backend, frontend and scanner tests
-just hook-release     # build dist/hook/v1/script.sh and scanner binaries, print the snippet hash
+just test             # backend, frontend and hook tests
+just hook-test        # hook script tests (hook/test/cases) with the host's bash and awk
+just hook-test-portable  # the same under bash 3.2 with busybox awk and mawk (Docker)
+just hook-lint        # shellcheck the hook scripts (Docker)
+just hook-release     # copy hook/v1/script.sh to dist/hook/v1/script.sh, print the snippet hash
 just hook-hash        # print the snippet hash of dist/hook/v1/script.sh
 just down             # stop Docker services (data is kept)
 ```
@@ -64,20 +67,66 @@ shows (commented out) how they are fetched. Application code never talks to Open
 | `KASPER_HOOK_DIR` | `<repo>/dist/hook` | backend (serves released hook artifacts) |
 | `KASPER_HOOK_VERSION` | unset (`v1`) | backend (current hook version offered by `GET /api/hook`) |
 | `KASPER_HOOK_SHA256` | unset (computed from the file) | backend (expected snippet hash, verified at startup) |
-| `KASPER_URL` | `http://localhost:8080` | pre-push snippet and scanner |
+| `KASPER_URL` | `http://localhost:8080` | pre-push snippet and hook script |
 
 ## Layout
 
 ```
 backend/    Kotlin / Spring Boot API (Gradle)
 frontend/   Vite + React + MUI web app (npm)
-scanner/    Go scanner that builds the technology graph
-hook/       Bash loader run by the pre-push snippet, plus release.sh
+hook/       Pre-push hook script per version (hook/v1/script.sh), release.sh and tests (hook/test/)
 schema/     JSON Schema of the scan payload (scan-v1.json) and examples
-dist/       Release output (git-ignored), e.g. dist/hook/v1/script.sh and dist/hook/v1/kasper-scanner-*
+dist/       Release output (git-ignored): dist/hook/<version>/script.sh
 ```
 
-`schema/scan-v1.json` is the contract between the scanner and the backend.
+`schema/scan-v1.json` is the contract between the hook script and the backend.
+
+## How the hook works
+
+`hook/v1/script.sh` is the whole client: one bash file, no binaries, no second download. The
+pre-push snippet downloads it, checks its pinned SHA-256 and runs it as
+`bash -c "$script" kasper-hook <remote-name> <remote-url>` with git's pre-push input on stdin.
+
+1. **Pushed commits.** One scan per pushed branch: every ref whose remote side is `refs/heads/*`,
+   whatever the local side is (`git push origin HEAD:feature` counts). Tags, other remote refs and
+   deletions are skipped; a push with nothing to scan exits 0 without contacting the server. A
+   commit pushed to several branches is scanned once and uploaded once per branch.
+2. **Project types.** Files are read from the pushed commit with `git ls-tree` / `git cat-file`,
+   never from the working tree. Manifests in subdirectories count (monorepos); files under
+   `node_modules`, `vendor`, `.git`, `testdata` and `test/fixtures` directories are ignored.
+3. **Dependencies.** Each manifest is parsed by a small awk program; files that can't be parsed are
+   skipped with a warning.
+4. **Graph.** Every technology and dependency edge is appended to a graph as it is found; identical
+   technologies from several files are merged into one node.
+5. **Upload.** The graph is POSTed as JSON (`schema/scan-v1.json`) to `$KASPER_URL/api/v1/scans`
+   with `Authorization: Bearer <token>`. The remote URL is sent without any `user:password@` part,
+   and bytes that are not valid UTF-8 are sent as U+FFFD. A scan larger than 5 MB (the server's
+   limit) is not sent, and a `413` answer is not an error either: both print a warning and let the
+   push go ahead.
+
+Supported project types:
+
+| Ecosystem | File | What is reported |
+|---|---|---|
+| npm | `package-lock.json` (lockfile v2/v3) | all installed packages, direct vs. transitive, `dependsOn` edges resolved through nested `node_modules` |
+| Go | `go.mod` | required modules (`// indirect` = transitive, Go's own rule), `replace` directives applied (a local-path replacement keeps the module without a version), and the `go` directive as runtime `go` |
+| Python | `requirements*.txt` | exactly pinned `name==version` lines, names normalised per PEP 503 |
+| Maven | `pom.xml` | direct dependencies with `${property}` resolution, and the Java version as runtime `java` |
+
+Configuration: the token comes from `git config kasper.token`, else `KASPER_TOKEN`; the author email
+from `git config user.email` (it must be verified on the token's Kasper account); the server from
+`KASPER_URL` (default `https://kasper.progeek.de`). A missing token or email, a git error, an
+unreachable server (20 s timeout) or a non-2xx response other than `413` makes the script exit
+non-zero, which blocks the push.
+
+Requirements on developer machines: bash 3.2 or newer, git, curl and a POSIX awk (BWK awk, mawk,
+busybox or gawk) plus standard tools (`sed`, `sort`, `tr`, `mktemp`). That covers Linux, macOS and
+Git Bash on Windows; `sha256sum` is needed by the snippet.
+
+Adding an ecosystem means adding two functions to the script, `<name>_detect` (prints the file paths
+it handles, matched by file name) and `<name>_scan <path> <file>` (prints graph records), and adding
+`<name>` to `ECOSYSTEMS`. The project rule `.claude/rules/hook-script.md` applies: the script has a
+single header comment and no other comments.
 
 ## Pre-push snippet
 
@@ -150,7 +199,7 @@ There is no Mailpit; the backend sends through a real SMTP relay.
 ### Build and run
 
 ```sh
-just hook-release                                  # dist/hook/v1/script.sh + scanner binaries (once per hook version)
+just hook-release                                  # dist/hook/v1/script.sh (once per hook version)
 just docker-build "$(git rev-parse --short HEAD)"
 just prod-up "$(git rev-parse --short HEAD)"       # waits until all services are healthy
 just prod-logs                                     # follow logs

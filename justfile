@@ -47,7 +47,7 @@ dev: up
     start frontend "$root/frontend" npm run dev
     echo "dev: backend http://localhost:8080 | frontend http://localhost:5173 | mailpit http://localhost:8025" >&2
     if [ -n "${DEMO_USER_EMAIL:-}" ]; then
-        echo "dev: demo login ${DEMO_USER_EMAIL} / ${DEMO_USER_PASSWORD:-} | scanner token: git config kasper.token \"\$DEMO_API_TOKEN\"" >&2
+        echo "dev: demo login ${DEMO_USER_EMAIL} / ${DEMO_USER_PASSWORD:-} | hook token: git config kasper.token \"\$DEMO_API_TOKEN\"" >&2
     else
         echo "dev: DEMO_USER_* not set, no demo account is seeded (see .envrc)" >&2
     fi
@@ -83,28 +83,27 @@ frontend-build:
 frontend-test:
     npm test
 
-# --- Scanner (Go) ---
+# --- Hook ---
 
-# Run scanner tests (uses host go, else the pinned golang Docker image)
-scanner-test:
+# Run the hook script tests (hook/test/cases) with the host's bash and awk
+hook-test:
+    hook/test/run.sh
+
+# Run the hook tests under bash 3.2 with busybox awk and mawk (Docker image bash:3.2.57)
+hook-test-portable:
     #!/usr/bin/env bash
     set -euo pipefail
     root={{ quote(justfile_directory()) }}
-    if command -v go >/dev/null 2>&1; then
-        cd "$root/scanner" && go test ./...
-    else
-        echo "scanner-test: go not found, using Docker image golang:1.23.12-bookworm" >&2
-        mkdir -p "$root/dist/.go"
-        docker run --rm -u "$(id -u):$(id -g)" \
-            -v "$root:$root" -w "$root/scanner" \
-            -e HOME="$root/dist/.go" -e GOCACHE="$root/dist/.go/cache" \
-            -e GOMODCACHE="$root/dist/.go/mod" -e GOFLAGS=-modcacherw \
-            golang:1.23.12-bookworm go test ./...
-    fi
+    image="kasper-hook-portability:bash-3.2.57"
+    printf 'FROM bash:3.2.57\nRUN apk add --no-cache git mawk\n' | docker build -q -t "$image" - >/dev/null
+    docker run --rm -u "$(id -u):$(id -g)" -v "$root/hook:/hook:ro" "$image" \
+        bash -c 'bash /hook/test/run.sh && KASPER_TEST_AWK=mawk bash /hook/test/run.sh'
 
-# --- Hook ---
+# Lint the hook scripts with shellcheck (Docker image koalaman/shellcheck:v0.10.0)
+hook-lint:
+    docker run --rm -v {{ quote(justfile_directory()) }}:/mnt:ro -w /mnt koalaman/shellcheck:v0.10.0 hook/v1/script.sh hook/release.sh hook/test/run.sh
 
-# Build hook script and scanner binaries into dist/hook/ and print the snippet hash
+# Copy hook/VERSION/script.sh to dist/hook/VERSION/ and print the snippet hash
 hook-release VERSION="v1":
     hook/release.sh {{ quote(VERSION) }}
 
@@ -197,5 +196,5 @@ prod-smoke TAG="local":
 
 # --- Aggregate ---
 
-# Run all tests (backend, frontend, scanner)
-test: backend-test frontend-test scanner-test
+# Run all tests (backend, frontend, hook)
+test: backend-test frontend-test hook-test
