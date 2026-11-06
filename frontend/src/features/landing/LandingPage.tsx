@@ -162,7 +162,7 @@ function Hero() {
                   boxDecorationBreak: 'clone',
                 }}
               >
-                months.
+                ever.
               </Box>
             </Typography>
             <Typography
