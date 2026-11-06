@@ -7,26 +7,46 @@ import Stack from '@mui/material/Stack';
 import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
 import MailOutlinedIcon from '@mui/icons-material/MailOutlined';
 import NotificationsNoneOutlinedIcon from '@mui/icons-material/NotificationsNoneOutlined';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import type { Theme } from '@mui/material/styles';
 import { useMe } from '../../api/queries';
 import { CardsSkeleton } from '../../components/Skeletons';
 import { PageHeader } from '../../components/PageHeader';
+import { useScrollSpy } from '../../components/useScrollSpy';
 import { EmailsSection } from './EmailsSection';
 import { NotificationsSection } from './NotificationsSection';
 import { TokensSection } from './TokensSection';
+
+/** Matches `scrollMarginTop` in SettingsSection: the sticky app header plus breathing room. */
+const SECTION_OFFSET = 84;
 
 const SECTIONS = [
   { id: 'tokens', label: 'API tokens', icon: <KeyOutlinedIcon /> },
   { id: 'emails', label: 'Email addresses', icon: <MailOutlinedIcon /> },
   { id: 'notifications', label: 'Notifications', icon: <NotificationsNoneOutlinedIcon /> },
 ];
+const SECTION_IDS = SECTIONS.map((s) => s.id);
 
-/** In-page section links, shown as a sticky column next to the sections at lg+. */
-function SectionNav() {
+/** In-page section links, shown as a sticky column next to the sections at lg+. The section in view is highlighted. */
+function SectionNav({ active }: { active?: string }) {
   return (
     <Box component="nav" aria-label="Settings sections" sx={{ display: { xs: 'none', lg: 'block' }, position: 'sticky', top: 88, alignSelf: 'start' }}>
       <List disablePadding dense>
         {SECTIONS.map((s) => (
-          <ListItemButton key={s.id} component="a" href={`#${s.id}`} sx={{ borderRadius: 1.5, mb: 0.25, color: 'text.secondary', '&:hover': { color: 'text.primary' } }}>
+          <ListItemButton
+            key={s.id}
+            component="a"
+            href={`#${s.id}`}
+            selected={active === s.id}
+            aria-current={active === s.id ? 'location' : undefined}
+            sx={{
+              borderRadius: 1.5,
+              mb: 0.25,
+              color: 'text.secondary',
+              transition: 'background-color 150ms ease-out, color 150ms ease-out',
+              '&:hover, &.Mui-selected': { color: 'text.primary' },
+            }}
+          >
             <ListItemIcon sx={{ minWidth: 32, color: 'inherit', '& svg': { fontSize: 18 } }}>{s.icon}</ListItemIcon>
             <ListItemText primary={s.label} slotProps={{ primary: { sx: { fontWeight: 600, fontSize: 14.5 } } }} />
           </ListItemButton>
@@ -38,11 +58,14 @@ function SectionNav() {
 
 export default function SettingsPage() {
   const me = useMe();
+  const navVisible = useMediaQuery((theme: Theme) => theme.breakpoints.up('lg'));
+  // The emails section mounts once /me has loaded, so observe again then.
+  const active = useScrollSpy(SECTION_IDS, { offset: SECTION_OFFSET, enabled: navVisible, refreshKey: Boolean(me.data) });
   return (
     <Stack spacing={3}>
       <PageHeader title="Settings" subtitle="Tokens for the pre-push hook, the addresses your pushes come from, and when Kasper emails you." />
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: '220px minmax(0, 1fr)' }, gap: { xs: 3, lg: 4 } }}>
-        <SectionNav />
+        <SectionNav active={active} />
         <Stack spacing={3} sx={{ minWidth: 0 }}>
           <TokensSection />
           {me.data ? (

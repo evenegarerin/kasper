@@ -45,7 +45,9 @@ Don't add hover lift to static panels; only clickable cards may go to level 2 on
 - `FindingSummary`: vulnerable + EOL counts, or an explicit "No findings". It replaced the old `Findings.tsx` chips, which are gone.
 - `severity.ts`: `severityRank`, `compareSeverity`, `highestSeverity`, `normalizeSeverity`, `severityTone`, `severityLabel`.
 - `PageHeader` (breadcrumbs, eyebrow, title truncating with a tooltip, subtitle, actions, meta row), `SectionCard` (titled `<section>` panel), `StatCard`, `EmptyState`, `TableSkeleton` / `CardsSkeleton`.
-- The `PageHeader` subtitle wraps unbreakable strings instead of overflowing; pass URLs as `<BreakableUrl url={...} />` so they break after slashes. `StatCard valueKind="word"` shrinks word values ("Critical") on phones so they stay on one line.
+- `IconTile`: an icon in a rounded square (default 40px, neutral subtle surface). `tone` takes a `ToneName` (auth status heroes), `accent` fills it with the lamp (the one highlighted landing step). Decorative by default; pass `decorative={false}` when the icon is labelled (`KindIcon labelled`). Use it instead of inline tile boxes. (StatCard and EmptyState keep their own borderless/lamp-dot tiles.)
+- `BreakableText` inserts `<wbr>` after separators (default `/ : . @ -`; a run like `://` breaks once), so package names such as `org.apache.logging.log4j:log4j-core` wrap at separators on phones. Pair it with `overflowWrap: 'break-word'` (not `wordBreak`, which lets table columns shrink to mid-word breaks). `<wbr>` adds no characters, so copy, selection and accessible names are unchanged. Used for technology names (table, tree, drawer) and the purl.
+- The `PageHeader` subtitle wraps unbreakable strings instead of overflowing; pass URLs as `<BreakableUrl url={...} />` (BreakableText with `/` only) so they break after slashes. `StatCard valueKind="word"` shrinks word values ("Critical") on phones so they stay on one line.
 - `KindIcon` (package box, container cube, runtime chip, unknown shapes) and `EcosystemBadge` (monogram on a muted hue; no brand logos).
 
 ## Patterns
@@ -61,7 +63,7 @@ Don't add hover lift to static panels; only clickable cards may go to level 2 on
 - Clean rows in technology tables stay muted ("No findings" as text); badges are reserved for findings.
 - Filter, view, branch and selected-node state lives in the URL (`?branch=&view=tree&kind=&findings=1&q=&node=`).
 - Links: in light mode the link color is the same ink as body text, so `MuiLink` defaults to `underline="always"` (40% decoration color, 0.2em offset, full color and 2px on hover). Navigation and chrome links (landing header and footer, breadcrumbs, table row names) opt out with `underline="hover"`.
-- Settings: sections on the right, with a sticky in-page section nav on the left at lg+.
+- Settings: sections on the right, with a sticky in-page section nav on the left at lg+. `useScrollSpy` (`src/components/useScrollSpy.ts`, IntersectionObserver, no scroll listeners) marks the section in view with `selected` and `aria-current="location"`; it respects the 84px header offset, picks the last section at page bottom, and only runs while the nav is visible. Links are plain `#hash` anchors with instant (not smooth) scrolling.
 - Motion: the hero entrance and watch log stagger on the landing page; in the app, `src/features/repos/motion.ts` `enter(index)` gives lists and cards a 220ms fade-up, staggered 35ms and capped at 8 items. Plus 120–180ms ease-out feedback (row hover, button states, the nav indicator). `prefers-reduced-motion` turns all transitions and animations off globally (CssBaseline).
 - Header: sticky and translucent (paper at 82% with blur), lamp edge on top, active nav marked by a 3px primary bar on the header's bottom edge plus `aria-current`. Below 600px the nav collapses into a menu button.
 

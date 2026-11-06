@@ -38,11 +38,12 @@ const USE_DEFAULT = '__default__';
 
 // Mirrors backend ScanReportService / AlertService: alerts for newly published advisories and
 // end-of-life transitions go out immediately (or into the digest) for every mode except OFF.
+// Notices about new hook versions go out in every mode, OFF included.
 const MODE_DESCRIPTIONS: Record<NotificationMode, string> = {
   EVERY_SCAN: 'A report after every scanned push, even when nothing was found, plus alerts for new vulnerabilities and end-of-life dates.',
   FINDINGS_ONLY: 'A report when a push has findings that differ from the last report, plus alerts for new vulnerabilities and end-of-life dates.',
   DAILY_DIGEST: 'One email a day that collects changed scan results and new alerts.',
-  OFF: 'No scan reports or alerts. Findings still show up in Kasper.',
+  OFF: 'No scan reports or alerts. Findings still show up in Kasper. Notices about new hook versions are still sent.',
 };
 
 const MODE_ICONS: Record<NotificationMode, ComponentType<SvgIconProps>> = {
