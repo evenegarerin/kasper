@@ -1,118 +1,95 @@
 # Hook script interface
 
-The contract every hook script version (`hook/<version>/script.sh`) must implement. It is the part
-the pre-push snippet, the backend and users rely on, so versions can't change it on their own.
-What a version may change freely is listed at the end.
+What every hook script version (`hook/<version>/script.sh`) does: its operations, their inputs
+and their results. How the script is implemented, distributed or installed is not part of it.
 
-**MUST** means required; **SHOULD** means expected unless there is a documented reason not to.
-Changing this contract in an incompatible way is a new interface version and needs a new snippet.
+Interface version: **1**.
 
-Interface version: **1** (implemented by `hook/v1/script.sh`).
-
-## 1. Distribution
-
-- Served at `GET /hook/<version>/script.sh`, where `<version>` matches `v[0-9]+`.
-- Immutable once released. A change is a new `<version>`; `hook/release.sh` refuses to overwrite.
-- A single file. It MUST NOT download or run anything else, and MUST NOT run code from the
-  repository it scans.
-- Its pinned hash is `sha256` over the file with trailing newlines stripped, the way the snippet
-  computes it (`just hook-hash <version>`).
-
-## 2. Runtime requirements
-
-- bash 3.2 or newer, git, a POSIX awk (BWK awk, mawk, busybox or gawk) and standard tools (`sed`,
-  `sort`, `tr`, `mktemp`). Hook mode also needs curl.
-- MUST work on Linux, macOS and Git Bash on Windows.
-- MUST NOT need root, network access other than the upload, or files outside a private temp
-  directory, which it removes on exit.
-
-## 3. Modes
-
-The script MUST implement exactly these two modes, selected by its arguments.
-
-### 3.1 Hook mode
-
-```sh
-bash -c "$script" kasper-hook <remote-name> <remote-url>
+```text
+interface KasperHook {
+    hook(remoteName, remoteUrl)  stdin: pre-push lines  ->  uploads, exit status
+    userMode(rev = "HEAD")                              ->  scan JSON on stdout, exit status
+}
 ```
 
-- **Input:** git's pre-push lines on stdin, `<local ref> <local sha> <remote ref> <remote sha>`.
-- **Selection:** one scan per pushed ref whose remote side is `refs/heads/*`. Tags, other refs and
-  deletions (all-zero local sha) are skipped. A commit pushed to several branches is scanned once
-  and uploaded once per branch. If nothing is selected, it exits 0 without network access.
-- **Reading:** files come from the pushed commit (`git ls-tree` / `git cat-file`), never the
+The first argument selects the operation: `--user-mode` selects `userMode`, anything else
+`hook`. The two operations share one scan: for the same commit, branch, remote URL and email they
+produce the same document.
+
+## Shared types
+
+**Scan document.** A JSON object valid against `schema/scan-v1.json`:
+
+- `scanner.version` is `hook-<version>`.
+- `repository.remoteUrl` never contains `user:password@`.
+- The technology graph is built from the files of the commit (its git tree), never from the
   working tree.
-- **Configuration:**
 
-  | Setting | Source |
-  |---|---|
-  | token | `git config kasper.token`, else `KASPER_TOKEN` |
-  | author email | `git config user.email` |
-  | server | `KASPER_URL`, default `https://kasper.progeek.de` |
+**Messages.** Written only to stderr, as `kasper: <text>` or `kasper: warning: <text>`. They never
+contain the token or control characters.
 
-- **Upload:** for each selected branch, `POST $KASPER_URL/api/v1/scans` with
-  `Authorization: Bearer <token>`, `Content-Type: application/json` and a body valid against
-  `schema/scan-v1.json`. The remote URL is sent without credentials.
-- **Size limit:** a body over 5 MB is not sent. Both that and an HTTP 413 answer print a warning,
-  and the push goes ahead.
+**Exit status.**
 
-### 3.2 User mode
+| Status | Meaning |
+|---|---|
+| 0 | success |
+| 1 | failure (configuration, git, network or server error, commit not scannable) |
+| 2 | wrong arguments |
+| 130 / 143 | interrupted (INT / TERM) |
 
-```sh
-bash script.sh --user-mode [<rev>]
-curl -fsSL <url>/hook/<version>/script.sh | bash -s -- --user-mode [<rev>]
-```
+A file that can't be parsed is skipped with a warning and is not a failure.
 
-- Scans `<rev>` (default `HEAD`) of the repository in the current directory, using the same code
-  as hook mode.
-- Prints the exact JSON document hook mode would upload to stdout, and a one-line summary to
-  stderr.
-- MUST NOT send anything: it never runs curl, never reads stdin and needs no token.
-- **Branch:** the current branch when `<rev>` is `HEAD` and HEAD is attached, else `<rev>` as
-  given.
-- **Remote URL:** `origin`'s URL without credentials. A missing `origin` or `user.email` is printed
-  as `""`.
+## `hook(remoteName, remoteUrl)`
 
-## 4. Output and exit status
+Arguments: exactly two, `<remote-name> <remote-url>`. Any other number of arguments is exit 2.
 
-- stdout is empty in hook mode and only the JSON document in user mode. Messages go to stderr,
-  prefixed `kasper:` (`kasper: warning:` for warnings).
-- The script MUST NOT print the token, and MUST strip control characters from text it echoes.
+**Inputs.**
 
-| Exit | Meaning | Effect on push |
-|---|---|---|
-| 0 | success, nothing to scan, oversized scan or HTTP 413 | goes ahead |
-| 1 | missing token or email, git error, unreachable server (20 s timeout), non-2xx answer, commit not scannable | blocked |
-| 2 | usage error (wrong arguments) | blocked |
-| 130 / 143 | interrupted (INT / TERM) | blocked |
+| Input | Source |
+|---|---|
+| refs | stdin, lines of `<local ref> <local sha> <remote ref> <remote sha>` |
+| token | `git config kasper.token`, else env `KASPER_TOKEN` |
+| author email | `git config user.email` |
+| server | env `KASPER_URL`, default `https://kasper.progeek.de` |
 
-A manifest that can't be parsed is skipped with a warning and is not an error.
+**Behaviour.**
 
-## 5. Source rules
+1. **Selection:** selects every ref whose remote ref is `refs/heads/*` and whose local sha is not
+   all zeros. A commit selected for several branches is scanned once.
+2. **Nothing selected:** exit 0, with no network access and no token or email needed.
+3. **Upload:** for each selected branch, `POST <server>/api/v1/scans` with headers
+   `Authorization: Bearer <token>` and `Content-Type: application/json`, and the scan document as
+   the body.
 
-- One header comment after the shebang that describes this contract as the version implements
-  it, and no other comments (`.claude/rules/hook-script.md`).
-- `scanner.version` in the payload is `hook-<version>`, and the User-Agent is
-  `kasper-hook/<version>`.
+**Results.**
 
-## 6. Conformance
+- **stdout** stays empty.
+- **exit 0** when every upload got a 2xx answer, or got 413, or was not sent because it is over
+  5 MB. The last two print a warning.
+- **exit 1** when:
+  - the token or email is missing,
+  - a git command fails,
+  - the server is unreachable (20 s timeout),
+  - the server answers non-2xx other than 413.
 
-`just hook-test` (`hook/test/run.sh`) checks this contract, with cases for each rule above:
+## `userMode(rev = "HEAD")`
 
-- ref selection and multi-ref pushes
-- deletions
-- missing token or email
-- unreachable or rejecting servers
-- 413 and oversized payloads
-- credential stripping
-- every user-mode case: `user-mode-*`, including that stdin stays unread and no curl runs
+Arguments: `--user-mode [<rev>]`. More than one `<rev>` is exit 2.
 
-A new version MUST pass the contract cases before release.
+**Inputs.**
 
-## What a version may change
+| Input | Source |
+|---|---|
+| commit | `<rev>`, resolved in the repository of the current directory |
+| branch | the current branch when `<rev>` is `HEAD` and HEAD is attached, else `<rev>` as given |
+| remote URL | `origin`'s URL, `""` if there is none |
+| author email | `git config user.email`, `""` if unset |
 
-- Which project types it recognises, and how it parses them.
-- Warning texts, as long as they keep the `kasper:` prefix.
-- Its internal structure.
+**Behaviour.** Builds the scan document for the commit. It sends nothing: no network access, it
+doesn't read stdin and it needs no token.
 
-Each of these is reflected in the header comment, in `coverage.md` and in the README table.
+**Results.**
+
+- **stdout** is exactly the scan document `hook` would upload for that commit and branch.
+- **stderr** gets a one-line summary and any warnings.
+- **exit 0** on success, **exit 1** when the commit can't be resolved or scanned.
