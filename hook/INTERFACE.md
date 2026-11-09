@@ -18,12 +18,61 @@ produce the same document.
 
 ## Shared types
 
-**Scan document.** A JSON object valid against `schema/scan-v1.json`:
+**Scan document.** One JSON object per scanned branch, exactly this shape. The machine-readable
+schema is `schema/scan-v1.json`; where this text and the schema differ, both are wrong and must be
+fixed together.
 
-- `scanner.version` is `hook-<version>`.
+```text
+ScanDocument {
+    schemaVersion: 1
+    scanner:      { version: "hook-<version>", os?: string, arch?: string }
+    author:       { email: string }                  // git config user.email
+    repository:   { remoteUrl: string, branch: string, commit: string }
+    technologies: Technology[]                       // may be empty
+}
+
+Technology {
+    id:         string        // unique within the document
+    kind:       "package" | "container-image" | "runtime"
+    ecosystem:  string        // see table below
+    name:       string        // see table below
+    version?:   string        // the exact version in use, see rules
+    purl?:      string        // packages only, e.g. pkg:npm/express@4.18.2
+    direct?:    boolean       // declared by the repository itself (true) or pulled in (false)
+    source?:    string        // repository-relative path of the file it was found in
+    dependsOn?: string[]      // ids of other technologies in this document
+}
+```
+
+These are the only top-level fields; there are no other top-level arrays such as languages,
+files or edges. Dependency edges are expressed only through `dependsOn`.
+
+| kind | ecosystem | name | version |
+|---|---|---|---|
+| `package` | the OSV ecosystem: `npm`, `PyPI`, `Maven`, `Go`, `crates.io` | the package name in that ecosystem; Maven as `groupId:artifactId` | the resolved package version |
+| `container-image` | `docker` | the image reference without tag or digest (`node`, `ghcr.io/acme/app`) | the tag, `latest` if none |
+| `runtime` | `runtime` | the endoflife.date product: `nodejs`, `python`, `go`, `java`, … | the version as declared (`18`, `3.12`, `21`) |
+
+Rules for the content:
+
+- **Exact versions only.** A version is what is actually installed or used: from a lockfile, an
+  exact pin (`==1.2.3`, `<version>1.2.3</version>`) or a resolved property. A range or
+  constraint (`^4.18.0`, `>=2`, `~> 7.1`, `[1.0,2.0)`) is never sent as a version: the
+  technology is reported without `version`, or left out. Unresolvable placeholders (`${x}`,
+  `$VAR`) count as no version.
+- **One node per technology.** The same kind, ecosystem, name and version found in several files
+  is one node; `direct` is true if any occurrence is direct.
+- **Only these kinds of facts.** No languages, frameworks, categories, file lists or other
+  inferred metadata. A technology is reported only if it has a name in one of the ecosystems
+  above.
+- **Source of truth.** Everything comes from the files of the commit (its git tree), never from
+  the working tree. Files under dependency or vendored directories (`node_modules`, `vendor`, …)
+  and test fixtures (`testdata`, `test/fixtures`) are ignored. The contents of environment and
+  secret files (`.env*` and the like) are never read.
 - `repository.remoteUrl` never contains `user:password@`.
-- The technology graph is built from the files of the commit (its git tree), never from the
-  working tree.
+
+An ecosystem that isn't listed here (for example RubyGems or NuGet) needs an interface update first,
+so the backend knows how to match it.
 
 **Messages.** Written only to stderr, as `kasper: <text>` or `kasper: warning: <text>`. They never
 contain the token or control characters.
