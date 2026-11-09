@@ -1,0 +1,139 @@
+---
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    configDependencies: {}
+    packageManagerDependencies:
+      pnpm:
+        specifier: 10.0.0
+        version: 10.0.0
+
+packages:
+
+  pnpm@10.0.0:
+    resolution: {integrity: sha512-zzz==}
+    engines: {node: '>=18.12'}
+    hasBin: true
+
+snapshots:
+
+  pnpm@10.0.0: {}
+
+---
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+catalogs:
+  default:
+    react:
+      specifier: ^18.2.0
+      version: 18.2.0
+
+importers:
+
+  .:
+    dependencies:
+      react:
+        specifier: 'catalog:'
+        version: 18.2.0
+      '@scope/widget':
+        specifier: ^2.0.0
+        version: 2.0.1(react@18.2.0)
+    devDependencies:
+      strip-ansi-cjs:
+        specifier: npm:strip-ansi@^6.0.1
+        version: strip-ansi@6.0.1
+
+  packages/tool:
+    dependencies:
+      tiny:
+        specifier: github:acme/tiny#0123456789abcdef0123456789abcdef01234567
+        version: https://codeload.github.com/acme/tiny/tar.gz/0123456789abcdef0123456789abcdef01234567
+      local-thing:
+        specifier: file:../../vendored/local-thing
+        version: file:vendored/local-thing
+    optionalDependencies:
+      fsevents:
+        specifier: ~2.3.2
+        version: 2.3.3
+
+packages:
+
+  '@scope/widget@2.0.1':
+    resolution: {integrity: sha512-www==}
+    peerDependencies:
+      react: '>=17'
+
+  ansi-regex@5.0.1:
+    resolution: {integrity: sha512-aaa==}
+    engines: {node: '>=8'}
+
+  fsevents@2.3.3:
+    resolution: {integrity: sha512-fff==}
+    engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
+    os: [darwin]
+
+  js-tokens@4.0.0:
+    resolution: {integrity: sha512-ccc==}
+
+  local-thing@file:vendored/local-thing:
+    resolution: {directory: vendored/local-thing, type: directory}
+
+  loose-envify@1.4.0:
+    resolution: {integrity: sha512-ddd==}
+    hasBin: true
+
+  ms@2.1.3:
+    resolution: {integrity: sha512-mmm==}
+
+  react@18.2.0:
+    resolution: {integrity: sha512-ggg==}
+    engines: {node: '>=0.10.0'}
+
+  strip-ansi@6.0.1:
+    resolution: {integrity: sha512-sss==}
+    engines: {node: '>=8'}
+
+  tiny@https://codeload.github.com/acme/tiny/tar.gz/0123456789abcdef0123456789abcdef01234567:
+    resolution: {tarball: https://codeload.github.com/acme/tiny/tar.gz/0123456789abcdef0123456789abcdef01234567}
+    version: 0.4.0
+
+snapshots:
+
+  '@scope/widget@2.0.1(react@18.2.0)':
+    dependencies:
+      react: 18.2.0
+
+  ansi-regex@5.0.1: {}
+
+  fsevents@2.3.3:
+    optional: true
+
+  js-tokens@4.0.0: {}
+
+  local-thing@file:vendored/local-thing:
+    dependencies:
+      ms: 2.1.3
+
+  loose-envify@1.4.0:
+    dependencies:
+      js-tokens: 4.0.0
+
+  ms@2.1.3: {}
+
+  react@18.2.0:
+    dependencies:
+      loose-envify: 1.4.0
+
+  strip-ansi@6.0.1:
+    dependencies:
+      ansi-regex: 5.0.1
+
+  tiny@https://codeload.github.com/acme/tiny/tar.gz/0123456789abcdef0123456789abcdef01234567:
+    dependencies:
+      ms: 2.1.3

@@ -1,0 +1,1 @@
+{ "name": "lib", "version": "1.0.0", "dependencies": { "left-pad": "patch:left-pad@npm%3A1.3.0#~/.yarn/patches/left-pad.patch", "strip-ansi-cjs": "npm:strip-ansi@^6.0.1" }, "peerDependencies": { "react": "*" } }

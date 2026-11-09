@@ -1,0 +1,88 @@
+lockfileVersion: 5.4
+
+specifiers:
+  '@babel/core': ^7.0.0
+  react-dom: ^18.2.0
+  string-width-cjs: npm:string-width@^4.2.0
+
+dependencies:
+  react-dom: 18.2.0_react@18.2.0
+  string-width-cjs: /string-width/4.2.3
+
+devDependencies:
+  '@babel/core': 7.0.0_supports-color@5.5.0
+
+packages:
+
+  /@babel/core/7.0.0_supports-color@5.5.0:
+    resolution: {integrity: sha512-aaa==}
+    engines: {node: '>=6.9.0'}
+    peerDependencies:
+      supports-color: '*'
+    dependencies:
+      debug: 4.3.4_supports-color@5.5.0
+      supports-color: 5.5.0
+    dev: true
+
+  /debug/4.3.4_supports-color@5.5.0:
+    resolution: {integrity: sha512-bbb==}
+    peerDependenciesMeta:
+      supports-color:
+        optional: true
+    dependencies:
+      ms: 2.1.2
+      supports-color: 5.5.0
+    dev: true
+
+  /js-tokens/4.0.0:
+    resolution: {integrity: sha512-ccc==}
+    dev: false
+
+  /loose-envify/1.4.0:
+    resolution: {integrity: sha512-ddd==}
+    hasBin: true
+    dependencies:
+      js-tokens: 4.0.0
+    dev: false
+
+  /ms/2.1.2:
+    resolution: {integrity: sha512-eee==}
+    dev: true
+
+  /react-dom/18.2.0_react@18.2.0:
+    resolution: {integrity: sha512-fff==}
+    peerDependencies:
+      react: ^18.2.0
+    dependencies:
+      loose-envify: 1.4.0
+      react: 18.2.0
+      scheduler: 0.23.0
+    dev: false
+
+  /react/18.2.0:
+    resolution: {integrity: sha512-ggg==}
+    engines: {node: '>=0.10.0'}
+    dependencies:
+      loose-envify: 1.4.0
+    dev: false
+
+  /scheduler/0.23.0:
+    resolution: {integrity: sha512-hhh==}
+    dependencies:
+      loose-envify: 1.4.0
+    dev: false
+
+  /string-width/4.2.3:
+    resolution: {integrity: sha512-iii==}
+    engines: {node: '>=8'}
+    dev: false
+
+  /supports-color/5.5.0:
+    resolution: {integrity: sha512-jjj==}
+    dev: true
+
+  github.com/acme/tiny/0123456789abcdef0123456789abcdef01234567:
+    resolution: {tarball: https://codeload.github.com/acme/tiny/tar.gz/0123456789abcdef0123456789abcdef01234567}
+    name: tiny
+    version: 0.4.0
+    dev: false

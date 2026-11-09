@@ -11,7 +11,7 @@
 # for deletions), raw_stdin, token (config|env|none), email (or none),
 # remote_url, kasper_url, http_status, curl_exit, expect_exit, expect_uploads,
 # expect_branches (one per upload, substituted into expected.json),
-# expect_stderr (substring), expect_no_stderr (1 = stderr must be empty) and
+# expect_stderr (substrings, one per line), expect_no_stderr (1 = stderr must be empty) and
 # expect_ls_tree_calls (how often the hook may run git ls-tree) and
 # expect_batch_reads (how often it may run git cat-file --batch; it never runs
 # git cat-file blob). "@commit" as
@@ -233,6 +233,14 @@ check_user_mode_run() {
   fi
 }
 
+check_stderr_contains() {
+  local stderr_file=$1 line
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    grep -qF -- "$line" "$stderr_file" || case_failed "stderr does not contain: $line"
+  done <<<"$expect_stderr"
+}
+
 check_blob_reads() {
   local log=$1 batch_reads
   if grep -q '^cat-file blob' "$log" 2>/dev/null; then
@@ -350,9 +358,7 @@ run_case() {
   local uploads
   uploads=$(cat "$capture/count" 2>/dev/null || echo 0)
   [ "$uploads" -eq "$expect_uploads" ] || case_failed "$uploads uploads, expected $expect_uploads"
-  if [ -n "$expect_stderr" ] && ! grep -qF -- "$expect_stderr" "$case_work/stderr"; then
-    case_failed "stderr does not contain: $expect_stderr"
-  fi
+  check_stderr_contains "$case_work/stderr"
   if [ "$expect_no_stderr" -eq 1 ] && [ -s "$case_work/stderr" ]; then
     case_failed "unexpected stderr output"
   fi
@@ -436,9 +442,7 @@ run_user_mode_case() {
   check_user_mode_run "$case_work" "$capture" "$case_work/user"
   check_blob_reads "$case_work/git.log"
   [ -z "$compare_with_rev" ] || check_ids_kept_in_rev "$case_work"
-  if [ -n "$expect_stderr" ] && ! grep -qF -- "$expect_stderr" "$case_work/user.stderr"; then
-    case_failed "stderr does not contain: $expect_stderr"
-  fi
+  check_stderr_contains "$case_work/user.stderr"
   if [ -n "$expect_stdout" ]; then
     while IFS= read -r line; do
       [ -n "$line" ] || continue

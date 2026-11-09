@@ -1,0 +1,11 @@
+{
+  "name": "cli",
+  "lockfileVersion": 3,
+  "requires": true,
+  "packages": {
+    "": { "name": "cli", "dependencies": { "semver": "^7.5.4" } },
+    "node_modules/semver": { "version": "7.5.4", "dependencies": { "lru-cache": "^6.0.0" } },
+    "node_modules/lru-cache": { "version": "6.0.0", "dependencies": { "yallist": "^4.0.0" } },
+    "node_modules/yallist": { "version": "4.0.0" }
+  }
+}

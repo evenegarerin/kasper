@@ -1,0 +1,12 @@
+{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"44bcbabdeb5e31dbfda40075954cb2475ffc18d1"},"technologies":[
+{"id":"pkg:npm/%40babel/core@7.23.2","kind":"package","ecosystem":"npm","name":"@babel/core","version":"7.23.2","purl":"pkg:npm/%40babel/core@7.23.2","direct":true,"source":"yarn.lock","dependsOn":["pkg:npm/debug@4.3.4","pkg:npm/js-tokens@4.0.0"]},
+{"id":"pkg:npm/debug@4.3.4","kind":"package","ecosystem":"npm","name":"debug","version":"4.3.4","purl":"pkg:npm/debug@4.3.4","direct":false,"source":"yarn.lock","dependsOn":["pkg:npm/ms@2.1.2"]},
+{"id":"pkg:npm/fsevents@2.3.3","kind":"package","ecosystem":"npm","name":"fsevents","version":"2.3.3","purl":"pkg:npm/fsevents@2.3.3","direct":true,"source":"yarn.lock"},
+{"id":"pkg:npm/js-tokens@4.0.0","kind":"package","ecosystem":"npm","name":"js-tokens","version":"4.0.0","purl":"pkg:npm/js-tokens@4.0.0","direct":false,"source":"yarn.lock"},
+{"id":"pkg:npm/lodash@4.17.20","kind":"package","ecosystem":"npm","name":"lodash","version":"4.17.20","purl":"pkg:npm/lodash@4.17.20","direct":false,"source":"yarn.lock"},
+{"id":"pkg:npm/lodash@4.17.21","kind":"package","ecosystem":"npm","name":"lodash","version":"4.17.21","purl":"pkg:npm/lodash@4.17.21","direct":true,"source":"yarn.lock"},
+{"id":"pkg:npm/loose-envify@1.4.0","kind":"package","ecosystem":"npm","name":"loose-envify","version":"1.4.0","purl":"pkg:npm/loose-envify@1.4.0","direct":false,"source":"yarn.lock","dependsOn":["pkg:npm/js-tokens@4.0.0"]},
+{"id":"pkg:npm/ms@2.1.2","kind":"package","ecosystem":"npm","name":"ms","version":"2.1.2","purl":"pkg:npm/ms@2.1.2","direct":true,"source":"yarn.lock"},
+{"id":"pkg:npm/react@18.2.0","kind":"package","ecosystem":"npm","name":"react","version":"18.2.0","purl":"pkg:npm/react@18.2.0","direct":true,"source":"yarn.lock","dependsOn":["pkg:npm/loose-envify@1.4.0"]},
+{"id":"pkg:npm/string-width@4.2.3","kind":"package","ecosystem":"npm","name":"string-width","version":"4.2.3","purl":"pkg:npm/string-width@4.2.3","direct":true,"source":"yarn.lock"}
+]}

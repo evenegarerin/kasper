@@ -1,0 +1,8 @@
+{
+  "name": "shop",
+  "private": true,
+  "workspaces": ["packages/*"],
+  "dependencies": { "lib": "workspace:^", "react": "^18.2.0", "resolve": "^1.22.0" },
+  "devDependencies": { "typescript": "^5.2.2" },
+  "packageManager": "yarn@4.0.2"
+}

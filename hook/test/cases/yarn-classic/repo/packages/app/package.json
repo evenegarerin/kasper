@@ -1,0 +1,11 @@
+{
+  "name": "app",
+  "dependencies": {
+    "react": "^18.0.0",
+    "lodash": ">= 4.17.0 < 5",
+    "shop-ui": "1.0.0"
+  },
+  "optionalDependencies": {
+    "fsevents": "~2.3.2"
+  }
+}

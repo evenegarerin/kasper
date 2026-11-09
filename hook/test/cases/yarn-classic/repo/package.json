@@ -1,0 +1,13 @@
+{
+  "name": "shop",
+  "private": true,
+  "workspaces": ["packages/*", "!packages/ignored-by-negation"],
+  "dependencies": {
+    "react": "^18.2.0",
+    "local-lib": "file:./local-lib",
+    "string-width-cjs": "npm:string-width@^4.2.0"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.23.0"
+  }
+}

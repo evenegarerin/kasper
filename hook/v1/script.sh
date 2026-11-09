@@ -16,7 +16,9 @@
 # deletions are skipped) it reads the files of the pushed commit itself
 # through `git ls-tree` and one `git cat-file --batch` per commit, never the
 # working tree, so uncommitted changes are ignored. Only the selected
-# manifests are read (a partial clone fetches just those). A commit pushed to
+# manifests are read (a partial clone fetches just those), plus the
+# package.json files beside npm lockfiles and below yarn.lock files, which
+# tell direct dependencies apart where the lockfile does not. A commit pushed to
 # several branches is scanned once. Manifests in subdirectories are found too;
 # files under node_modules, bower_components, jspm_packages, vendor,
 # third_party, Pods, Carthage, .yarn, .venv, venv, site-packages, __pycache__,
@@ -27,7 +29,13 @@
 # *.pfx, *.jks, *.keystore, *.kdbx; any case) are never read.
 #
 # Project types it recognises:
-#     npm      package-lock.json (lockfile v2/v3, direct and transitive)
+#     npm      package-lock.json and npm-shrinkwrap.json (lockfile v1 with the
+#              package.json beside it, v2, v3), yarn.lock (yarn classic v1
+#              with the package.json files of its workspaces, yarn berry
+#              v2+), pnpm-lock.yaml (lockfile v5 to v9) and bun.lock: every
+#              installed package with its exact version, direct or
+#              transitive, and its dependencies (local workspace, link and
+#              file packages are not reported)
 #     Go       go.mod (modules, `// indirect`, replace directives, the `go`
 #              directive as runtime)
 #     Python   requirements*.txt (exactly pinned `name==version` lines)
@@ -78,12 +86,17 @@ readonly MAX_PAYLOAD_BYTES=5242880
 readonly UPLOAD_TIMEOUT_SECONDS=20
 readonly TAB=$'\t'
 
-ECOSYSTEMS="npm gomod requirements maven"
+ECOSYSTEMS="npm yarn pnpm bun gomod requirements maven"
 
 WORK_DIR=""
+SELECTED_INPUT_FILES=()
 AWK_GRAPH_LIBRARY=""
 NPM_LOCKFILE_READER_PROGRAM=""
 NPM_GRAPH_BUILDER_PROGRAM=""
+PROJECT_MANIFEST_READER_PROGRAM=""
+YARN_LOCKFILE_PROGRAM=""
+PNPM_LOCKFILE_PROGRAM=""
+BUN_LOCKFILE_PROGRAM=""
 GOMOD_SCAN_PROGRAM=""
 REQUIREMENTS_SCAN_PROGRAM=""
 MAVEN_SCAN_PROGRAM=""
@@ -413,42 +426,178 @@ paths_with_file_name_matching() {
     '
 }
 
-npm_detect() {
-    paths_with_file_name_matching '^package-lock\.json$'
+directory_prefix_of() {
+    case $1 in
+        */*) printf '%s/' "${1%/*}" ;;
+    esac
 }
 
-npm_lockfile_reader_program() {
+package_json_paths_for_lockfiles() {
+    KASPER_LOCKFILE_NAME_PATTERN="$1" KASPER_PACKAGE_JSON_SCOPE="$2" awk '
+        {
+            match($0, /[^\/]*$/)
+            file_name = substr($0, RSTART)
+            directory = substr($0, 1, RSTART - 1)
+            if (file_name == "package.json") package_json_directory[++package_json_count] = directory
+            else if (file_name ~ ENVIRON["KASPER_LOCKFILE_NAME_PATTERN"]) lockfile_directory[directory] = 1
+        }
+        END {
+            for (position = 1; position <= package_json_count; position++) {
+                directory = package_json_directory[position]
+                path = directory "package.json"
+                while (1) {
+                    if (directory in lockfile_directory) {
+                        print path
+                        break
+                    }
+                    if (directory == "" || ENVIRON["KASPER_PACKAGE_JSON_SCOPE"] == "beside") break
+                    sub(/[^\/]*\/$/, "", directory)
+                }
+            }
+        }
+    '
+}
+
+collect_selected_inputs() {
+    local directory=$1 file_name=$2 input_path input_file
+    SELECTED_INPUT_FILES=()
+    : >"$WORK_DIR/selected-inputs"
+    while IFS=$TAB read -r input_path input_file; do
+        case $input_path in
+            "$directory"*) ;;
+            *) continue ;;
+        esac
+        if [ -n "$file_name" ] && [ "$input_path" != "$directory$file_name" ]; then
+            continue
+        fi
+        SELECTED_INPUT_FILES[${#SELECTED_INPUT_FILES[@]}]=$input_file
+        printf '%s\t%s\n' "$input_path" "$input_file" >>"$WORK_DIR/selected-inputs"
+    done <"$WORK_DIR/inputs.index"
+}
+
+npm_package_library() {
+    cat <<'AWK'
+function npm_package_key(name, version) {
+    return node_key("package", "npm", name, version)
+}
+function emit_npm_package(name, version, direct) {
+    emit_node("package", "npm", name, version, purl("npm", tolower(name), version), direct)
+}
+function directory_prefix(path,   cut) {
+    cut = last_slash_position(path)
+    return cut ? substr(path, 1, cut) : ""
+}
+function last_slash_position(text,   found, offset) {
+    found = 0
+    while ((offset = index(substr(text, found + 1), "/")) > 0) found += offset
+    return found
+}
+function package_name_length(specifier,   at) {
+    at = index(substr(specifier, 2), "@")
+    return at ? at : 0
+}
+function has_protocol(reference) {
+    return reference ~ /^[A-Za-z][A-Za-z0-9+.-]*:/
+}
+function is_exact_npm_version(version) {
+    return version != "" && !index(version, ":") && !index(version, "/") && version !~ /[ \t]/
+}
+function remember_lock_package(id, name, version) {
+    if (id in lock_package_name) return
+    lock_package_count++
+    lock_package_id[lock_package_count] = id
+    lock_package_name[id] = name
+    lock_package_version[id] = version
+}
+function remember_lock_project(id) {
+    lock_project[id] = 1
+}
+function remember_lock_dependency(from, to) {
+    if (to == "" || from == to) return
+    lock_dependency_count++
+    lock_dependency_from[lock_dependency_count] = from
+    lock_dependency_to[lock_dependency_count] = to
+}
+function emit_lock_graph(direct_is_known,   position, id, from, to, key, edge, direct) {
+    for (position = 1; position <= lock_dependency_count; position++) {
+        from = lock_dependency_from[position]
+        to = lock_dependency_to[position]
+        if (!(to in lock_package_name)) continue
+        key = npm_package_key(lock_package_name[to], lock_package_version[to])
+        if (from in lock_project) {
+            lock_direct_key[key] = 1
+            continue
+        }
+        if (!(from in lock_package_name)) continue
+        edge = npm_package_key(lock_package_name[from], lock_package_version[from]) "\t" key
+        if (edge in lock_edge_emitted) continue
+        lock_edge_emitted[edge] = 1
+        printf "edge\t%s\n", edge
+    }
+    for (position = 1; position <= lock_package_count; position++) {
+        id = lock_package_id[position]
+        key = npm_package_key(lock_package_name[id], lock_package_version[id])
+        if (key in lock_node_emitted) continue
+        lock_node_emitted[key] = 1
+        direct = ""
+        if (direct_is_known) direct = (key in lock_direct_key) ? "true" : "false"
+        emit_npm_package(lock_package_name[id], lock_package_version[id], direct)
+    }
+}
+AWK
+}
+
+awk_json_reader_library() {
     cat <<'AWK'
 BEGIN {
     RS = ","
-    depth = 0
 }
-NR > 1 {
-    tokenize_chunk(previous_chunk ",")
+FNR == 1 {
+    if (NR > 1) finish_json_file(previous_json_chunk)
+    begin_json_file(FILENAME)
+}
+FNR > 1 {
+    tokenize_json_chunk(previous_json_chunk ",")
 }
 {
-    previous_chunk = $0
+    previous_json_chunk = $0
 }
 END {
     if (failed) exit 1
-    if (NR > 0) tokenize_chunk(previous_chunk)
+    if (NR > 0) finish_json_file(previous_json_chunk)
+    else {
+        begin_json_file("")
+        finish_json_file("")
+    }
     if (failed) exit 1
-    if (string_in_progress || !document_done) fail("invalid JSON: unexpected end of input")
-    if (!packages_found) fail("unsupported lockfileVersion " (lockfile_version == "" ? 0 : lockfile_version) " (no \"packages\" map)")
-    for (package_path in package_seen) {
-        if (package_path ~ /[\t\n]/) continue
-        printf "package\t%s\t%s\t%s\t%d\n", package_path, tsv_safe(package_name[package_path]), tsv_safe(package_version[package_path]), package_link[package_path]
-        print_dependency_lines(package_path, package_dependencies[package_path], 0)
-        print_dependency_lines(package_path, package_dev_dependencies[package_path], 1)
-    }
+    json_input_finished()
 }
-function print_dependency_lines(package_path, joined_names, dev,   names, name_count, position) {
-    name_count = split(joined_names, names, "\n")
-    for (position = 1; position <= name_count; position++) {
-        if (names[position] != "") printf "dependency\t%s\t%s\t%d\n", package_path, names[position], dev
-    }
+function begin_json_file(name) {
+    depth = 0
+    document_done = 0
+    string_in_progress = 0
+    comment_terminator = ""
+    json_file_abandoned = 0
+    json_file_started(name)
 }
-function tokenize_chunk(text,   first_character, literal, quote_at) {
+function finish_json_file(last_chunk) {
+    tokenize_json_chunk(last_chunk)
+    if (failed || json_file_abandoned) return
+    if (string_in_progress || comment_terminator != "" || !document_done) {
+        json_syntax_error("unexpected end of input")
+        return
+    }
+    json_file_finished()
+}
+function json_syntax_error(message) {
+    json_file_invalid("invalid JSON: " message)
+}
+function tokenize_json_chunk(text,   first_character, literal, quote_at) {
+    if (json_file_abandoned) return
+    if (comment_terminator != "") {
+        text = text_after_comment(text)
+        if (comment_terminator != "") return
+    }
     if (string_in_progress) {
         quote_at = closing_quote_position(text, 1, unfinished_string_backslashes)
         if (!quote_at) {
@@ -459,7 +608,7 @@ function tokenize_chunk(text,   first_character, literal, quote_at) {
         string_in_progress = 0
         accept_token("string", json_unescape(joined_string_parts()))
         text = substr(text, quote_at + 1)
-        if (failed) return
+        if (failed || json_file_abandoned) return
     }
     while (text != "") {
         sub(/^[ \t\r\n]+/, "", text)
@@ -481,12 +630,28 @@ function tokenize_chunk(text,   first_character, literal, quote_at) {
             text = substr(text, 2)
         } else if (match(text, /^[-+.0-9A-Za-z]+/)) {
             literal = substr(text, 1, RLENGTH)
-            if (literal !~ /^(true|false|null|-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?)$/) fail("invalid JSON: unexpected literal " literal)
+            if (literal !~ /^(true|false|null|-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?)$/) {
+                json_syntax_error("unexpected literal " literal)
+                return
+            }
             accept_token("literal", literal)
             text = substr(text, RLENGTH + 1)
-        } else fail("invalid JSON: unexpected character")
-        if (failed) return
+        } else if (JSONC && (substr(text, 1, 2) == "//" || substr(text, 1, 2) == "/*")) {
+            comment_terminator = (substr(text, 2, 1) == "/") ? "\n" : "*/"
+            text = text_after_comment(substr(text, 3))
+        } else {
+            json_syntax_error("unexpected character")
+            return
+        }
+        if (failed || json_file_abandoned) return
     }
+}
+function text_after_comment(text,   end_at) {
+    end_at = index(text, comment_terminator)
+    if (!end_at) return ""
+    text = substr(text, end_at + length(comment_terminator))
+    comment_terminator = ""
+    return text
 }
 function closing_quote_position(text, content_start, backslashes_before_text,   search_from, offset, quote_at, backslashes, position) {
     search_from = content_start
@@ -520,73 +685,190 @@ function joined_string_parts(   count, part, merged) {
 }
 function accept_token(type, value,   state) {
     if (depth == 0) {
-        if (document_done) fail("invalid JSON: data after the top-level value")
-        if (type != "{") fail("invalid JSON: the lockfile is not an object")
-        open_container("object", "root")
+        if (document_done) {
+            json_syntax_error("data after the top-level value")
+            return
+        }
+        if (type != "{") {
+            json_syntax_error("the document is not an object")
+            return
+        }
+        open_json_container("object", "root")
         return
     }
     state = container_state[depth]
     if (container_type[depth] == "object") {
-        if (type == "}" && (state == "first_key" || state == "comma_or_end")) { close_container(); return }
+        if (type == "}" && (state == "first_key" || state == "comma_or_end" || (JSONC && state == "key"))) {
+            close_json_container()
+            return
+        }
         if (state == "first_key" || state == "key") {
-            if (type != "string") fail("invalid JSON: expected an object key")
+            if (type != "string") {
+                json_syntax_error("expected an object key")
+                return
+            }
             container_key[depth] = value
-            if (container_role[depth] == "dependency_names") add_dependency_name(value, 0)
-            if (container_role[depth] == "dev_dependency_names") add_dependency_name(value, 1)
+            json_key_read(container_role[depth], value)
             container_state[depth] = "colon"
             return
         }
         if (state == "colon") {
-            if (type != ":") fail("invalid JSON: expected a colon")
+            if (type != ":") {
+                json_syntax_error("expected a colon")
+                return
+            }
             container_state[depth] = "value"
             return
         }
         if (state == "comma_or_end") {
-            if (type != ",") fail("invalid JSON: expected a comma or the end of an object")
+            if (type != ",") {
+                json_syntax_error("expected a comma or the end of an object")
+                return
+            }
             container_state[depth] = "key"
             return
         }
-        start_value(type, value)
+        start_json_value(type, value)
         return
     }
-    if (type == "]" && (state == "first_value" || state == "comma_or_end")) { close_container(); return }
+    if (type == "]" && (state == "first_value" || state == "comma_or_end" || (JSONC && state == "value"))) {
+        close_json_container()
+        return
+    }
     if (state == "comma_or_end") {
-        if (type != ",") fail("invalid JSON: expected a comma or the end of an array")
+        if (type != ",") {
+            json_syntax_error("expected a comma or the end of an array")
+            return
+        }
         container_state[depth] = "value"
         return
     }
-    start_value(type, value)
+    start_json_value(type, value)
 }
-function start_value(type, value,   parent) {
+function start_json_value(type, value,   parent) {
     parent = depth
     container_state[parent] = "comma_or_end"
-    if (type == "{") open_container("object", child_role(parent))
-    else if (type == "[") open_container("array", "ignored")
-    else if (type == "string" || type == "literal") take_scalar(parent, type, value)
-    else fail("invalid JSON: unexpected " type)
+    if (container_type[parent] == "array") container_element_count[parent]++
+    if (type == "{") open_json_container("object", json_child_role(parent, "object"))
+    else if (type == "[") open_json_container("array", json_child_role(parent, "array"))
+    else if (type == "string" || type == "literal") json_scalar_read(parent, type, value)
+    else json_syntax_error("unexpected " type)
 }
-function child_role(parent,   role, key) {
-    role = container_role[parent]
-    key = container_key[parent]
-    if (container_type[parent] != "object") return "ignored"
-    if (role == "root" && key == "packages") return "packages"
-    if (role == "packages") return "package"
-    if (role == "package" && (key == "dependencies" || key == "optionalDependencies" || key == "peerDependencies")) return "dependency_names"
-    if (role == "package" && key == "devDependencies") return "dev_dependency_names"
-    return "ignored"
-}
-function open_container(type, role) {
+function open_json_container(type, role) {
     depth++
     container_type[depth] = type
     container_role[depth] = role
     container_key[depth] = ""
+    container_element_count[depth] = 0
     container_state[depth] = (type == "object") ? "first_key" : "first_value"
-    if (role == "packages") packages_found = 1
-    if (role == "package") begin_package(container_key[depth - 1])
+    if (role != "ignored") json_container_opened(role)
 }
-function close_container() {
+function close_json_container() {
     depth--
     if (depth == 0) document_done = 1
+}
+AWK
+}
+
+project_manifest_reader_program() {
+    cat <<'AWK'
+function json_file_started(name) {
+    current_manifest = name
+}
+function json_file_invalid(message) {
+    printf "invalid\t%s\t%s\n", current_manifest, tsv_safe(message)
+    json_file_abandoned = 1
+}
+function json_file_finished() {
+}
+function json_input_finished() {
+}
+function json_container_opened(role) {
+}
+function json_key_read(role, key) {
+}
+function json_child_role(parent, type,   role, key) {
+    role = container_role[parent]
+    key = container_key[parent]
+    if (role == "root" && type == "object" && (key == "dependencies" || key == "devDependencies" || key == "optionalDependencies" || key == "peerDependencies")) return "declarations"
+    if (role == "root" && key == "workspaces") return (type == "array") ? "workspace_patterns" : "workspaces"
+    if (role == "workspaces" && key == "packages" && type == "array") return "workspace_patterns"
+    return "ignored"
+}
+function json_scalar_read(parent, type, value,   role) {
+    role = container_role[parent]
+    if (type != "string") return
+    if (role == "declarations" && container_key[parent] !~ /[\t\n]/) printf "declares\t%s\t%s\t%s\t%s\n", current_manifest, container_key[parent - 1], container_key[parent], tsv_safe(value)
+    else if (role == "workspace_patterns") printf "workspace\t%s\t%s\n", current_manifest, tsv_safe(value)
+}
+AWK
+}
+
+npm_detect() {
+    paths_with_file_name_matching '^(package-lock|npm-shrinkwrap)\.json$'
+}
+
+npm_inputs() {
+    package_json_paths_for_lockfiles '^(package-lock|npm-shrinkwrap)\.json$' beside
+}
+
+npm_lockfile_reader_program() {
+    cat <<'AWK'
+function json_file_started(name) {
+}
+function json_file_invalid(message) {
+    fail(message)
+}
+function json_file_finished() {
+}
+function json_input_finished(   package_path) {
+    if (packages_found) {
+        for (package_path in package_seen) {
+            if (package_path ~ /[\t\n]/) continue
+            printf "package\t%s\t%s\t%s\t%d\n", package_path, tsv_safe(package_name[package_path]), tsv_safe(package_version[package_path]), package_link[package_path]
+            print_dependency_lines(package_path, package_dependencies[package_path], 0)
+            print_dependency_lines(package_path, package_dev_dependencies[package_path], 1)
+        }
+        return
+    }
+    if (lockfile_version != "1") fail("unsupported lockfileVersion " (lockfile_version == "" ? 0 : lockfile_version) " (no \"packages\" map)")
+    print "lockfile\tlegacy"
+    for (package_path in legacy_seen) {
+        if (package_path ~ /[\t\n]/) continue
+        printf "package\t%s\t%s\t%s\t%d\n", package_path, tsv_safe(legacy_name[package_path]), tsv_safe(legacy_version[package_path]), legacy_link[package_path]
+        print_dependency_lines(package_path, legacy_requires[package_path], 0)
+    }
+}
+function print_dependency_lines(package_path, joined_names, dev,   names, name_count, position) {
+    name_count = split(joined_names, names, "\n")
+    for (position = 1; position <= name_count; position++) {
+        if (names[position] != "") printf "dependency\t%s\t%s\t%d\n", package_path, names[position], dev
+    }
+}
+function json_child_role(parent, type,   role, key) {
+    role = container_role[parent]
+    key = container_key[parent]
+    if (type != "object" || container_type[parent] != "object") return "ignored"
+    if (role == "root" && key == "packages") return "packages"
+    if (role == "packages") return "package"
+    if (role == "package" && (key == "dependencies" || key == "optionalDependencies" || key == "peerDependencies")) return "dependency_names"
+    if (role == "package" && key == "devDependencies") return "dev_dependency_names"
+    if (role == "root" && key == "dependencies" && !packages_found && lockfile_version == "1") return "legacy_dependencies"
+    if (role == "legacy_dependencies") return "legacy_package"
+    if (role == "legacy_package" && key == "requires") return "legacy_requires"
+    if (role == "legacy_package" && key == "dependencies") return "legacy_dependencies"
+    return "ignored"
+}
+function json_container_opened(role,   parent_path) {
+    if (role == "packages") packages_found = 1
+    else if (role == "package") begin_package(container_key[depth - 1])
+    else if (role == "legacy_dependencies") legacy_path[depth] = (depth > 2) ? legacy_path[depth - 1] : ""
+    else if (role == "legacy_requires") legacy_path[depth] = legacy_path[depth - 1]
+    else if (role == "legacy_package") {
+        parent_path = legacy_path[depth - 1]
+        legacy_path[depth] = (parent_path == "" ? "" : parent_path "/") "node_modules/" container_key[depth - 1]
+        begin_legacy_package(legacy_path[depth], container_key[depth - 1])
+    }
 }
 function begin_package(package_path) {
     current_package = package_path
@@ -597,19 +879,42 @@ function begin_package(package_path) {
     package_dependencies[package_path] = ""
     package_dev_dependencies[package_path] = ""
 }
-function add_dependency_name(name, dev) {
-    if (name ~ /[\t\n]/ || name == "") return
-    if (dev) package_dev_dependencies[current_package] = package_dev_dependencies[current_package] "\n" name
-    else package_dependencies[current_package] = package_dependencies[current_package] "\n" name
+function begin_legacy_package(package_path, name) {
+    legacy_seen[package_path] = 1
+    legacy_name[package_path] = name
+    legacy_version[package_path] = ""
+    legacy_link[package_path] = 0
+    legacy_requires[package_path] = ""
 }
-function take_scalar(parent, type, value,   role, key) {
+function json_key_read(role, key,   package_path) {
+    if (key ~ /[\t\n]/ || key == "") return
+    if (role == "dependency_names") package_dependencies[current_package] = package_dependencies[current_package] "\n" key
+    else if (role == "dev_dependency_names") package_dev_dependencies[current_package] = package_dev_dependencies[current_package] "\n" key
+    else if (role == "legacy_requires") {
+        package_path = legacy_path[depth]
+        legacy_requires[package_path] = legacy_requires[package_path] "\n" key
+    }
+}
+function json_scalar_read(parent, type, value,   role, key) {
     role = container_role[parent]
     key = container_key[parent]
     if (role == "root" && key == "lockfileVersion") lockfile_version = value
-    if (role != "package") return
-    if (key == "name" && type == "string") package_name[current_package] = value
-    else if (key == "version" && type == "string") package_version[current_package] = value
-    else if (key == "link") package_link[current_package] = (value == "true")
+    else if (role == "package") {
+        if (key == "name" && type == "string") package_name[current_package] = value
+        else if (key == "version" && type == "string") package_version[current_package] = value
+        else if (key == "link") package_link[current_package] = (value == "true")
+    } else if (role == "legacy_package" && key == "version" && type == "string") take_legacy_version(legacy_path[parent], value)
+}
+function take_legacy_version(package_path, version,   alias, name_length) {
+    if (substr(version, 1, 4) == "npm:") {
+        alias = substr(version, 5)
+        name_length = package_name_length(alias)
+        if (name_length) {
+            legacy_name[package_path] = substr(alias, 1, name_length)
+            version = substr(alias, name_length + 2)
+        }
+    } else if (version ~ /^(file|link):/) legacy_link[package_path] = 1
+    legacy_version[package_path] = version
 }
 AWK
 }
@@ -629,19 +934,26 @@ $1 == "package" {
     package_link[package_count] = $5
 }
 $1 == "dependency" {
-    dependency_count++
-    dependency_from[dependency_count] = $2
-    dependency_name[dependency_count] = $3
-    dependency_dev[dependency_count] = $4
+    remember_dependency($2, $3, $4)
+}
+$1 == "declares" {
+    remember_dependency("", $4, 0)
+}
+$1 == "invalid" {
+    fail(ENVIRON["KASPER_PROJECT_MANIFEST"] ": " $3)
+}
+$1 == "direct" && $2 == "unknown" {
+    direct_is_unknown = 1
 }
 END {
+    if (failed) exit 1
     for (position = 1; position <= package_count; position++) {
         path = package_path[position]
         if (!is_installed(path) || package_link[position] == 1 || package_version[position] == "") continue
         name = package_name[position]
         if (name == "") name = substr(path, last_index(path, NODE_MODULES) + length(NODE_MODULES))
         node_name[position] = name
-        node_direct[position] = "false"
+        node_direct[position] = direct_is_unknown ? "" : "false"
     }
     for (position = 1; position <= dependency_count; position++) {
         from_path = dependency_from[position]
@@ -661,14 +973,20 @@ END {
         }
     }
     for (position = 1; position <= package_count; position++) {
-        if (position in node_name) emit_node("package", "npm", node_name[position], package_version[position], purl("npm", tolower(node_name[position]), package_version[position]), node_direct[position])
+        if (position in node_name) emit_npm_package(node_name[position], package_version[position], node_direct[position])
     }
     for (position = 1; position <= edge_count; position++) {
         emit_edge(npm_node_key(edge_from[position]), npm_node_key(edge_to[position]))
     }
 }
+function remember_dependency(from_path, name, dev) {
+    dependency_count++
+    dependency_from[dependency_count] = from_path
+    dependency_name[dependency_count] = name
+    dependency_dev[dependency_count] = dev
+}
 function npm_node_key(position) {
-    return node_key("package", "npm", node_name[position], package_version[position])
+    return npm_package_key(node_name[position], package_version[position])
 }
 function is_installed(path) {
     return substr(path, 1, length(NODE_MODULES)) == NODE_MODULES || index(path, "/" NODE_MODULES) > 0
@@ -700,7 +1018,649 @@ AWK
 }
 
 npm_scan() {
-    run_graph_awk "$1" "$NPM_LOCKFILE_READER_PROGRAM" "$2" | sort | run_graph_awk "$1" "$NPM_GRAPH_BUILDER_PROGRAM"
+    local records="$WORK_DIR/npm-records" first_record="" package_json
+    run_graph_awk "$1" "$NPM_LOCKFILE_READER_PROGRAM" "$2" >"$records" || return 1
+    IFS= read -r first_record <"$records" || true
+    if [ "$first_record" = "lockfile${TAB}legacy" ]; then
+        package_json="$(directory_prefix_of "$1")package.json"
+        collect_selected_inputs "$(directory_prefix_of "$1")" package.json
+        if [ "${#SELECTED_INPUT_FILES[@]}" -gt 0 ]; then
+            run_graph_awk "$1" "$PROJECT_MANIFEST_READER_PROGRAM" "${SELECTED_INPUT_FILES[@]}" >>"$records" || return 1
+        else
+            printf 'direct\tunknown\n' >>"$records"
+        fi
+        KASPER_PROJECT_MANIFEST="$package_json" run_graph_awk "$1" "$NPM_GRAPH_BUILDER_PROGRAM" "$records"
+        return
+    fi
+    sort "$records" | run_graph_awk "$1" "$NPM_GRAPH_BUILDER_PROGRAM"
+}
+
+yarn_detect() {
+    paths_with_file_name_matching '^yarn\.lock$'
+}
+
+yarn_inputs() {
+    package_json_paths_for_lockfiles '^yarn\.lock$' below
+}
+
+yarn_lockfile_program() {
+    cat <<'AWK'
+BEGIN {
+    LOCKFILE_DIRECTORY = directory_prefix(ENVIRON["KASPER_SCAN_SOURCE"])
+}
+FILENAME == ARGV[1] {
+    split($0, selected_input, "\t")
+    manifest_count++
+    manifest_file[manifest_count] = selected_input[2]
+    manifest_path_of[selected_input[2]] = substr(selected_input[1], length(LOCKFILE_DIRECTORY) + 1)
+    next
+}
+FILENAME == ARGV[2] {
+    remember_manifest_record($0)
+    next
+}
+{
+    read_lockfile_line($0)
+}
+END {
+    if (failed) exit 1
+    for (entry = 1; entry <= entry_count; entry++) classify_entry(entry)
+    for (entry = 1; entry <= entry_count; entry++) {
+        if (entry_kind[entry] == "patch") continue
+        for (position = 1; position <= entry_dependency_count[entry]; position++) {
+            remember_lock_dependency(entry, resolve_descriptor(entry_dependency_name[entry, position], entry_dependency_range[entry, position]))
+        }
+    }
+    direct_is_known = is_berry ? 1 : remember_classic_manifests()
+    if (failed) exit 1
+    emit_lock_graph(direct_is_known)
+}
+function remember_manifest_record(record,   fields) {
+    split(record, fields, "\t")
+    if (fields[1] == "invalid") manifest_problem[fields[2]] = fields[3]
+    else if (fields[1] == "workspace") {
+        workspace_pattern_count[fields[2]]++
+        workspace_pattern[fields[2], workspace_pattern_count[fields[2]]] = fields[3]
+    } else if (fields[1] == "declares" && fields[3] != "peerDependencies") {
+        declaration_count[fields[2]]++
+        declaration_name[fields[2], declaration_count[fields[2]]] = fields[4]
+        declaration_range[fields[2], declaration_count[fields[2]]] = fields[5]
+    }
+}
+function read_lockfile_line(line,   indentation, content) {
+    line_number++
+    sub(/\r$/, "", line)
+    if (line ~ /^ *(#.*)?$/) return
+    match(line, /^ */)
+    indentation = RLENGTH
+    content = substr(line, indentation + 1)
+    if (substr(content, 1, 1) == "\t") fail("line " line_number ": tab indentation")
+    if (indentation == 0) start_entry(content)
+    else if (!in_entry) fail("line " line_number ": indented line outside an entry")
+    else if (indentation == 2) read_entry_field(content)
+    else if (indentation == 4) read_section_item(content)
+    else if (indentation % 2 == 0 && section == "ignored") return
+    else fail("line " line_number ": unexpected indentation")
+}
+function start_entry(content,   key_text, rest, item, separator) {
+    if (substr(content, length(content)) != ":") fail("line " line_number ": expected an entry key ending in a colon")
+    key_text = substr(content, 1, length(content) - 1)
+    in_entry = 1
+    section = ""
+    if (key_text == "__metadata") {
+        is_berry = 1
+        current_entry = 0
+        return
+    }
+    entry_count++
+    current_entry = entry_count
+    entry_label[current_entry] = key_text
+    rest = key_text
+    while (rest != "") {
+        sub(/^ +/, "", rest)
+        if (substr(rest, 1, 1) == "\"") {
+            separator = quoted_text_end(rest)
+            item = json_unescape(substr(rest, 2, separator - 2))
+            rest = substr(rest, separator + 1)
+            sub(/^ +/, "", rest)
+            if (rest != "" && substr(rest, 1, 1) != ",") fail("line " line_number ": unexpected text after a quoted key")
+        } else {
+            separator = index(rest, ",")
+            item = separator ? substr(rest, 1, separator - 1) : rest
+            rest = separator ? substr(rest, separator) : ""
+        }
+        remember_descriptors(item)
+        if (substr(rest, 1, 1) == ",") rest = substr(rest, 2)
+    }
+    if (entry_descriptor_count[current_entry] == 0) fail("line " line_number ": entry without a package descriptor")
+}
+function remember_descriptors(text,   descriptors, descriptor_count, position, descriptor) {
+    descriptor_count = split(text, descriptors, ",")
+    for (position = 1; position <= descriptor_count; position++) {
+        descriptor = trim(descriptors[position])
+        if (descriptor == "") continue
+        if (!package_name_length(descriptor)) fail("line " line_number ": not a package descriptor: " descriptor)
+        if (!(descriptor in descriptor_entry)) descriptor_entry[descriptor] = current_entry
+        entry_descriptor_count[current_entry]++
+        if (entry_descriptor_count[current_entry] == 1) entry_first_descriptor[current_entry] = descriptor
+    }
+}
+function quoted_text_end(text,   position, character) {
+    for (position = 2; position <= length(text); position++) {
+        character = substr(text, position, 1)
+        if (character == "\\") position++
+        else if (character == "\"") return position
+    }
+    fail("line " line_number ": unterminated string")
+}
+function parse_key_and_value(content,   key_end, rest) {
+    if (substr(content, 1, 1) == "\"") {
+        key_end = quoted_text_end(content)
+        parsed_key = json_unescape(substr(content, 2, key_end - 2))
+        rest = substr(content, key_end + 1)
+    } else {
+        if (!match(content, /^[^ :]+/)) fail("line " line_number ": expected a key")
+        parsed_key = substr(content, 1, RLENGTH)
+        rest = substr(content, RLENGTH + 1)
+    }
+    if (substr(rest, 1, 1) == ":") rest = substr(rest, 2)
+    else if (rest != "" && substr(rest, 1, 1) != " ") fail("line " line_number ": expected a space or a colon after the key")
+    rest = trim(rest)
+    if (substr(rest, 1, 1) == "\"") {
+        key_end = quoted_text_end(rest)
+        if (key_end != length(rest)) fail("line " line_number ": unexpected text after a quoted value")
+        rest = json_unescape(substr(rest, 2, key_end - 2))
+        parsed_value_is_empty = 0
+    } else parsed_value_is_empty = (rest == "")
+    parsed_value = rest
+}
+function read_entry_field(content) {
+    parse_key_and_value(content)
+    section = ""
+    if (!current_entry) return
+    if (parsed_value_is_empty) {
+        section = (parsed_key == "dependencies" || parsed_key == "optionalDependencies") ? "dependencies" : "ignored"
+        return
+    }
+    if (parsed_key == "version") entry_version[current_entry] = parsed_value
+    else if (parsed_key == "resolution") entry_resolution[current_entry] = parsed_value
+}
+function read_section_item(content,   count) {
+    if (section == "") fail("line " line_number ": unexpected indentation")
+    if (section != "dependencies") return
+    parse_key_and_value(content)
+    count = ++entry_dependency_count[current_entry]
+    entry_dependency_name[current_entry, count] = parsed_key
+    entry_dependency_range[current_entry, count] = parsed_value
+}
+function reference_protocol(reference) {
+    return has_protocol(reference) ? substr(reference, 1, index(reference, ":") - 1) : ""
+}
+function classify_entry(entry,   locator, name_length, reference, protocol, alias) {
+    if (entry_version[entry] == "") fail("entry " entry_label[entry] " has no version")
+    if (is_berry) {
+        locator = entry_resolution[entry]
+        name_length = package_name_length(locator)
+        if (!name_length) fail("entry " entry_label[entry] " has no resolution")
+        resolution_entry[locator] = entry
+        entry_name[entry] = substr(locator, 1, name_length)
+        reference = substr(locator, name_length + 2)
+    } else {
+        name_length = package_name_length(entry_first_descriptor[entry])
+        entry_name[entry] = substr(entry_first_descriptor[entry], 1, name_length)
+        reference = substr(entry_first_descriptor[entry], name_length + 2)
+        if (substr(reference, 1, 4) == "npm:") {
+            alias = substr(reference, 5)
+            if (package_name_length(alias)) entry_name[entry] = substr(alias, 1, package_name_length(alias))
+            reference = ""
+        }
+    }
+    protocol = reference_protocol(reference)
+    if (protocol == "patch") entry_kind[entry] = "patch"
+    else if (protocol ~ /^(workspace|link|portal|file|exec)$/) {
+        entry_kind[entry] = "project"
+        remember_lock_project(entry)
+    } else if (is_exact_npm_version(entry_version[entry])) {
+        entry_kind[entry] = "package"
+        remember_lock_package(entry, entry_name[entry], entry_version[entry])
+    }
+}
+function resolve_descriptor(name, range,   target) {
+    target = descriptor_target(name "@" range)
+    if (!target && is_berry && !has_protocol(range)) target = descriptor_target(name "@npm:" range)
+    return target
+}
+function descriptor_target(descriptor,   entry, reference, hash_at) {
+    if (!(descriptor in descriptor_entry)) return ""
+    entry = descriptor_entry[descriptor]
+    if (entry_kind[entry] != "patch") return entry
+    reference = entry_resolution[entry]
+    reference = substr(reference, index(reference, "@patch:") + 7)
+    hash_at = index(reference, "#")
+    if (hash_at) reference = substr(reference, 1, hash_at - 1)
+    reference = percent_decoded(reference)
+    return (reference in resolution_entry) ? resolution_entry[reference] : ""
+}
+function percent_decoded(text,   result, at) {
+    result = ""
+    while ((at = index(text, "%")) > 0 && is_hex2(substr(text, at + 1, 2))) {
+        result = result substr(text, 1, at - 1) sprintf("%c", hex_value(substr(text, at + 1, 2)))
+        text = substr(text, at + 3)
+    }
+    return result text
+}
+function is_hex2(text) {
+    return text ~ /^[0-9A-Fa-f][0-9A-Fa-f]$/
+}
+function remember_classic_manifests(   position, file, root_file, directory) {
+    for (position = 1; position <= manifest_count; position++) {
+        if (manifest_path_of[manifest_file[position]] == "package.json") root_file = manifest_file[position]
+    }
+    if (root_file == "") return 0
+    if (root_file in manifest_problem) fail(LOCKFILE_DIRECTORY "package.json: " manifest_problem[root_file])
+    remember_manifest_declarations(root_file)
+    for (position = 1; position <= manifest_count; position++) {
+        file = manifest_file[position]
+        if (file == root_file) continue
+        directory = manifest_path_of[file]
+        directory = substr(directory, 1, length(directory) - length("/package.json"))
+        if (!is_workspace_directory(root_file, directory)) continue
+        if (file in manifest_problem) fail(LOCKFILE_DIRECTORY manifest_path_of[file] ": " manifest_problem[file])
+        remember_manifest_declarations(file)
+    }
+    return 1
+}
+function remember_manifest_declarations(file,   position, project) {
+    project = "manifest:" manifest_path_of[file]
+    remember_lock_project(project)
+    for (position = 1; position <= declaration_count[file]; position++) {
+        remember_lock_dependency(project, resolve_descriptor(declaration_name[file, position], declaration_range[file, position]))
+    }
+}
+function is_workspace_directory(root_file, directory,   position, pattern, included, negated) {
+    included = 0
+    for (position = 1; position <= workspace_pattern_count[root_file]; position++) {
+        pattern = workspace_pattern[root_file, position]
+        negated = (substr(pattern, 1, 1) == "!")
+        if (negated) pattern = substr(pattern, 2)
+        if (directory !~ glob_regex(pattern)) continue
+        if (negated) return 0
+        included = 1
+    }
+    return included
+}
+function glob_regex(pattern,   result, position, character) {
+    sub(/^(\.\/)+/, "", pattern)
+    sub(/\/+$/, "", pattern)
+    result = ""
+    for (position = 1; position <= length(pattern); position++) {
+        character = substr(pattern, position, 1)
+        if (substr(pattern, position, 3) == "**/") {
+            result = result "(.*/)?"
+            position += 2
+        } else if (substr(pattern, position, 2) == "**") {
+            result = result ".*"
+            position++
+        } else if (character == "*") result = result "[^/]*"
+        else if (character == "?") result = result "[^/]"
+        else if (character ~ /[A-Za-z0-9_\/-]/) result = result character
+        else if (character == "\\" || character == "^") result = result "\\" character
+        else result = result "[" character "]"
+    }
+    return "^" result "$"
+}
+AWK
+}
+
+yarn_scan() {
+    local declarations="$WORK_DIR/yarn-project-manifests"
+    collect_selected_inputs "$(directory_prefix_of "$1")" ''
+    : >"$declarations"
+    if [ "${#SELECTED_INPUT_FILES[@]}" -gt 0 ]; then
+        run_graph_awk "$1" "$PROJECT_MANIFEST_READER_PROGRAM" "${SELECTED_INPUT_FILES[@]}" >"$declarations" || return 1
+    fi
+    run_graph_awk "$1" "$YARN_LOCKFILE_PROGRAM" "$WORK_DIR/selected-inputs" "$declarations" "$2"
+}
+
+pnpm_detect() {
+    paths_with_file_name_matching '^pnpm-lock\.yaml$'
+}
+
+pnpm_lockfile_program() {
+    cat <<'AWK'
+{
+    read_lockfile_line($0)
+}
+END {
+    if (failed) exit 1
+    if (lockfile_version == "") fail("no lockfileVersion")
+    lockfile_major = lockfile_version + 0
+    if (lockfile_version !~ /^[0-9]+(\.[0-9]+)?$/ || lockfile_major < 5 || lockfile_major > 9) fail("unsupported lockfileVersion " lockfile_version)
+    for (position = 1; position <= record_count; position++) classify_record(record_key[position])
+    for (position = 1; position <= record_dependency_count; position++) {
+        remember_lock_dependency(record_dependency_from[position], resolve_dependency(record_dependency_name[position], record_dependency_value[position]))
+    }
+    emit_lock_graph(1)
+}
+function read_lockfile_line(line,   indentation, content, level) {
+    line_number++
+    sub(/\r$/, "", line)
+    if (line == "---") {
+        if (document_started) start_next_document()
+        return
+    }
+    if (line ~ /^ *(#.*)?$/ || line == "...") return
+    match(line, /^ */)
+    indentation = RLENGTH
+    content = substr(line, indentation + 1)
+    if (substr(content, 1, 1) == "\t") fail("line " line_number ": tab indentation")
+    if (indentation % 2) fail("line " line_number ": unexpected indentation")
+    level = indentation / 2
+    document_started = 1
+    if (content == "-" || substr(content, 1, 2) == "- ") {
+        if (level == 0) fail("line " line_number ": unexpected sequence item")
+        return
+    }
+    parse_key_and_value(content)
+    if (level == 0) read_top_level_key()
+    else if (level == 1) read_section_entry()
+    else if (level == 2) read_entry_field()
+    else if (level == 3) read_entry_item()
+    else if (level == 4) read_entry_item_field()
+}
+function start_next_document(   position) {
+    for (position = 1; position <= record_count; position++) delete record_index[record_key[position]]
+    split("", record_name_field)
+    split("", record_version_field)
+    split("", record_is_local)
+    record_count = 0
+    record_dependency_count = 0
+    lock_dependency_count = 0
+    lock_package_count = 0
+    split("", lock_package_name)
+    split("", lock_package_version)
+    split("", lock_project)
+    lockfile_version = ""
+    document_started = 0
+    top_level_key = ""
+}
+function quoted_text_end(text,   quote, position, character) {
+    quote = substr(text, 1, 1)
+    for (position = 2; position <= length(text); position++) {
+        character = substr(text, position, 1)
+        if (quote == "\"" && character == "\\") position++
+        else if (character == quote) {
+            if (quote == "\047" && substr(text, position + 1, 1) == "\047") position++
+            else return position
+        }
+    }
+    fail("line " line_number ": unterminated string")
+}
+function unquoted(text, quote_end,   inner) {
+    inner = substr(text, 2, quote_end - 2)
+    if (substr(text, 1, 1) == "\"") return json_unescape(inner)
+    gsub(/\047\047/, "\047", inner)
+    return inner
+}
+function parse_key_and_value(content,   key_end, separator, rest) {
+    if (substr(content, 1, 1) == "\"" || substr(content, 1, 1) == "\047") {
+        key_end = quoted_text_end(content)
+        parsed_key = unquoted(content, key_end)
+        rest = substr(content, key_end + 1)
+        if (substr(rest, 1, 1) != ":") fail("line " line_number ": expected a colon after the key")
+        rest = substr(rest, 2)
+    } else {
+        separator = index(content, ": ")
+        if (separator) {
+            parsed_key = substr(content, 1, separator - 1)
+            rest = substr(content, separator + 2)
+        } else if (substr(content, length(content)) == ":") {
+            parsed_key = substr(content, 1, length(content) - 1)
+            rest = ""
+        } else fail("line " line_number ": expected a key and a colon")
+    }
+    rest = trim(rest)
+    if (substr(rest, 1, 1) == "\"" || substr(rest, 1, 1) == "\047") {
+        key_end = quoted_text_end(rest)
+        if (key_end != length(rest)) fail("line " line_number ": unexpected text after a quoted value")
+        rest = unquoted(rest, key_end)
+    }
+    parsed_value = rest
+}
+function is_dependency_section(key) {
+    return key == "dependencies" || key == "devDependencies" || key == "optionalDependencies"
+}
+function read_top_level_key() {
+    top_level_key = parsed_key
+    entry_key = ""
+    entry_section = ""
+    pending_dependency = ""
+    if (parsed_key == "lockfileVersion") lockfile_version = parsed_value
+    else if (is_dependency_section(parsed_key)) {
+        entry_key = "importer:."
+        remember_lock_project(entry_key)
+        entry_section = "dependencies"
+    }
+}
+function read_section_entry() {
+    pending_dependency = ""
+    if (top_level_key == "importers") {
+        entry_key = "importer:" parsed_key
+        remember_lock_project(entry_key)
+        entry_section = ""
+    } else if (top_level_key == "packages" || top_level_key == "snapshots") {
+        entry_key = parsed_key
+        remember_record(entry_key)
+        entry_section = ""
+    } else if (is_dependency_section(top_level_key)) read_dependency(parsed_key, parsed_value)
+}
+function read_entry_field() {
+    if (top_level_key == "importers") {
+        entry_section = is_dependency_section(parsed_key) ? "dependencies" : ""
+        pending_dependency = ""
+    } else if (top_level_key == "packages" || top_level_key == "snapshots") {
+        entry_section = ""
+        if (parsed_key == "dependencies" || parsed_key == "optionalDependencies") entry_section = "dependencies"
+        else if (parsed_key == "resolution") {
+            entry_section = "resolution"
+            if (parsed_value ~ /^\{/ && parsed_value ~ /[{ ,]directory:/) record_is_local[entry_key] = 1
+        }
+        else if (parsed_key == "name") record_name_field[entry_key] = parsed_value
+        else if (parsed_key == "version") record_version_field[entry_key] = parsed_value
+    } else if (is_dependency_section(top_level_key) && parsed_key == "version" && pending_dependency != "") {
+        remember_record_dependency(entry_key, pending_dependency, parsed_value)
+        pending_dependency = ""
+    }
+}
+function read_entry_item() {
+    if (top_level_key == "importers") {
+        if (entry_section == "dependencies") read_dependency(parsed_key, parsed_value)
+    } else if (top_level_key == "packages" || top_level_key == "snapshots") {
+        if (entry_section == "dependencies") remember_record_dependency(entry_key, parsed_key, parsed_value)
+        else if (entry_section == "resolution" && parsed_key == "directory") record_is_local[entry_key] = 1
+    }
+}
+function read_entry_item_field() {
+    if (top_level_key == "importers" && parsed_key == "version" && pending_dependency != "") {
+        remember_record_dependency(entry_key, pending_dependency, parsed_value)
+        pending_dependency = ""
+    }
+}
+function read_dependency(name, value) {
+    if (value == "") pending_dependency = name
+    else {
+        remember_record_dependency(entry_key, name, value)
+        pending_dependency = ""
+    }
+}
+function remember_record(key) {
+    if (key in record_index) return
+    record_count++
+    record_key[record_count] = key
+    record_index[key] = record_count
+}
+function remember_record_dependency(from, name, value) {
+    record_dependency_count++
+    record_dependency_from[record_dependency_count] = from
+    record_dependency_name[record_dependency_count] = name
+    record_dependency_value[record_dependency_count] = value
+}
+function without_peer_suffix(key,   parenthesis) {
+    parenthesis = index(key, "(")
+    return parenthesis ? substr(key, 1, parenthesis - 1) : key
+}
+function record_field(fields, key,   base) {
+    if (key in fields) return fields[key]
+    base = without_peer_suffix(key)
+    return (base in fields) ? fields[base] : ""
+}
+function classify_record(key,   base, name, version, segments, segment_count, name_segments, name_length) {
+    base = without_peer_suffix(key)
+    name = record_field(record_name_field, key)
+    version = record_field(record_version_field, key)
+    if (record_is_local[key] || record_is_local[base] || base ~ /(^|@)(file|link):/) {
+        remember_lock_project(key)
+        return
+    }
+    if (substr(base, 1, 1) == "/") base = substr(base, 2)
+    else if (lockfile_major < 6 && name == "") return
+    if (lockfile_major < 6) {
+        segment_count = split(base, segments, "/")
+        name_segments = (substr(base, 1, 1) == "@") ? 2 : 1
+        if (name == "") name = segments[1] (name_segments == 2 ? "/" segments[2] : "")
+        if (version == "") {
+            version = segments[name_segments + 1]
+            sub(/_.*$/, "", version)
+        }
+    } else {
+        name_length = package_name_length(base)
+        if (name_length) {
+            if (name == "") name = substr(base, 1, name_length)
+            if (version == "") version = substr(base, name_length + 2)
+        }
+    }
+    if (name == "" || !is_exact_npm_version(version)) return
+    remember_lock_package(key, name, version)
+}
+function resolve_dependency(name, value,   candidates, candidate_count, position) {
+    if (substr(value, 1, 5) == "link:") return ""
+    candidate_count = split(name "@" value "\n/" name "@" value "\n/" name "/" value "\n" value "\n/" value, candidates, "\n")
+    for (position = 1; position <= candidate_count; position++) {
+        if (candidates[position] in record_index) return candidates[position]
+    }
+    return ""
+}
+AWK
+}
+
+pnpm_scan() {
+    run_graph_awk "$1" "$PNPM_LOCKFILE_PROGRAM" "$2"
+}
+
+bun_detect() {
+    paths_with_file_name_matching '^bun\.lock$'
+}
+
+bun_lockfile_program() {
+    cat <<'AWK'
+BEGIN {
+    JSONC = 1
+}
+function json_file_started(name) {
+}
+function json_file_invalid(message) {
+    fail(message)
+}
+function json_file_finished() {
+}
+function json_child_role(parent, type,   role, key) {
+    role = container_role[parent]
+    key = container_key[parent]
+    if (container_type[parent] == "array") return (role == "package" && type == "object" && !(current_package in package_info_seen)) ? "package_info" : "ignored"
+    if (role == "root" && key == "workspaces" && type == "object") return "workspaces"
+    if (role == "root" && key == "packages" && type == "object") return "packages"
+    if (role == "workspaces" && type == "object") return "workspace"
+    if (role == "workspace" && type == "object" && (key == "dependencies" || key == "devDependencies" || key == "optionalDependencies")) return "workspace_dependencies"
+    if (role == "packages") {
+        if (type != "array") json_file_invalid("packages entry " key " is not an array")
+        return "package"
+    }
+    if (role == "package_info" && type == "object" && (key == "dependencies" || key == "optionalDependencies")) return "package_dependencies"
+    return "ignored"
+}
+function json_container_opened(role) {
+    if (role == "workspace") {
+        current_workspace = container_key[depth - 1]
+        workspace_count++
+        workspace_path[workspace_count] = current_workspace
+    } else if (role == "package") {
+        current_package = container_key[depth - 1]
+        if (!(current_package in package_ident)) {
+            package_count++
+            package_key[package_count] = current_package
+        }
+        package_ident[current_package] = ""
+    } else if (role == "package_info") package_info_seen[current_package] = 1
+}
+function json_key_read(role, key) {
+    if (role == "workspace_dependencies") {
+        workspace_dependency_count[current_workspace]++
+        workspace_dependency[current_workspace, workspace_dependency_count[current_workspace]] = key
+    } else if (role == "package_dependencies") {
+        package_dependency_count[current_package]++
+        package_dependency[current_package, package_dependency_count[current_package]] = key
+    }
+}
+function json_scalar_read(parent, type, value,   role) {
+    role = container_role[parent]
+    if (role == "root" && container_key[parent] == "lockfileVersion") lockfile_version = value
+    else if (role == "workspace" && container_key[parent] == "name" && type == "string") workspace_name[current_workspace] = value
+    else if (role == "package" && container_element_count[parent] == 1 && type == "string") package_ident[current_package] = value
+}
+function json_input_finished(   position, key, workspace, name_length, version, project, dependency) {
+    if (lockfile_version == "") fail("no lockfileVersion")
+    if (lockfile_version != "0" && lockfile_version != "1") fail("unsupported lockfileVersion " lockfile_version)
+    for (position = 1; position <= package_count; position++) {
+        key = package_key[position]
+        name_length = package_name_length(package_ident[key])
+        if (!name_length) fail("packages entry " key " has no name@version")
+        version = substr(package_ident[key], name_length + 2)
+        if (version ~ /^(workspace|link|file|portal|root):/) remember_lock_project(key)
+        else if (is_exact_npm_version(version)) remember_lock_package(key, substr(package_ident[key], 1, name_length), version)
+        for (dependency = 1; dependency <= package_dependency_count[key]; dependency++) {
+            remember_lock_dependency(key, resolved_package_key(key, package_dependency[key, dependency]))
+        }
+    }
+    for (position = 1; position <= workspace_count; position++) {
+        workspace = workspace_path[position]
+        project = "workspace:" workspace
+        remember_lock_project(project)
+        for (dependency = 1; dependency <= workspace_dependency_count[workspace]; dependency++) {
+            remember_lock_dependency(project, resolved_package_key(workspace == "" ? "" : workspace_name[workspace], workspace_dependency[workspace, dependency]))
+        }
+    }
+    emit_lock_graph(1)
+}
+function resolved_package_key(from_key, dependency,   prefix) {
+    prefix = from_key
+    while (prefix != "") {
+        if ((prefix "/" dependency) in package_ident) return prefix "/" dependency
+        prefix = parent_install_path(prefix)
+    }
+    return (dependency in package_ident) ? dependency : ""
+}
+function parent_install_path(key,   segments, segment_count, last_name_start) {
+    segment_count = split(key, segments, "/")
+    last_name_start = segment_count
+    if (segment_count > 1 && substr(segments[segment_count - 1], 1, 1) == "@") last_name_start = segment_count - 1
+    if (last_name_start == 1) return ""
+    return substr(key, 1, length(key) - length(segments[segment_count]) - (last_name_start < segment_count ? length(segments[last_name_start]) + 1 : 0) - 1)
+}
+AWK
+}
+
+bun_scan() {
+    run_graph_awk "$1" "$BUN_LOCKFILE_PROGRAM" "$2"
 }
 
 gomod_detect() {
@@ -1118,9 +2078,13 @@ find_manifests() {
     local rank=0 ecosystem
     cut -f2 "$WORK_DIR/files" >"$WORK_DIR/paths"
     : >"$WORK_DIR/detected"
+    : >"$WORK_DIR/detected-inputs"
     for ecosystem in $ECOSYSTEMS; do
         rank=$((rank + 1))
         "${ecosystem}_detect" <"$WORK_DIR/paths" | awk -v rank="$rank" -v ecosystem="$ecosystem" '{ print rank "\t" ecosystem "\t" $0 }' >>"$WORK_DIR/detected"
+        if declare -F "${ecosystem}_inputs" >/dev/null; then
+            "${ecosystem}_inputs" <"$WORK_DIR/paths" >>"$WORK_DIR/detected-inputs"
+        fi
     done
     awk '
         BEGIN { FS = "\t" }
@@ -1133,9 +2097,28 @@ find_manifests() {
             printf "%s\t%s\t%s\t%s\t%s\n", sequence_of[$3], $1, $2, object_of[$3], $3
         }
     ' "$WORK_DIR/files" "$WORK_DIR/detected" | sort -t "$TAB" -k1,1n -k2,2n >"$WORK_DIR/manifests.unsized"
-    cut -f4 "$WORK_DIR/manifests.unsized" | git cat-file --batch-check >"$WORK_DIR/object-sizes" 2>"$WORK_DIR/git.err" ||
-        fail "git cat-file --batch-check failed: $(first_line_of "$WORK_DIR/git.err")"
     awk '
+        BEGIN { FS = "\t" }
+        FILENAME == ARGV[1] {
+            sequence_of[$2] = $1
+            object_of[$2] = $3
+            next
+        }
+        ($0 in sequence_of) && !($0 in already_selected) {
+            already_selected[$0] = 1
+            printf "%s\t%s\t%s\n", sequence_of[$0], object_of[$0], $0
+        }
+    ' "$WORK_DIR/files" "$WORK_DIR/detected-inputs" | sort -t "$TAB" -k1,1n >"$WORK_DIR/inputs.unsized"
+    { cut -f4 "$WORK_DIR/manifests.unsized" && cut -f2 "$WORK_DIR/inputs.unsized"; } | git cat-file --batch-check >"$WORK_DIR/object-sizes" 2>"$WORK_DIR/git.err" ||
+        fail "git cat-file --batch-check failed: $(first_line_of "$WORK_DIR/git.err")"
+    with_object_sizes 4 "$WORK_DIR/manifests.unsized" >"$WORK_DIR/manifests" 2>"$WORK_DIR/git.err" ||
+        fail "cannot read the pushed commit: $(first_line_of "$WORK_DIR/git.err")"
+    with_object_sizes 2 "$WORK_DIR/inputs.unsized" >"$WORK_DIR/inputs" 2>"$WORK_DIR/git.err" ||
+        fail "cannot read the pushed commit: $(first_line_of "$WORK_DIR/git.err")"
+}
+
+with_object_sizes() {
+    awk -v object_column="$1" '
         BEGIN { FS = "\t" }
         FILENAME == ARGV[1] {
             split($0, object_fields, " ")
@@ -1143,18 +2126,26 @@ find_manifests() {
             next
         }
         {
-            if (!($4 in size_of)) {
-                printf "object %s of %s is missing\n", $4, $5 | "cat 1>&2"
+            if (!($object_column in size_of)) {
+                printf "object %s of %s is missing\n", $object_column, $NF | "cat 1>&2"
                 exit 1
             }
-            printf "%s\t%s\t%s\t%s\t%s\t%s\n", $1, $2, $3, $4, size_of[$4], $5
+            line = ""
+            for (column = 1; column <= NF; column++) {
+                line = line (column > 1 ? "\t" : "") $column
+                if (column == object_column) line = line "\t" size_of[$column]
+            }
+            print line
         }
-    ' "$WORK_DIR/object-sizes" "$WORK_DIR/manifests.unsized" >"$WORK_DIR/manifests" 2>"$WORK_DIR/git.err" ||
-        fail "cannot read the pushed commit: $(first_line_of "$WORK_DIR/git.err")"
+    ' "$WORK_DIR/object-sizes" "$2"
 }
 
 read_manifest_blobs() {
-    awk -v limit="$MAX_MANIFEST_BYTES" 'BEGIN { FS = "\t" } $5 <= limit + 0 { print $4 }' "$WORK_DIR/manifests" >"$WORK_DIR/blob-objects"
+    awk -v limit="$MAX_MANIFEST_BYTES" '
+        BEGIN { FS = "\t" }
+        FILENAME == ARGV[1] && $3 <= limit + 0 { print $2 }
+        FILENAME == ARGV[2] && $5 <= limit + 0 { print $4 }
+    ' "$WORK_DIR/inputs" "$WORK_DIR/manifests" >"$WORK_DIR/blob-objects"
     : >"$WORK_DIR/blobs"
     [ -s "$WORK_DIR/blob-objects" ] || return 0
     git cat-file --batch <"$WORK_DIR/blob-objects" >"$WORK_DIR/blobs" 2>"$WORK_DIR/git.err" ||
@@ -1177,8 +2168,22 @@ blob_stream_is_exhausted() {
     ! IFS= read -r leftover && [ -z "$leftover" ]
 }
 
+copy_selected_inputs() {
+    local sequence object size path
+    : >"$WORK_DIR/inputs.index"
+    while IFS=$TAB read -r sequence object size path; do
+        if [ "$size" -gt "$MAX_MANIFEST_BYTES" ]; then
+            warn "skipping $path: larger than 20 MB"
+            continue
+        fi
+        copy_next_blob "$object" "$size" <&3 >"$WORK_DIR/input.$sequence"
+        printf '%s\t%s\n' "$path" "$WORK_DIR/input.$sequence" >>"$WORK_DIR/inputs.index"
+    done <"$WORK_DIR/inputs"
+}
+
 scan_manifests() {
     local graph=$1 ecosystem object size path
+    copy_selected_inputs
     while IFS=$TAB read -r _ _ ecosystem object size path; do
         if [ "$size" -gt "$MAX_MANIFEST_BYTES" ]; then
             warn "skipping $path: larger than 20 MB"
@@ -1195,9 +2200,24 @@ scan_manifests() {
 }
 
 load_awk_programs() {
+    local json_reader_library npm_package_library
     AWK_GRAPH_LIBRARY=$(awk_graph_library)
-    NPM_LOCKFILE_READER_PROGRAM=$(npm_lockfile_reader_program)
-    NPM_GRAPH_BUILDER_PROGRAM=$(npm_graph_builder_program)
+    json_reader_library=$(awk_json_reader_library)
+    npm_package_library=$(npm_package_library)
+    NPM_LOCKFILE_READER_PROGRAM="$json_reader_library
+$npm_package_library
+$(npm_lockfile_reader_program)"
+    NPM_GRAPH_BUILDER_PROGRAM="$npm_package_library
+$(npm_graph_builder_program)"
+    PROJECT_MANIFEST_READER_PROGRAM="$json_reader_library
+$(project_manifest_reader_program)"
+    YARN_LOCKFILE_PROGRAM="$npm_package_library
+$(yarn_lockfile_program)"
+    PNPM_LOCKFILE_PROGRAM="$npm_package_library
+$(pnpm_lockfile_program)"
+    BUN_LOCKFILE_PROGRAM="$json_reader_library
+$npm_package_library
+$(bun_lockfile_program)"
     GOMOD_SCAN_PROGRAM=$(gomod_scan_program)
     REQUIREMENTS_SCAN_PROGRAM=$(requirements_scan_program)
     MAVEN_SCAN_PROGRAM=$(maven_scan_program)
