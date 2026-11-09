@@ -81,6 +81,12 @@ readonly TAB=$'\t'
 ECOSYSTEMS="npm gomod requirements maven"
 
 WORK_DIR=""
+AWK_GRAPH_LIBRARY=""
+NPM_LOCKFILE_READER_PROGRAM=""
+NPM_GRAPH_BUILDER_PROGRAM=""
+GOMOD_SCAN_PROGRAM=""
+REQUIREMENTS_SCAN_PROGRAM=""
+MAVEN_SCAN_PROGRAM=""
 
 without_control_characters() {
     printf '%s' "$1" | tr -d '\001-\037\177'
@@ -394,7 +400,7 @@ AWK
 run_graph_awk() {
     local source_path=$1 program=$2
     shift 2
-    KASPER_SCAN_SOURCE="$source_path" awk "$(awk_graph_library)
+    KASPER_SCAN_SOURCE="$source_path" awk "$AWK_GRAPH_LIBRARY
 $program" "$@"
 }
 
@@ -694,7 +700,7 @@ AWK
 }
 
 npm_scan() {
-    run_graph_awk "$1" "$(npm_lockfile_reader_program)" "$2" | sort | run_graph_awk "$1" "$(npm_graph_builder_program)"
+    run_graph_awk "$1" "$NPM_LOCKFILE_READER_PROGRAM" "$2" | sort | run_graph_awk "$1" "$NPM_GRAPH_BUILDER_PROGRAM"
 }
 
 gomod_detect() {
@@ -795,7 +801,7 @@ AWK
 }
 
 gomod_scan() {
-    run_graph_awk "$1" "$(gomod_scan_program)" "$2"
+    run_graph_awk "$1" "$GOMOD_SCAN_PROGRAM" "$2"
 }
 
 requirements_detect() {
@@ -851,7 +857,7 @@ AWK
 }
 
 requirements_scan() {
-    run_graph_awk "$1" "$(requirements_scan_program)" "$2"
+    run_graph_awk "$1" "$REQUIREMENTS_SCAN_PROGRAM" "$2"
 }
 
 maven_detect() {
@@ -1065,7 +1071,7 @@ AWK
 }
 
 maven_scan() {
-    run_graph_awk "$1" "$(maven_scan_program)" "$2"
+    run_graph_awk "$1" "$MAVEN_SCAN_PROGRAM" "$2"
 }
 
 commit_file_index_program() {
@@ -1188,8 +1194,18 @@ scan_manifests() {
     blob_stream_is_exhausted <&3 || fail "git cat-file --batch printed more objects than requested"
 }
 
+load_awk_programs() {
+    AWK_GRAPH_LIBRARY=$(awk_graph_library)
+    NPM_LOCKFILE_READER_PROGRAM=$(npm_lockfile_reader_program)
+    NPM_GRAPH_BUILDER_PROGRAM=$(npm_graph_builder_program)
+    GOMOD_SCAN_PROGRAM=$(gomod_scan_program)
+    REQUIREMENTS_SCAN_PROGRAM=$(requirements_scan_program)
+    MAVEN_SCAN_PROGRAM=$(maven_scan_program)
+}
+
 scan_commit() {
     local commit=$1 graph=$2
+    [ -n "$AWK_GRAPH_LIBRARY" ] || load_awk_programs
     : >"$graph.partial"
     list_commit_files "$commit"
     find_manifests
