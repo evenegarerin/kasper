@@ -114,6 +114,9 @@ Supported project types:
 | Python | `requirements*.txt` | exactly pinned `name==version` lines, names normalised per PEP 503 |
 | Maven | `pom.xml` | direct dependencies with `${property}` resolution, and the Java version as runtime `java` |
 
+See [coverage.md](coverage.md) for the limits of each type, what isn't supported yet, and an
+estimate of the share of projects the script covers.
+
 Configuration: the token comes from `git config kasper.token`, else `KASPER_TOKEN`; the author email
 from `git config user.email` (it must be verified on the token's Kasper account); the server from
 `KASPER_URL` (default `https://kasper.progeek.de`). A missing token or email, a git error, an
