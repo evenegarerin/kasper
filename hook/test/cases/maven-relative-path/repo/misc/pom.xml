@@ -1,0 +1,17 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.acme</groupId>
+    <artifactId>aggregator</artifactId>
+    <version>1.0</version>
+    <relativePath>../build/parent/pom.xml</relativePath>
+  </parent>
+  <artifactId>misc</artifactId>
+  <dependencies>
+    <dependency>
+      <groupId>org.lib</groupId>
+      <artifactId>misc-lib</artifactId>
+      <version>${lib.version}</version>
+    </dependency>
+  </dependencies>
+</project>

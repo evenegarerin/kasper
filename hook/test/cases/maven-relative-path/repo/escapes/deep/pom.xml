@@ -1,0 +1,17 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.example</groupId>
+    <artifactId>external-parent</artifactId>
+    <version>1.0</version>
+    <relativePath>../../../outside/pom.xml</relativePath>
+  </parent>
+  <artifactId>deep</artifactId>
+  <dependencies>
+    <dependency>
+      <groupId>org.lib</groupId>
+      <artifactId>deep-lib</artifactId>
+      <version>${lib.version}</version>
+    </dependency>
+  </dependencies>
+</project>

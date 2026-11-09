@@ -1,0 +1,21 @@
+<project>
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.acme</groupId>
+  <artifactId>d</artifactId>
+  <version>1.0</version>
+  <properties>
+    <lib.version>4.2.0</lib.version>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>org.lib</groupId>
+      <artifactId>d-lib</artifactId>
+      <version>${lib.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.acme</groupId>
+      <artifactId>c</artifactId>
+      <version>1.0</version>
+    </dependency>
+  </dependencies>
+</project>

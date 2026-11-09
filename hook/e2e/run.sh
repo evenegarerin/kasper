@@ -20,7 +20,8 @@
 #        bun    jsonc-parser
 #        Go     go mod edit -json
 #        PyPI   pip-requirements-parser + packaging
-#        Maven  MavenXpp3Reader + Maven's model interpolator
+#        Maven  Maven's DefaultModelBuilder, resolving parents and BOMs
+#               among the repository's own poms only
 #   4. runs `script.sh --user-mode` twice (timed; both outputs must be
 #      byte-identical) and validates the JSON with check-payload.py;
 #   5. diffs expected and actual records for the whole repository (identical
@@ -262,7 +263,8 @@ expected_records() { # <id> <repo dir> <manifests file> <out dir>; writes expect
 # way the hook merges its graph: one node per kind/ecosystem/name/version,
 # direct if any manifest says so, all sources kept (comma-separated); edges
 # deduplicated, self-edges dropped (the hook never emits a node depending on
-# itself).
+# itself); a Maven package without a version is dropped when the same package
+# also has a version.
 merge_expected() { # <raw> <out>
   awk -F'\t' -v OFS='\t' '
     $1 == "node" {
@@ -275,7 +277,15 @@ merge_expected() { # <raw> <out>
     }
     $1 == "edge" && $3 != $4 { edges[$2 OFS $3 OFS $4] = 1 }
     END {
-      for (i = 1; i <= count; i++) print "node", order[i], direct[order[i]], sources[order[i]]
+      for (i = 1; i <= count; i++) {
+        split(order[i], f, OFS)
+        if (f[4] != "") versioned[f[1] OFS f[2] OFS f[3]] = 1
+      }
+      for (i = 1; i <= count; i++) {
+        split(order[i], f, OFS)
+        if (f[2] == "Maven" && f[4] == "" && ((f[1] OFS f[2] OFS f[3]) in versioned)) continue
+        print "node", order[i], direct[order[i]], sources[order[i]]
+      }
       for (edge in edges) print "edge", edge
     }' "$1" | sort >"$2"
 }

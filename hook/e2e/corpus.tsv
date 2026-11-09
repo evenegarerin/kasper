@@ -24,3 +24,5 @@ vite-v4	pnpm	https://github.com/vitejs/vite	3b47e34af89b8220c0aeb119f813e8315e98
 vite-v3	pnpm	https://github.com/vitejs/vite	b8c625cec4db938032ad754c7095bd246a4698ee	pnpm lockfile v5.4 (vite 3.0.0): /name/version_peer keys, importers with specifiers
 bun	bun	https://github.com/oven-sh/bun	2596ac5d391d47804c93a42bdbe615804aa62387	bun.lock v1 with workspaces, nested install paths, many test projects
 elysia	bun	https://github.com/elysiajs/elysia	1cf5ce15dc4de23a96c769b5500a8d6fac8a8373	single-project bun.lock v1
+petclinic-microservices	maven	https://github.com/spring-petclinic/spring-petclinic-microservices	e8b747ab522721076cacb5cf688eb8a54ba8c5c9	Spring Boot multi-module: external spring-boot-starter-parent, imported spring-cloud BOM, modules inheriting dependencyManagement and properties from the root pom
+spring-cloud-openfeign	maven	https://github.com/spring-cloud/spring-cloud-openfeign	efc5ae43b93cefab66a193130b95330c457e2166	in-repo BOM (spring-cloud-openfeign-dependencies) imported by the root pom, external spring-cloud-build parent and BOM imports, versionless module dependencies

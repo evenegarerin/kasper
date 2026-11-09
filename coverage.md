@@ -17,7 +17,7 @@ files that look like secrets (`.env*`, `.npmrc`, `.pypirc`, `.netrc`, `.git-cred
 | bun | `bun.lock` (text, JSONC) | every locked package, direct vs. transitive from the workspaces, dependency edges | `peerDependencies`; the binary `bun.lockb` |
 | Go | `go.mod` | all required modules (`// indirect` = transitive), `replace` directives, the `go` directive as runtime `go` | dependency edges (`go.mod` has none) |
 | Python | `requirements*.txt` | lines pinned exactly as `name==version`, names normalised per PEP 503 | ranges (`>=`, `~=`), unpinned names, `-r` includes, VCS/URL requirements |
-| Maven | `pom.xml` | direct dependencies with an explicit version, `${property}` resolution, Java version from `maven.compiler.release` or `java.version` as runtime `java` | transitive dependencies, and dependencies whose version comes from a parent POM or BOM (`dependencyManagement`), e.g. most Spring Boot starters |
+| Maven | `pom.xml`, all POMs of the commit resolved together | direct dependencies of every POM (all scopes, profiles included), with inheritance from parent POMs in the repo (`relativePath`, else `groupId:artifactId`), `${...}` resolution through the parent chain, versions from `dependencyManagement` and from BOMs in the repo imported with `<scope>import</scope>`; a parent POM or imported BOM from outside the repo as a package with its version (e.g. `spring-boot-starter-parent`); a dependency whose version is managed outside the repo, a range, `LATEST`/`RELEASE` or an unresolvable `${...}` as a package without version (dropped when the same package is also found with a version); Java from `maven.compiler.release`, `java.version`, `maven.compiler.source` or `maven.compiler.target` (`1.8` as `8`) as runtime `java`, `kotlin.version` as runtime `kotlin` | transitive dependencies, the versions an external parent or BOM manages (it isn't downloaded), plugins and extensions, the repo's own modules as dependencies; a POM whose parents form a cycle is skipped with a warning, and the children of an unparseable POM lose what they would inherit from it |
 
 ## Not supported yet
 
@@ -31,8 +31,8 @@ files that look like secrets (`.env*`, `.npmrc`, `.pypirc`, `.netrc`, `.git-cred
 
 **Roughly 50–55% of projects** that declare dependencies at all would get a useful scan, meaning
 at least one manifest is recognised. Complete coverage of every dependency is lower, around
-**30–35%**, because of the gaps listed above (Maven transitive and BOM-managed versions, Python
-ranges, Docker images and runtimes).
+**30–35%**, because of the gaps listed above (Maven transitive dependencies and versions managed by
+an external parent or BOM, Python ranges, Docker images and runtimes).
 
 This is an estimate, not a measurement. The language shares and tool-adoption rates below are
 rounded from public surveys such as GitHub Octoverse, the JetBrains Developer Ecosystem survey and
@@ -42,7 +42,7 @@ State of JS, combined with judgement. Treat each number as ±10 points.
 |---|---|---|---|
 | JavaScript / TypeScript | ~38% | ~90% have an npm, yarn, pnpm or bun lockfile; the rest have no lockfile or only `bun.lockb` | ~34% |
 | Python | ~22% | ~40% have a `requirements*.txt` with exact pins; many use ranges or `pyproject.toml` | ~9% |
-| Java / Kotlin | ~12% | ~45% use Maven; Gradle, which includes all of Android, is not supported | ~5% |
+| Java / Kotlin | ~12% | ~45% use Maven (now every declared dependency, inherited ones too, with the parent and BOM versions; versions managed by an external parent or BOM are left out); Gradle, which includes all of Android, is not supported | ~5% |
 | Go | ~5% | ~95% use modules | ~5% |
 | Everything else (.NET, PHP, Ruby, Rust, C/C++, Swift, Dart, …) | ~23% | 0% | 0% |
 | **Total** | | | **~53%** |
@@ -54,3 +54,6 @@ Adding these would raise coverage most per unit of work:
 3. `composer.lock`, `Gemfile.lock`, `Cargo.lock` and NuGet, about 3–6 points each.
 4. `Dockerfile` `FROM` lines and runtime version files, which add depth across every ecosystem.
 5. `package.json` without a lockfile (declared ranges only) and `bun.lockb`, about 2 points.
+6. Versions managed by well-known external Maven parents and BOMs (Spring Boot, Spring Cloud,
+   Jackson, …), which would fill in the Maven packages now reported without a version; no new
+   projects, but more complete scans of most Spring projects.

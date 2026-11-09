@@ -98,9 +98,11 @@ pre-push snippet downloads it, checks its pinned SHA-256 and runs it as
    `node_modules`, `bower_components`, `jspm_packages`, `vendor`, `third_party`, `Pods`, `Carthage`, `.yarn`, `.venv`, `venv`, `site-packages`, `__pycache__`, `.git`, `testdata`, `__fixtures__`, `test/fixtures`, `tests/fixtures` and `spec/fixtures` directories are ignored, and
    files that look like secrets (`.env*`, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `.dockercfg`, `.htpasswd`, `credentials*`, `secret`/`secrets` with any extension, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.kdbx`; matched on the file name, ignoring case) are never read.
 3. **Dependencies.** Each manifest is parsed by a small awk program; files that can't be parsed are
-   skipped with a warning.
+   skipped with a warning. All `pom.xml` files of the commit go to one awk run, so parents,
+   properties, `dependencyManagement` and BOM imports resolve across the repo's modules.
 4. **Graph.** Every technology and dependency edge is appended to a graph as it is found; identical
-   technologies from several files are merged into one node. A node's id depends only on the
+   technologies from several files are merged into one node, and a Maven package found without a
+   version is dropped when the same package is also found with one. A node's id depends only on the
    technology, so consecutive scans can be compared node by node: the purl for packages
    (`pkg:npm/express@4.18.2`), `runtime:<name>@<version>` for runtimes, and
    `<kind>:<ecosystem>:<name>@<version>` (percent-escaped) when a purl does not identify the node
@@ -122,7 +124,7 @@ Supported project types:
 | bun | `bun.lock` (text lockfile) | all locked packages, direct from the workspaces, `dependsOn` edges resolved through the install paths |
 | Go | `go.mod` | required modules (`// indirect` = transitive, Go's own rule), `replace` directives applied (a local-path replacement keeps the module without a version), and the `go` directive as runtime `go` |
 | Python | `requirements*.txt` | exactly pinned `name==version` lines, names normalised per PEP 503 |
-| Maven | `pom.xml` | direct dependencies with `${property}` resolution, and the Java version as runtime `java` |
+| Maven | `pom.xml` (all POMs of the commit together) | direct dependencies of every POM, profiles included, with parent POMs, `${...}` properties, `dependencyManagement` and imported BOMs resolved across the repo's POMs; a parent or BOM from outside the repo (e.g. `spring-boot-starter-parent`) as a package with its version, and dependencies it manages without a version; the Java version as runtime `java` and `kotlin.version` as runtime `kotlin` |
 
 The contract every hook version must keep (modes, configuration, output, exit codes) is in
 [hook/INTERFACE.md](hook/INTERFACE.md). See [coverage.md](coverage.md) for the limits of each type, what isn't supported yet, and an
@@ -166,7 +168,7 @@ single header comment and no other comments.
 on real open-source repositories pinned to fixed commits in `hook/e2e/corpus.tsv` and compares the
 result with each ecosystem's own tooling in pinned Docker images: npm's arborist, `@yarnpkg/lockfile` and `@yarnpkg/parsers` for yarn, `js-yaml` for pnpm,
 `jsonc-parser` for bun, `go mod edit -json`,
-pip's requirements parser and Maven's model reader and interpolator. It also checks that the JSON is
+pip's requirements parser and Maven's model builder (parents and BOMs resolved among the repo's own POMs). It also checks that the JSON is
 valid with canonical purls, that two runs are byte-identical, the run time, and that bash 3.2 with
 busybox awk and mawk print the same bytes. Deliberate differences are listed with a reason in
 `hook/e2e/allowlist.tsv`; anything else fails. It needs network access (first run) and Docker,

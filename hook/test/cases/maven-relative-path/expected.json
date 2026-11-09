@@ -1,0 +1,10 @@
+{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"1040ddc142d6e15488b0f74278c09cd73c5586e8"},"technologies":[
+{"id":"pkg:maven/com.example/external-parent@1.0","kind":"package","ecosystem":"Maven","name":"com.example:external-parent","version":"1.0","purl":"pkg:maven/com.example/external-parent@1.0","direct":true,"source":"escapes/deep/pom.xml"},
+{"id":"pkg:maven/org.lib/api-lib@1.1.0","kind":"package","ecosystem":"Maven","name":"org.lib:api-lib","version":"1.1.0","purl":"pkg:maven/org.lib/api-lib@1.1.0","direct":true,"source":"services/api/pom.xml"},
+{"id":"pkg:maven/org.lib/deep-lib","kind":"package","ecosystem":"Maven","name":"org.lib:deep-lib","purl":"pkg:maven/org.lib/deep-lib","direct":true,"source":"escapes/deep/pom.xml"},
+{"id":"pkg:maven/org.lib/legacy-lib@1.1.0","kind":"package","ecosystem":"Maven","name":"org.lib:legacy-lib","version":"1.1.0","purl":"pkg:maven/org.lib/legacy-lib@1.1.0","direct":true,"source":"services/legacy/pom.xml"},
+{"id":"pkg:maven/org.lib/misc-lib@9.9.9","kind":"package","ecosystem":"Maven","name":"org.lib:misc-lib","version":"9.9.9","purl":"pkg:maven/org.lib/misc-lib@9.9.9","direct":true,"source":"misc/pom.xml"},
+{"id":"pkg:maven/org.lib/no-local-lookup-lib@1.1.0","kind":"package","ecosystem":"Maven","name":"org.lib:no-local-lookup-lib","version":"1.1.0","purl":"pkg:maven/org.lib/no-local-lookup-lib@1.1.0","direct":true,"source":"services/no-local-lookup/pom.xml"},
+{"id":"pkg:maven/org.lib/tools-lib@9.9.9","kind":"package","ecosystem":"Maven","name":"org.lib:tools-lib","version":"9.9.9","purl":"pkg:maven/org.lib/tools-lib@9.9.9","direct":true,"source":"tools/pom.xml"},
+{"id":"pkg:maven/org.lib/web-lib@1.1.0","kind":"package","ecosystem":"Maven","name":"org.lib:web-lib","version":"1.1.0","purl":"pkg:maven/org.lib/web-lib@1.1.0","direct":true,"source":"services/web/pom.xml"}
+]}

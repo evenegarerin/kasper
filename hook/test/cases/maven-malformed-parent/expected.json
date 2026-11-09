@@ -1,0 +1,6 @@
+{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"a757000affa6c366de5254fb37665a9db16bd17c"},"technologies":[
+{"id":"pkg:maven/com.acme/sibling-client@1.0.0","kind":"package","ecosystem":"Maven","name":"com.acme:sibling-client","version":"1.0.0","purl":"pkg:maven/com.acme/sibling-client@1.0.0","direct":true,"source":"module/pom.xml"},
+{"id":"pkg:maven/org.lib/lib","kind":"package","ecosystem":"Maven","name":"org.lib:lib","purl":"pkg:maven/org.lib/lib","direct":true,"source":"module/pom.xml"},
+{"id":"pkg:maven/org.lib/pinned@3.1.0","kind":"package","ecosystem":"Maven","name":"org.lib:pinned","version":"3.1.0","purl":"pkg:maven/org.lib/pinned@3.1.0","direct":true,"source":"module/pom.xml"},
+{"id":"pkg:maven/org.other/tool@0.9","kind":"package","ecosystem":"Maven","name":"org.other:tool","version":"0.9","purl":"pkg:maven/org.other/tool@0.9","direct":true,"source":"standalone/pom.xml"}
+]}

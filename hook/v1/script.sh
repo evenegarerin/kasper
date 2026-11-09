@@ -39,7 +39,15 @@
 #     Go       go.mod (modules, `// indirect`, replace directives, the `go`
 #              directive as runtime)
 #     Python   requirements*.txt (exactly pinned `name==version` lines)
-#     Maven    pom.xml (direct dependencies, ${property} resolution, Java)
+#     Maven    pom.xml, all of them together: the direct dependencies of
+#              every POM (profiles included) with parent POMs of the
+#              commit (relativePath, else groupId:artifactId), ${...}
+#              properties, dependencyManagement and imported BOMs resolved
+#              across them; a parent or imported BOM from outside the commit
+#              as a package with its version; a version that stays unknown
+#              (managed outside, a range, LATEST, RELEASE) is left out; the
+#              Java version and kotlin.version as runtimes (the commit's own
+#              modules, plugins and extensions are not reported)
 #
 # What it sends: one JSON document per pushed branch (schema scan-v1: remote
 # URL without any user:password@ part, branch, commit, author email and the
@@ -58,7 +66,8 @@
 #
 # A missing token or email, a git error, an unreachable server or a rejected
 # upload (any non-2xx status except 413) makes the script exit non-zero, which
-# blocks the push. Files that cannot be parsed are skipped with a warning.
+# blocks the push. Files that cannot be parsed, and POMs whose parent POMs
+# form a cycle, are skipped with a warning.
 #
 # User mode, to see exactly what the hook would report: run it by hand inside
 # a repository (any directory of the work tree, or a bare repository) as
@@ -267,6 +276,7 @@ awk_graph_library() {
 BEGIN {
     for (byte = 1; byte < 256; byte++) BYTE_CODE[sprintf("%c", byte)] = byte
     CONTROL_CHARACTER_PATTERN = "[" sprintf("%c", 1) "-" sprintf("%c", 31) sprintf("%c", 127) "]"
+    SCAN_SOURCE = ENVIRON["KASPER_SCAN_SOURCE"]
 }
 function fail(message) {
     if (!failed) printf "%s\n", message | "cat 1>&2"
@@ -286,7 +296,7 @@ function node_key(kind, ecosystem, name, version) {
     return tsv_safe(kind) "\037" tsv_safe(ecosystem) "\037" tsv_safe(name) "\037" tsv_safe(version)
 }
 function emit_node(kind, ecosystem, name, version, purl_text, direct) {
-    printf "node\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", node_key(kind, ecosystem, name, version), tsv_safe(kind), tsv_safe(ecosystem), tsv_safe(name), tsv_safe(version), tsv_safe(purl_text), direct, tsv_safe(ENVIRON["KASPER_SCAN_SOURCE"])
+    printf "node\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", node_key(kind, ecosystem, name, version), tsv_safe(kind), tsv_safe(ecosystem), tsv_safe(name), tsv_safe(version), tsv_safe(purl_text), direct, tsv_safe(SCAN_SOURCE)
 }
 function emit_edge(parent_key, child_key) {
     printf "edge\t%s\t%s\n", parent_key, child_key
@@ -1826,75 +1836,62 @@ maven_detect() {
 maven_scan_program() {
     cat <<'AWK'
 BEGIN {
+    FS = "\t"
     MAX_PROPERTY_EXPANSION_LENGTH = 4096
     MAX_PROPERTY_EXPANSION_ROUNDS = 10
+    MAX_PARENT_DEPTH = 64
+    SKIPPED_FILES = ENVIRON["KASPER_SKIPPED_FILES"]
+    JAVA_VERSION_PROPERTY_COUNT = split("maven.compiler.release java.version maven.compiler.source maven.compiler.target", JAVA_VERSION_PROPERTIES, " ")
 }
 {
-    sub(/\r$/, "")
-    piece_count = split($0 "\n", pieces_after_less_than, "<")
-    for (piece = 1; piece <= piece_count && !document_done && !failed; piece++) {
+    read_pom($1, $2)
+}
+END {
+    if (failed) exit 1
+    index_pom_coordinates()
+    link_parents()
+    find_parent_chains()
+    collect_module_coordinates()
+    for (pom = 1; pom <= pom_count; pom++) {
+        if (is_usable(pom)) report_pom(pom)
+    }
+}
+function read_pom(path, file,   line, status) {
+    pom_count++
+    pom_path[pom_count] = path
+    pom_with_path[path] = pom_count
+    pom_first_entry[pom_count] = entry_count + 1
+    depth = 0
+    document_done = 0
+    unread_xml = ""
+    pom_error = ""
+    status = 1
+    while (pom_error == "" && !document_done && (status = (getline line < file)) > 0) {
+        sub(/\r$/, "", line)
+        parse_xml_line(line)
+    }
+    close(file)
+    if (status < 0) reject_pom("cannot read the file")
+    if (pom_error == "" && !document_done) reject_pom("XML syntax error: unexpected end of file")
+    if (pom_error != "") {
+        pom_broken[pom_count] = 1
+        entry_count = pom_first_entry[pom_count] - 1
+        print tsv_safe(path) "\t" tsv_safe(pom_error) > SKIPPED_FILES
+    }
+    pom_last_entry[pom_count] = entry_count
+}
+function reject_pom(message) {
+    if (pom_error == "") pom_error = message
+}
+function parse_xml_line(line,   piece_count, pieces_after_less_than, piece) {
+    piece_count = split(line "\n", pieces_after_less_than, "<")
+    for (piece = 1; piece <= piece_count && !document_done && pom_error == ""; piece++) {
         unread_xml = unread_xml (piece > 1 ? "<" : "") pieces_after_less_than[piece]
         consume_xml()
     }
 }
-END {
-    if (failed) exit 1
-    if (!document_done) fail("XML syntax error: unexpected end of file")
-    group_id = first_non_empty(project_group_id, parent_group_id)
-    project_version_value = first_non_empty(project_version, parent_version)
-    default_property("project.groupId", group_id)
-    default_property("pom.groupId", group_id)
-    default_property("project.version", project_version_value)
-    default_property("pom.version", project_version_value)
-    default_property("project.parent.version", parent_version)
-    default_property("project.parent.groupId", parent_group_id)
-    for (position = 1; position <= dependency_count; position++) {
-        if (!resolve_properties(dependency_group[position])) continue
-        group = resolved_text
-        if (!resolve_properties(dependency_artifact[position])) continue
-        artifact = resolved_text
-        if (!resolve_properties(dependency_version[position])) continue
-        version = resolved_text
-        if (group == "" || artifact == "" || version == "") continue
-        emit_node("package", "Maven", group ":" artifact, version, purl("maven", group "/" artifact, version), "true")
-    }
-    split("maven.compiler.release java.version", java_property_names, " ")
-    for (position = 1; position <= 2; position++) {
-        if ((java_property_names[position] in property_value) && resolve_properties(property_value[java_property_names[position]]) && resolved_text != "") {
-            emit_node("runtime", "runtime", "java", resolved_text, "", "")
-            break
-        }
-    }
-}
-function first_non_empty(first, second) {
-    first = trim(first)
-    return first != "" ? first : trim(second)
-}
-function default_property(name, value) {
-    if (!(name in property_value) && value != "") property_value[name] = value
-}
-function resolve_properties(text,   round, result, start, rest, close_at, name) {
-    text = trim(text)
-    for (round = 0; round < MAX_PROPERTY_EXPANSION_ROUNDS && index(text, "${"); round++) {
-        result = ""
-        while ((start = index(text, "${")) > 0) {
-            rest = substr(text, start + 2)
-            close_at = index(rest, "}")
-            if (close_at < 2) return 0
-            name = substr(rest, 1, close_at - 1)
-            if (!(name in property_value)) return 0
-            result = result substr(text, 1, start - 1) property_value[name]
-            if (length(result) > MAX_PROPERTY_EXPANSION_LENGTH) return 0
-            text = substr(rest, close_at + 1)
-        }
-        text = result text
-        if (length(text) > MAX_PROPERTY_EXPANSION_LENGTH) return 0
-    }
-    resolved_text = text
-    return !index(text, "${")
-}
 function consume_xml(   less_than, end_at, tag) {
-    while (unread_xml != "" && !document_done && !failed) {
+    while (unread_xml != "" && !document_done && pom_error == "") {
         less_than = index(unread_xml, "<")
         if (less_than == 0) {
             add_text(unread_xml)
@@ -1949,7 +1946,10 @@ function local_name(name,   colon) {
 function handle_tag(tag,   name, self_closing) {
     if (substr(tag, 1, 1) == "/") {
         name = local_name(trim(substr(tag, 2)))
-        if (depth == 0 || name != element_name[depth]) fail("XML syntax error: unexpected end element </" name ">")
+        if (depth == 0 || name != element_name[depth]) {
+            reject_pom("XML syntax error: unexpected end element </" name ">")
+            return
+        }
         end_element(element_path[depth], element_text[depth])
         depth--
         if (depth == 0) document_done = 1
@@ -1957,7 +1957,10 @@ function handle_tag(tag,   name, self_closing) {
     }
     self_closing = (substr(tag, length(tag), 1) == "/")
     if (self_closing) tag = substr(tag, 1, length(tag) - 1)
-    if (!match(tag, /^[^ \t\r\n\/>]+/)) fail("XML syntax error: invalid start element")
+    if (!match(tag, /^[^ \t\r\n\/>]+/)) {
+        reject_pom("XML syntax error: invalid start element")
+        return
+    }
     name = local_name(substr(tag, 1, RLENGTH))
     depth++
     element_name[depth] = name
@@ -2000,37 +2003,319 @@ function decode_entities(text,   result, at, semicolon, entity) {
     }
     return result text
 }
+function dependency_list_kind(path) {
+    if (path == "/dependencies/dependency" || path == "/profiles/profile/dependencies/dependency") return "dependency"
+    if (path == "/dependencyManagement/dependencies/dependency" || path == "/profiles/profile/dependencyManagement/dependencies/dependency") return "managed"
+    return ""
+}
 function start_element(path) {
-    if (path == "/dependencies/dependency") {
-        current_group = ""
-        current_artifact = ""
-        current_version = ""
+    if (path == "/parent") pom_has_parent[pom_count] = 1
+    else if (path == "/parent/relativePath") pom_has_relative_path[pom_count] = 1
+    else if (dependency_list_kind(path) != "") split("", dependency_field)
+}
+function end_element(path, text,   kind, field_at) {
+    text = trim(text)
+    if (path == "/groupId") pom_group[pom_count] = text
+    else if (path == "/artifactId") pom_artifact[pom_count] = text
+    else if (path == "/version") pom_version[pom_count] = text
+    else if (path == "/parent/groupId") pom_parent_group[pom_count] = text
+    else if (path == "/parent/artifactId") pom_parent_artifact[pom_count] = text
+    else if (path == "/parent/version") pom_parent_version[pom_count] = text
+    else if (path == "/parent/relativePath") pom_relative_path[pom_count] = text
+    else if (path ~ /^\/properties\/[^\/]+$/) pom_property[pom_count, substr(path, length("/properties/") + 1)] = text
+    else if ((kind = dependency_list_kind(path)) != "") add_entry(kind, substr(path, 1, 10) == "/profiles/")
+    else if ((field_at = match(path, /\/[^\/]+$/)) && dependency_list_kind(substr(path, 1, field_at - 1)) != "") dependency_field[substr(path, field_at + 1)] = text
+}
+function add_entry(kind, in_profile) {
+    entry_count++
+    entry_pom[entry_count] = pom_count
+    entry_kind[entry_count] = kind
+    entry_in_profile[entry_count] = in_profile
+    entry_group[entry_count] = dependency_field["groupId"]
+    entry_artifact[entry_count] = dependency_field["artifactId"]
+    entry_version[entry_count] = dependency_field["version"]
+    entry_type[entry_count] = dependency_field["type"]
+    entry_classifier[entry_count] = dependency_field["classifier"]
+    entry_scope[entry_count] = dependency_field["scope"]
+}
+function is_usable(pom) {
+    return !pom_broken[pom] && !pom_in_broken_chain[pom]
+}
+function declared_group(pom) {
+    return pom_group[pom] != "" ? pom_group[pom] : pom_parent_group[pom]
+}
+function index_pom_coordinates(   pom, coordinates) {
+    for (pom = 1; pom <= pom_count; pom++) {
+        if (pom_broken[pom]) continue
+        coordinates = declared_group(pom) ":" pom_artifact[pom]
+        if (!(coordinates in pom_with_coordinates)) pom_with_coordinates[coordinates] = pom
     }
 }
-function end_element(path, text,   property_name) {
-    if (path == "/groupId") project_group_id = text
-    else if (path == "/version") project_version = text
-    else if (path == "/parent/groupId") parent_group_id = text
-    else if (path == "/parent/version") parent_version = text
-    else if (path ~ /^\/properties\/[^\/]+$/) {
-        property_name = substr(path, length("/properties/") + 1)
-        property_value[property_name] = trim(text)
+function link_parents(   pom, coordinates, candidate) {
+    for (pom = 1; pom <= pom_count; pom++) {
+        if (pom_broken[pom] || !pom_has_parent[pom]) continue
+        coordinates = pom_parent_group[pom] ":" pom_parent_artifact[pom]
+        candidate = relative_parent_pom(pom)
+        if (candidate && pom_broken[candidate]) continue
+        if (candidate && candidate != pom && declared_group(candidate) ":" pom_artifact[candidate] == coordinates) parent_of[pom] = candidate
+        else if ((coordinates in pom_with_coordinates) && pom_with_coordinates[coordinates] != pom) parent_of[pom] = pom_with_coordinates[coordinates]
+        else pom_has_external_parent[pom] = 1
     }
-    else if (path == "/dependencies/dependency/groupId") current_group = text
-    else if (path == "/dependencies/dependency/artifactId") current_artifact = text
-    else if (path == "/dependencies/dependency/version") current_version = text
-    else if (path == "/dependencies/dependency") {
-        dependency_count++
-        dependency_group[dependency_count] = current_group
-        dependency_artifact[dependency_count] = current_artifact
-        dependency_version[dependency_count] = current_version
+}
+function relative_parent_pom(pom,   relative_path, target, parent_file) {
+    if (pom_has_relative_path[pom] && pom_relative_path[pom] == "") return 0
+    relative_path = pom_has_relative_path[pom] ? pom_relative_path[pom] : "../pom.xml"
+    target = normalized_path(directory_prefix(pom_path[pom]) relative_path)
+    if (path_leaves_repository) return 0
+    if (target != "" && (target in pom_with_path)) return pom_with_path[target]
+    parent_file = (target == "" ? "" : target "/") "pom.xml"
+    return (parent_file in pom_with_path) ? pom_with_path[parent_file] : 0
+}
+function directory_prefix(path) {
+    sub(/[^\/]*$/, "", path)
+    return path
+}
+function normalized_path(path,   segment_count, segments, position, kept_count, kept, result) {
+    path_leaves_repository = 0
+    segment_count = split(path, segments, "/")
+    kept_count = 0
+    for (position = 1; position <= segment_count; position++) {
+        if (segments[position] == "" || segments[position] == ".") continue
+        if (segments[position] == "..") {
+            if (kept_count == 0) {
+                path_leaves_repository = 1
+                return ""
+            }
+            kept_count--
+            continue
+        }
+        kept[++kept_count] = segments[position]
     }
+    result = ""
+    for (position = 1; position <= kept_count; position++) result = result (position > 1 ? "/" : "") kept[position]
+    return result
+}
+function find_parent_chains(   pom, ancestor, length_of_chain, problem) {
+    for (pom = 1; pom <= pom_count; pom++) {
+        if (pom_broken[pom]) continue
+        ancestor = pom
+        length_of_chain = 1
+        chain_member[pom, 1] = pom
+        chain_visit[pom] = pom
+        problem = ""
+        while (ancestor in parent_of) {
+            ancestor = parent_of[ancestor]
+            if (chain_visit[ancestor] == pom) {
+                problem = "its parent POMs form a cycle through " pom_path[ancestor]
+                break
+            }
+            if (length_of_chain >= MAX_PARENT_DEPTH) {
+                problem = "it has more than " MAX_PARENT_DEPTH " parent POMs"
+                break
+            }
+            chain_visit[ancestor] = pom
+            chain_member[pom, ++length_of_chain] = ancestor
+        }
+        chain_length[pom] = length_of_chain
+        chain_top[pom] = ancestor
+        if (problem != "") {
+            pom_in_broken_chain[pom] = 1
+            print tsv_safe(pom_path[pom]) "\t" tsv_safe(problem) > SKIPPED_FILES
+        }
+    }
+}
+function collect_module_coordinates(   coordinates, pom, group) {
+    for (coordinates in pom_with_coordinates) module_coordinates[coordinates] = 1
+    for (pom = 1; pom <= pom_count; pom++) {
+        if (!is_usable(pom) || !resolve(pom, model_group(pom))) continue
+        group = resolved_text
+        if (resolve(pom, pom_artifact[pom])) module_coordinates[group ":" resolved_text] = 1
+    }
+}
+function model_group(pom) {
+    while (pom_group[pom] == "" && (pom in parent_of)) pom = parent_of[pom]
+    return declared_group(pom)
+}
+function model_version(pom) {
+    while (pom_version[pom] == "" && (pom in parent_of)) pom = parent_of[pom]
+    return pom_version[pom] != "" ? pom_version[pom] : pom_parent_version[pom]
+}
+function model_value(pom, field) {
+    if (field == "groupId") looked_up_value = model_group(pom)
+    else if (field == "artifactId") looked_up_value = pom_artifact[pom]
+    else if (field == "version") looked_up_value = model_version(pom)
+    else if (field == "parent.groupId") looked_up_value = pom_parent_group[pom]
+    else if (field == "parent.artifactId") looked_up_value = pom_parent_artifact[pom]
+    else if (field == "parent.version") looked_up_value = pom_parent_version[pom]
+    else return 0
+    return looked_up_value != ""
+}
+function look_up(pom, name,   position, member) {
+    if (name ~ /^(project|pom)\./ && model_value(pom, substr(name, index(name, ".") + 1))) return 1
+    for (position = 1; position <= chain_length[pom]; position++) {
+        member = chain_member[pom, position]
+        if ((member, name) in pom_property) {
+            looked_up_value = pom_property[member, name]
+            return 1
+        }
+    }
+    return model_value(pom, name)
+}
+function resolve(pom, text,   round, result, start, rest, close_at) {
+    text = trim(text)
+    for (round = 0; round < MAX_PROPERTY_EXPANSION_ROUNDS && index(text, "${"); round++) {
+        result = ""
+        while ((start = index(text, "${")) > 0) {
+            rest = substr(text, start + 2)
+            close_at = index(rest, "}")
+            if (close_at < 2 || !look_up(pom, substr(rest, 1, close_at - 1))) return 0
+            result = result substr(text, 1, start - 1) looked_up_value
+            if (length(result) > MAX_PROPERTY_EXPANSION_LENGTH) return 0
+            text = substr(rest, close_at + 1)
+        }
+        text = result text
+        if (length(text) > MAX_PROPERTY_EXPANSION_LENGTH) return 0
+    }
+    resolved_text = text
+    return !index(text, "${")
+}
+function resolved_or_given(pom, text) {
+    return resolve(pom, text) ? resolved_text : trim(text)
+}
+function is_exact_version(version) {
+    return version != "" && !index(version, "${") && !index(version, "[") && !index(version, "]") && !index(version, "(") && !index(version, ")") && !index(version, ",") && version != "LATEST" && version != "RELEASE"
+}
+function exact_version(pom, text) {
+    return (resolve(pom, text) && is_exact_version(resolved_text)) ? resolved_text : ""
+}
+function resolve_entry(pom, entry,   type) {
+    if (!resolve(pom, entry_group[entry]) || resolved_text == "") return 0
+    entry_resolved_group = resolved_text
+    if (!resolve(pom, entry_artifact[entry]) || resolved_text == "") return 0
+    entry_resolved_artifact = resolved_text
+    type = entry_type[entry] == "" ? "jar" : resolved_or_given(pom, entry_type[entry])
+    entry_resolved_type = type
+    entry_resolved_scope = resolved_or_given(pom, entry_scope[entry])
+    entry_management_key = entry_resolved_group ":" entry_resolved_artifact ":" type ":" resolved_or_given(pom, entry_classifier[entry])
+    return 1
+}
+function entry_is_bom_import() {
+    return entry_resolved_scope == "import" && entry_resolved_type == "pom"
+}
+function manage(pom, key, version) {
+    if ((pom, key) in managed_version) return
+    managed_version[pom, key] = version
+    managed_key[pom, ++managed_key_count[pom]] = key
+}
+function compute_managed_versions(pom,   position, member, in_profile, entry) {
+    if (pom in managed_state) return
+    managed_state[pom] = "computing"
+    managed_key_count[pom] = 0
+    external_bom_count[pom] = 0
+    for (position = 1; position <= chain_length[pom]; position++) {
+        member = chain_member[pom, position]
+        for (in_profile = 1; in_profile >= 0; in_profile--) {
+            for (entry = pom_last_entry[member]; entry >= pom_first_entry[member]; entry--) {
+                if (entry_kind[entry] != "managed" || entry_in_profile[entry] != in_profile) continue
+                if (resolve_entry(pom, entry) && !entry_is_bom_import()) manage(pom, entry_management_key, exact_version(pom, entry_version[entry]))
+            }
+        }
+    }
+    for (position = 1; position <= chain_length[pom]; position++) {
+        member = chain_member[pom, position]
+        for (in_profile = 0; in_profile <= 1; in_profile++) {
+            for (entry = pom_first_entry[member]; entry <= pom_last_entry[member]; entry++) {
+                if (entry_kind[entry] != "managed" || entry_in_profile[entry] != in_profile) continue
+                if (resolve_entry(pom, entry) && entry_is_bom_import()) import_bom(pom, entry)
+            }
+        }
+    }
+    managed_state[pom] = "done"
+}
+function import_bom(pom, entry,   coordinates, bom, position) {
+    coordinates = entry_resolved_group ":" entry_resolved_artifact
+    if (!(coordinates in pom_with_coordinates)) {
+        if (coordinates in module_coordinates) return
+        external_bom_count[pom]++
+        external_bom_name[pom, external_bom_count[pom]] = coordinates
+        external_bom_source[pom, external_bom_count[pom]] = pom_path[entry_pom[entry]]
+        external_bom_version[pom, external_bom_count[pom]] = exact_version(pom, entry_version[entry])
+        return
+    }
+    bom = pom_with_coordinates[coordinates]
+    if (bom == pom || !is_usable(bom)) return
+    compute_managed_versions(bom)
+    for (position = 1; position <= managed_key_count[bom]; position++) manage(pom, managed_key[bom, position], managed_version[bom, managed_key[bom, position]])
+}
+function emit_maven_package(coordinates, version,   colon) {
+    colon = index(coordinates, ":")
+    emit_node("package", "Maven", coordinates, version, purl("maven", substr(coordinates, 1, colon - 1) "/" substr(coordinates, colon + 1), version), "true")
+}
+function report_pom(pom,   top, position) {
+    top = chain_top[pom]
+    if (pom_has_external_parent[top]) report_external_parent(top)
+    compute_managed_versions(pom)
+    for (position = 1; position <= external_bom_count[pom]; position++) {
+        SCAN_SOURCE = external_bom_source[pom, position]
+        emit_maven_package(external_bom_name[pom, position], external_bom_version[pom, position])
+    }
+    report_dependencies(pom)
+    report_runtimes(pom)
+}
+function report_external_parent(pom,   coordinates) {
+    coordinates = pom_parent_group[pom] ":" pom_parent_artifact[pom]
+    if (pom_parent_group[pom] == "" || pom_parent_artifact[pom] == "" || index(coordinates, "${") || (coordinates in module_coordinates)) return
+    SCAN_SOURCE = pom_path[pom]
+    emit_maven_package(coordinates, is_exact_version(pom_parent_version[pom]) ? pom_parent_version[pom] : "")
+}
+function report_dependencies(pom,   position, member, in_profile, entry, coordinates, version) {
+    split("", reported_dependency)
+    for (position = 1; position <= chain_length[pom]; position++) {
+        member = chain_member[pom, position]
+        for (in_profile = 1; in_profile >= 0; in_profile--) {
+            for (entry = pom_last_entry[member]; entry >= pom_first_entry[member]; entry--) {
+                if (entry_kind[entry] != "dependency" || entry_in_profile[entry] != in_profile || !resolve_entry(pom, entry)) continue
+                if (entry_management_key in reported_dependency) continue
+                reported_dependency[entry_management_key] = 1
+                coordinates = entry_resolved_group ":" entry_resolved_artifact
+                if (coordinates in module_coordinates) continue
+                if (trim(entry_version[entry]) != "") version = exact_version(pom, entry_version[entry])
+                else if ((pom, entry_management_key) in managed_version) version = managed_version[pom, entry_management_key]
+                else version = ""
+                SCAN_SOURCE = pom_path[member]
+                emit_maven_package(coordinates, version)
+            }
+        }
+    }
+}
+function property_owner(pom, name,   position) {
+    for (position = 1; position <= chain_length[pom]; position++) {
+        if ((chain_member[pom, position], name) in pom_property) return chain_member[pom, position]
+    }
+    return 0
+}
+function resolve_property(pom, name,   owner) {
+    owner = property_owner(pom, name)
+    if (!owner || !resolve(pom, pom_property[owner, name]) || resolved_text == "") return 0
+    SCAN_SOURCE = pom_path[owner]
+    return 1
+}
+function report_runtimes(pom,   position, version) {
+    for (position = 1; position <= JAVA_VERSION_PROPERTY_COUNT; position++) {
+        if (resolve_property(pom, JAVA_VERSION_PROPERTIES[position])) {
+            version = resolved_text
+            if (version ~ /^1\.[0-9]+$/) version = substr(version, 3)
+            emit_node("runtime", "runtime", "java", version, "", "")
+            break
+        }
+    }
+    if (resolve_property(pom, "kotlin.version")) emit_node("runtime", "runtime", "kotlin", resolved_text, "", "")
 }
 AWK
 }
 
-maven_scan() {
-    run_graph_awk "$1" "$MAVEN_SCAN_PROGRAM" "$2"
+maven_scan_all() {
+    KASPER_SKIPPED_FILES="$2" run_graph_awk "" "$MAVEN_SCAN_PROGRAM" "$1"
 }
 
 commit_file_index_program() {
@@ -2180,12 +2465,24 @@ copy_selected_inputs() {
     done <"$WORK_DIR/inputs"
 }
 
+scans_all_manifests_at_once() {
+    declare -F "${1}_scan_all" >/dev/null
+}
+
 scan_manifests() {
-    local graph=$1 ecosystem object size path
+    local graph=$1 sequence ecosystem object size path
     copy_selected_inputs
-    while IFS=$TAB read -r _ _ ecosystem object size path; do
+    for ecosystem in $ECOSYSTEMS; do
+        : >"$WORK_DIR/$ecosystem.manifests"
+    done
+    while IFS=$TAB read -r sequence _ ecosystem object size path; do
         if [ "$size" -gt "$MAX_MANIFEST_BYTES" ]; then
             warn "skipping $path: larger than 20 MB"
+            continue
+        fi
+        if scans_all_manifests_at_once "$ecosystem"; then
+            copy_next_blob "$object" "$size" <&3 >"$WORK_DIR/manifest.$sequence"
+            printf '%s\t%s\n' "$path" "$WORK_DIR/manifest.$sequence" >>"$WORK_DIR/$ecosystem.manifests"
             continue
         fi
         copy_next_blob "$object" "$size" <&3 >"$WORK_DIR/manifest"
@@ -2196,6 +2493,23 @@ scan_manifests() {
         fi
     done <"$WORK_DIR/manifests"
     blob_stream_is_exhausted <&3 || fail "git cat-file --batch printed more objects than requested"
+    scan_ecosystems_at_once "$graph"
+}
+
+scan_ecosystems_at_once() {
+    local graph=$1 ecosystem path message
+    for ecosystem in $ECOSYSTEMS; do
+        [ -s "$WORK_DIR/$ecosystem.manifests" ] || continue
+        : >"$WORK_DIR/skipped"
+        if "${ecosystem}_scan_all" "$WORK_DIR/$ecosystem.manifests" "$WORK_DIR/skipped" >"$WORK_DIR/records" 2>"$WORK_DIR/scan.err"; then
+            cat "$WORK_DIR/records" >>"$graph"
+            while IFS=$TAB read -r path message; do
+                warn "skipping $path ($ecosystem parser): $message"
+            done <"$WORK_DIR/skipped"
+        else
+            warn "skipping every $ecosystem manifest ($ecosystem parser): $(first_line_of "$WORK_DIR/scan.err")"
+        fi
+    done
 }
 
 load_awk_programs() {
@@ -2264,11 +2578,14 @@ $1 == "edge" && NF == 3 {
     edge_child[edge_count] = $3
 }
 END {
+    drop_versionless_nodes_with_a_versioned_twin()
     for (position = 1; position <= node_count; position++) {
+        if (node_dropped[position]) continue
         preferred_id[position] = preferred_technology_id(position)
         nodes_with_preferred_id[preferred_id[position]]++
     }
     for (position = 1; position <= node_count; position++) {
+        if (node_dropped[position]) continue
         if (nodes_with_preferred_id[preferred_id[position]] > 1) technology_id[position] = merge_key_technology_id(position)
         else technology_id[position] = preferred_id[position]
     }
@@ -2276,11 +2593,21 @@ END {
         if (!(edge_parent[position] in node_position) || !(edge_child[position] in node_position)) continue
         parent = node_position[edge_parent[position]]
         child = node_position[edge_child[position]]
-        if (parent == child) continue
+        if (parent == child || node_dropped[parent] || node_dropped[child]) continue
         print technology_id[parent] "\t" technology_id[child] > edges_file
     }
     for (position = 1; position <= node_count; position++) {
+        if (node_dropped[position]) continue
         print technology_id[position] "\t" node_kind[position] "\t" node_ecosystem[position] "\t" node_name[position] "\t" node_version[position] "\t" node_purl[position] "\t" node_direct[position] "\t" node_source[position] > nodes_file
+    }
+}
+function drop_versionless_nodes_with_a_versioned_twin(   position, name_key) {
+    for (position = 1; position <= node_count; position++) {
+        if (node_version[position] != "") versioned_name[node_kind[position] "\037" node_ecosystem[position] "\037" node_name[position]] = 1
+    }
+    for (position = 1; position <= node_count; position++) {
+        name_key = node_kind[position] "\037" node_ecosystem[position] "\037" node_name[position]
+        node_dropped[position] = node_ecosystem[position] == "Maven" && node_version[position] == "" && (name_key in versioned_name)
     }
 }
 function merge_direct(first, second) {

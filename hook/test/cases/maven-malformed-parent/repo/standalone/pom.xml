@@ -1,0 +1,13 @@
+<project>
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.other</groupId>
+  <artifactId>standalone</artifactId>
+  <version>5.0</version>
+  <dependencies>
+    <dependency>
+      <groupId>org.other</groupId>
+      <artifactId>tool</artifactId>
+      <version>0.9</version>
+    </dependency>
+  </dependencies>
+</project>

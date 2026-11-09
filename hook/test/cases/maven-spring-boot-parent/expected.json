@@ -1,0 +1,9 @@
+{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"2ca33467cc266d99fb18d55ed3eac12d2a6aa747"},"technologies":[
+{"id":"pkg:maven/org.postgresql/postgresql","kind":"package","ecosystem":"Maven","name":"org.postgresql:postgresql","purl":"pkg:maven/org.postgresql/postgresql","direct":true,"source":"web/pom.xml"},
+{"id":"pkg:maven/org.projectlombok/lombok","kind":"package","ecosystem":"Maven","name":"org.projectlombok:lombok","purl":"pkg:maven/org.projectlombok/lombok","direct":true,"source":"pom.xml"},
+{"id":"pkg:maven/org.springframework.boot/spring-boot-starter-data-jpa","kind":"package","ecosystem":"Maven","name":"org.springframework.boot:spring-boot-starter-data-jpa","purl":"pkg:maven/org.springframework.boot/spring-boot-starter-data-jpa","direct":true,"source":"web/pom.xml"},
+{"id":"pkg:maven/org.springframework.boot/spring-boot-starter-parent@3.2.0","kind":"package","ecosystem":"Maven","name":"org.springframework.boot:spring-boot-starter-parent","version":"3.2.0","purl":"pkg:maven/org.springframework.boot/spring-boot-starter-parent@3.2.0","direct":true,"source":"pom.xml"},
+{"id":"pkg:maven/org.springframework.boot/spring-boot-starter-test","kind":"package","ecosystem":"Maven","name":"org.springframework.boot:spring-boot-starter-test","purl":"pkg:maven/org.springframework.boot/spring-boot-starter-test","direct":true,"source":"pom.xml"},
+{"id":"pkg:maven/org.springframework.boot/spring-boot-starter-web","kind":"package","ecosystem":"Maven","name":"org.springframework.boot:spring-boot-starter-web","purl":"pkg:maven/org.springframework.boot/spring-boot-starter-web","direct":true,"source":"web/pom.xml"},
+{"id":"runtime:java@21","kind":"runtime","ecosystem":"runtime","name":"java","version":"21","source":"pom.xml"}
+]}

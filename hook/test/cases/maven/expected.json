@@ -4,6 +4,10 @@
 {"id":"pkg:maven/com.google.guava/guava@33.1.0-jre","kind":"package","ecosystem":"Maven","name":"com.google.guava:guava","version":"33.1.0-jre","purl":"pkg:maven/com.google.guava/guava@33.1.0-jre","direct":true,"source":"module/pom.xml"},
 {"id":"pkg:maven/junit/junit@4.13.2","kind":"package","ecosystem":"Maven","name":"junit:junit","version":"4.13.2","purl":"pkg:maven/junit/junit@4.13.2","direct":true,"source":"pom.xml"},
 {"id":"pkg:maven/org.apache.commons/commons-lang3@3.14.0","kind":"package","ecosystem":"Maven","name":"org.apache.commons:commons-lang3","version":"3.14.0","purl":"pkg:maven/org.apache.commons/commons-lang3@3.14.0","direct":true,"source":"module/pom.xml"},
+{"id":"pkg:maven/org.profile/only-in-profile@1.0","kind":"package","ecosystem":"Maven","name":"org.profile:only-in-profile","version":"1.0","purl":"pkg:maven/org.profile/only-in-profile@1.0","direct":true,"source":"module/pom.xml"},
+{"id":"pkg:maven/org.springframework.boot/spring-boot-starter-parent@3.2.4","kind":"package","ecosystem":"Maven","name":"org.springframework.boot:spring-boot-starter-parent","version":"3.2.4","purl":"pkg:maven/org.springframework.boot/spring-boot-starter-parent@3.2.4","direct":true,"source":"pom.xml"},
+{"id":"pkg:maven/org.springframework.boot/spring-boot-starter-web","kind":"package","ecosystem":"Maven","name":"org.springframework.boot:spring-boot-starter-web","purl":"pkg:maven/org.springframework.boot/spring-boot-starter-web","direct":true,"source":"pom.xml"},
+{"id":"pkg:maven/org.unknown/unresolved","kind":"package","ecosystem":"Maven","name":"org.unknown:unresolved","purl":"pkg:maven/org.unknown/unresolved","direct":true,"source":"pom.xml"},
 {"id":"runtime:java@17","kind":"runtime","ecosystem":"runtime","name":"java","version":"17","source":"pom.xml"},
 {"id":"runtime:java@21","kind":"runtime","ecosystem":"runtime","name":"java","version":"21","source":"module/pom.xml"}
 ]}
