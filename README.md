@@ -114,7 +114,8 @@ Supported project types:
 | Python | `requirements*.txt` | exactly pinned `name==version` lines, names normalised per PEP 503 |
 | Maven | `pom.xml` | direct dependencies with `${property}` resolution, and the Java version as runtime `java` |
 
-See [coverage.md](coverage.md) for the limits of each type, what isn't supported yet, and an
+The contract every hook version must keep (modes, configuration, output, exit codes) is in
+[hook/INTERFACE.md](hook/INTERFACE.md). See [coverage.md](coverage.md) for the limits of each type, what isn't supported yet, and an
 estimate of the share of projects the script covers.
 
 Configuration: the token comes from `git config kasper.token`, else `KASPER_TOKEN`; the author email
