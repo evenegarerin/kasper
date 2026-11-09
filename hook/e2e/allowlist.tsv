@@ -2,4 +2,6 @@
 # Columns (tab-separated): repo id (or * for every repo), type, ecosystem,
 # subject, detail, reason. Fields 1-5 match the difference report exactly;
 # * is a wildcard. Every entry must still match something, else the test fails.
-socket-io	warning	-	skipping packages/engine.io/examples/latency/package-lock.json (npm parser): unsupported lockfileVersion 1 (no "packages" map)	-	lockfile v1 (npm 5/6) has no "packages" map; the hook supports v2/v3 only and says so (arborist reads v1, so the oracle would expect its packages)
+bun	warning	-	skipping test/cli/install/migration/yarn-berry/malformed/yarn.lock (yarn parser): entry "no-deps@npm:^1.0.0" has no resolution	-	a deliberately malformed bun test fixture (an entry without resolution); @yarnpkg/parsers reads it, but without a resolution neither the hook nor the oracle can name the package, so the hook skips the file with a warning
+bun	extra	npm	n/o*@1.0.0	direct=false	npm arborist test fixture (external-link--root) whose link targets live outside the project (../m/node_modules/n/o); the npm v2 parser treats any path with node_modules/ as installed and names it after the path, arborist sees a link target
+bun	direct	npm	k@1.0.0	expected=true got=false	same fixture: the link target ../i/j depends on k at ../i/node_modules/k; the npm v2 parser walks up node_modules segments only, not plain parent directories outside the project

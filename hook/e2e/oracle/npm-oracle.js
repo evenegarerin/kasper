@@ -1,6 +1,6 @@
 // npm oracle for the Kasper hook e2e test.
 //
-//   node npm-oracle.js <repo dir> <package-lock.json path>...
+//   node npm-oracle.js <repo dir> <package-lock.json or npm-shrinkwrap.json path>...
 //
 // Loads each lockfile with @npmcli/arborist's loadVirtual, the code npm itself
 // uses to build its dependency tree from a lockfile (the copy bundled with the
@@ -20,6 +20,8 @@
 //   unless that node is a link or missing.
 // Only the lockfile is copied into a scratch directory, so arborist sees
 // exactly what the hook sees (the root comes from the lockfile's "" entry).
+// A v1 lockfile has no "" entry: the package.json beside it is copied too,
+// and without one no package is known to be direct (direct is left empty).
 'use strict'
 
 const fs = require('fs')
@@ -36,6 +38,10 @@ async function scan (repo, manifest, out) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'npm-oracle-'))
   try {
     fs.copyFileSync(path.join(repo, manifest), path.join(scratch, 'package-lock.json'))
+    const legacy = !JSON.parse(fs.readFileSync(path.join(repo, manifest), 'utf8')).packages
+    const packageJson = path.join(repo, path.dirname(manifest), 'package.json')
+    const directIsKnown = !legacy || fs.existsSync(packageJson)
+    if (legacy && directIsKnown) fs.copyFileSync(packageJson, path.join(scratch, 'package.json'))
     const tree = await new Arborist({ path: scratch }).loadVirtual()
     const direct = new Map()
     const edges = new Set()
@@ -62,7 +68,7 @@ async function scan (repo, manifest, out) {
     }
     for (const [id, isDirect] of direct) {
       const at = id.lastIndexOf('@')
-      out.push(`node\tpackage\tnpm\t${id.slice(0, at)}\t${id.slice(at + 1)}\t${isDirect}\t${manifest}`)
+      out.push(`node\tpackage\tnpm\t${id.slice(0, at)}\t${id.slice(at + 1)}\t${directIsKnown ? isDirect : ''}\t${manifest}`)
     }
     for (const edge of edges) out.push(`edge\tnpm\t${edge}\t${manifest}`)
     if (versionless) process.stderr.write(`npm oracle: ${manifest}: ${versionless} installed node(s) without a version ignored\n`)

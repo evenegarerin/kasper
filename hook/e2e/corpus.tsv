@@ -17,3 +17,10 @@ petclinic	maven	https://github.com/spring-projects/spring-petclinic	500158f73241
 guava	maven	https://github.com/google/guava	ed0921b633d73d5a1d32c8c147784ca7add48757	multi-module, ${project.version} deps, versions from parent properties (unresolvable by design)
 openapi-generator	maven	https://github.com/OpenAPITools/openapi-generator	47df6d38bba64a7f83da6d76946efa85b1984eec	hundreds of generated sample poms with in-pom ${...} version properties, plus npm, Go and requirements samples
 commons-lang	maven	https://github.com/apache/commons-lang	e547d704b21a1b10a2dae0158f7288d7afa4d064	commons-parent child, versions from own properties, maven.compiler.release
+react	yarn	https://github.com/facebook/react	d71b537241d26861df496413db2142c7ba192c25	yarn classic v1 with workspaces (packages/*), plus dozens of fixture projects with their own yarn.lock / package-lock.json
+jest	yarn	https://github.com/jestjs/jest	72614448ecb9d16c58d6474b3091247c14a5c090	yarn berry (lockfile v8) with many workspaces, builtin compat patches, npm: aliases
+vite	pnpm	https://github.com/vitejs/vite	db8b1190abbb7e30aad0055f97dde02d7ed504c7	pnpm lockfile v9 monorepo: importers, snapshots with peer suffixes, link: workspaces, file: packages
+vite-v4	pnpm	https://github.com/vitejs/vite	3b47e34af89b8220c0aeb119f813e8315e98668e	pnpm lockfile v6.0 (vite 4.4.0): /name@version(peer) keys, importers with specifier/version
+vite-v3	pnpm	https://github.com/vitejs/vite	b8c625cec4db938032ad754c7095bd246a4698ee	pnpm lockfile v5.4 (vite 3.0.0): /name/version_peer keys, importers with specifiers
+bun	bun	https://github.com/oven-sh/bun	2596ac5d391d47804c93a42bdbe615804aa62387	bun.lock v1 with workspaces, nested install paths, many test projects
+elysia	bun	https://github.com/elysiajs/elysia	1cf5ce15dc4de23a96c769b5500a8d6fac8a8373	single-project bun.lock v1

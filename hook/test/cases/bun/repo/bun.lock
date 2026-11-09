@@ -1,5 +1,5 @@
 {
-  "lockfileVersion": 1,
+  "lockfileVersion": 3,
   // workspaces of the project, with trailing commas as bun writes them
   "workspaces": {
     "": {

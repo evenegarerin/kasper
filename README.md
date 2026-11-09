@@ -45,7 +45,7 @@ just test             # backend, frontend and hook tests
 just hook-test        # hook script tests (hook/test/cases) with the host's bash and awk
 just hook-test-portable  # the same under bash 3.2 with busybox awk and mawk (Docker)
 just hook-lint        # shellcheck the hook scripts (Docker)
-just hook-e2e         # end-to-end: hook scans of pinned real repos vs. npm/Go/pip/Maven tooling (network + Docker, slow)
+just hook-e2e         # end-to-end: hook scans of pinned real repos vs. npm/yarn/pnpm/bun/Go/pip/Maven tooling (network + Docker, slow)
 just hook-release     # copy hook/v1/script.sh to dist/hook/v1/script.sh, print the snippet hash
 just hook-hash        # print the snippet hash of dist/hook/v1/script.sh
 just down             # stop Docker services (data is kept)
@@ -116,7 +116,10 @@ Supported project types:
 
 | Ecosystem | File | What is reported |
 |---|---|---|
-| npm | `package-lock.json` (lockfile v2/v3) | all installed packages, direct vs. transitive, `dependsOn` edges resolved through nested `node_modules` |
+| npm | `package-lock.json`, `npm-shrinkwrap.json` (lockfile v1 with the `package.json` beside it, v2, v3) | all installed packages, direct vs. transitive, `dependsOn` edges resolved through nested `node_modules` |
+| yarn | `yarn.lock` (classic v1, berry v2+) | all locked packages, direct when the root or a workspace `package.json` declares them, `dependsOn` edges to the locked entry each range resolves to |
+| pnpm | `pnpm-lock.yaml` (lockfile v5.x, v6, v9) | all locked packages, direct from the importers, `dependsOn` edges including peer-resolved variants |
+| bun | `bun.lock` (text lockfile) | all locked packages, direct from the workspaces, `dependsOn` edges resolved through the install paths |
 | Go | `go.mod` | required modules (`// indirect` = transitive, Go's own rule), `replace` directives applied (a local-path replacement keeps the module without a version), and the `go` directive as runtime `go` |
 | Python | `requirements*.txt` | exactly pinned `name==version` lines, names normalised per PEP 503 |
 | Maven | `pom.xml` | direct dependencies with `${property}` resolution, and the Java version as runtime `java` |
@@ -154,12 +157,15 @@ be scanned, 2 on a usage error. Pipe the output into `python3 -m json.tool` or `
 
 Adding an ecosystem means adding two functions to the script, `<name>_detect` (prints the file paths
 it handles, matched by file name) and `<name>_scan <path> <file>` (prints graph records), and adding
-`<name>` to `ECOSYSTEMS`. The project rule `.claude/rules/hook-script.md` applies: the script has a
+`<name>` to `ECOSYSTEMS`. An optional `<name>_inputs` selects extra files a scan needs (yarn and npm
+v1 read `package.json` files); they are read in the same batch and passed via `collect_selected_inputs`.
+The project rule `.claude/rules/hook-script.md` applies: the script has a
 single header comment and no other comments.
 
-**End-to-end test.** `just hook-e2e [<repo id | npm | gomod | requirements | maven>]` runs user mode
+**End-to-end test.** `just hook-e2e [<repo id | npm | yarn | pnpm | bun | gomod | requirements | maven>]` runs user mode
 on real open-source repositories pinned to fixed commits in `hook/e2e/corpus.tsv` and compares the
-result with each ecosystem's own tooling in pinned Docker images: npm's arborist, `go mod edit -json`,
+result with each ecosystem's own tooling in pinned Docker images: npm's arborist, `@yarnpkg/lockfile` and `@yarnpkg/parsers` for yarn, `js-yaml` for pnpm,
+`jsonc-parser` for bun, `go mod edit -json`,
 pip's requirements parser and Maven's model reader and interpolator. It also checks that the JSON is
 valid with canonical purls, that two runs are byte-identical, the run time, and that bash 3.2 with
 busybox awk and mawk print the same bytes. Deliberate differences are listed with a reason in

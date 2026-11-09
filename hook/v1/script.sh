@@ -1197,7 +1197,6 @@ function reference_protocol(reference) {
     return has_protocol(reference) ? substr(reference, 1, index(reference, ":") - 1) : ""
 }
 function classify_entry(entry,   locator, name_length, reference, protocol, alias) {
-    if (entry_version[entry] == "") fail("entry " entry_label[entry] " has no version")
     if (is_berry) {
         locator = entry_resolution[entry]
         name_length = package_name_length(locator)
@@ -1619,7 +1618,7 @@ function json_scalar_read(parent, type, value,   role) {
 }
 function json_input_finished(   position, key, workspace, name_length, version, project, dependency) {
     if (lockfile_version == "") fail("no lockfileVersion")
-    if (lockfile_version != "0" && lockfile_version != "1") fail("unsupported lockfileVersion " lockfile_version)
+    if (lockfile_version !~ /^[0-3]$/) fail("unsupported lockfileVersion " lockfile_version)
     for (position = 1; position <= package_count; position++) {
         key = package_key[position]
         name_length = package_name_length(package_ident[key])

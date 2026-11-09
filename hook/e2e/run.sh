@@ -14,6 +14,10 @@
 #      pinned Docker images (hook/e2e/oracle/*; results are cached per commit
 #      and oracle version):
 #        npm    @npmcli/arborist loadVirtual (bundled with the image's npm)
+#        yarn   @yarnpkg/lockfile (classic) and @yarnpkg/parsers parseSyml
+#               (berry), workspaces matched with minimatch
+#        pnpm   js-yaml
+#        bun    jsonc-parser
 #        Go     go mod edit -json
 #        PyPI   pip-requirements-parser + packaging
 #        Maven  MavenXpp3Reader + Maven's model interpolator
@@ -51,6 +55,7 @@ node_image="node:22.21.1-alpine3.22"
 go_image="golang:1.25.4-alpine3.22"
 maven_image="maven:3.9.11-eclipse-temurin-21-alpine"
 python_image="kasper-hook-e2e-python:1"
+node_oracle_image="kasper-hook-e2e-node:1"
 portable_image="kasper-hook-portability:bash-3.2.57"
 
 # The fetched repositories and the script must not see the user's git config
@@ -103,7 +108,7 @@ while IFS=$'\t' read -r id ecosystem url sha notes; do
   fi
 done <"$e2e/corpus.tsv"
 [ "${#corpus[@]}" -gt 0 ] || {
-  say "no corpus entry matches '$filter' (use a repo id or npm, gomod, requirements, maven)"
+  say "no corpus entry matches '$filter' (use a repo id or npm, yarn, pnpm, bun, gomod, requirements, maven)"
   exit 2
 }
 
@@ -115,6 +120,7 @@ prepare_images() {
     docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
   done
   docker build -q -t "$python_image" -f "$e2e/oracle/python.Dockerfile" "$e2e/oracle" >/dev/null
+  docker build -q -t "$node_oracle_image" -f "$e2e/oracle/node.Dockerfile" "$e2e/oracle" >/dev/null
   if [ "$portable" = 1 ]; then
     printf 'FROM bash:3.2.57\nRUN apk add --no-cache git mawk\n' | docker build -q -t "$portable_image" - >/dev/null
   fi
@@ -125,6 +131,7 @@ oracle_version() {
   {
     printf '%s\n' "$node_image" "$go_image" "$maven_image"
     docker image inspect -f '{{.Id}}' "$python_image"
+    docker image inspect -f '{{.Id}}' "$node_oracle_image"
     cat "$e2e/oracle/"*
   } | sha256sum | cut -c1-16
 }
@@ -137,10 +144,15 @@ clone_commit() { # <dir> <url> <sha>
     git -C "$1" init -q &&
     git -C "$1" remote add origin "$2" &&
     git -C "$1" fetch -q --depth 1 --filter=blob:none origin "$3" </dev/null &&
-    # Checking out only the manifests downloads exactly the blobs the hook
-    # and the oracles read, in one batch.
-    git -C "$1" sparse-checkout set --no-cone 'package-lock.json' 'go.mod' 'requirements*.txt' 'pom.xml' &&
-    git -C "$1" -c advice.detachedHead=false checkout -q --detach "$3" </dev/null
+    check_out_manifests "$1" "$3"
+}
+
+# Checking out only the manifests downloads exactly the blobs the hook and
+# the oracles read, in one batch. Cached clones get the current patterns too.
+check_out_manifests() { # <dir> <sha>
+  git -C "$1" sparse-checkout set --no-cone 'package-lock.json' 'npm-shrinkwrap.json' 'yarn.lock' 'pnpm-lock.yaml' \
+    'bun.lock' 'package.json' 'go.mod' 'requirements*.txt' 'pom.xml' </dev/null 2>/dev/null &&
+    git -C "$1" -c advice.detachedHead=false checkout -q --detach "$2" </dev/null
 }
 
 fetch_repo() { # <id> <url> <sha>
@@ -153,15 +165,18 @@ fetch_repo() { # <id> <url> <sha>
       rm -rf "$dir"
       return 1
     fi
+  else
+    check_out_manifests "$dir" "$sha" || return 1
   fi
   git -C "$dir" config user.email "$e2e_email"
 }
 
 # Prints "<ecosystem>\t<path>" for every manifest of the commit, using the
 # hook's documented rules: regular files (no symlinks) named package-lock.json,
-# go.mod, requirements*.txt or pom.xml, outside the excluded directories
-# (dependency, virtualenv, cache and fixture directories) and not named like
-# a secret.
+# npm-shrinkwrap.json, yarn.lock, pnpm-lock.yaml, bun.lock, go.mod,
+# requirements*.txt or pom.xml, outside the excluded directories (dependency,
+# virtualenv, cache and fixture directories) and not named like a secret.
+# Every package.json passing the same rules is listed as "package-json".
 list_manifests() { # <repo dir>
   git -C "$1" ls-tree -r -z --full-tree HEAD | tr '\n\0' '\001\n' | awk -F'\t' '
     BEGIN {
@@ -180,7 +195,11 @@ list_manifests() { # <repo dir>
       }
       name = part[count]
       if (tolower(name) ~ /^(\.env.*|\.npmrc|\.pypirc|\.netrc|\.git-credentials|\.dockercfg|\.htpasswd|credentials.*|secrets?(\..*)?|.*\.(pem|key|p12|pfx|jks|keystore|kdbx))$/) next
-      if (name == "package-lock.json") print "npm\t" path
+      if (name == "package-lock.json" || name == "npm-shrinkwrap.json") print "npm\t" path
+      else if (name == "yarn.lock") print "yarn\t" path
+      else if (name == "pnpm-lock.yaml") print "pnpm\t" path
+      else if (name == "bun.lock") print "bun\t" path
+      else if (name == "package.json") print "package-json\t" path
       else if (name == "go.mod") print "gomod\t" path
       else if (name ~ /^requirements.*\.txt$/) print "requirements\t" path
       else if (name == "pom.xml") print "maven\t" path
@@ -189,12 +208,16 @@ list_manifests() { # <repo dir>
 
 # --- Oracles --------------------------------------------------------------
 
-run_oracle() { # <ecosystem> <repo dir> <paths...>; records on stdout
-  local ecosystem=$1 repo=$2
-  shift 2
+run_oracle() { # <ecosystem> <repo dir> <package.json list> <paths...>; records on stdout
+  local ecosystem=$1 repo=$2 package_json_list=$3
+  shift 3
   local mounts=(-v "$e2e/oracle:/oracle:ro" -v "$repo:/repo:ro")
   case "$ecosystem" in
     npm) docker_run "${mounts[@]}" "$node_image" node /oracle/npm-oracle.js /repo "$@" ;;
+    yarn | pnpm | bun)
+      docker_run "${mounts[@]}" -v "$package_json_list:/package-json.txt:ro" "$node_oracle_image" \
+        node /oracle/js-lockfile-oracle.js "$ecosystem" /repo /package-json.txt "$@"
+      ;;
     gomod)
       mkdir -p "$cache/go-build"
       docker_run "${mounts[@]}" -v "$cache/go-build:/gocache" -e GOCACHE=/gocache -e GOTOOLCHAIN=local -w /tmp \
@@ -212,15 +235,16 @@ expected_records() { # <id> <repo dir> <manifests file> <out dir>; writes expect
   local id=$1 repo=$2 manifests=$3 out=$4 ecosystem key cached paths
   : >"$out/expected.raw"
   : >"$out/oracle.log"
-  for ecosystem in npm gomod requirements maven; do
+  awk -F'\t' '$1 == "package-json" { print $2 }' "$manifests" >"$out/package-json.txt"
+  for ecosystem in npm yarn pnpm bun gomod requirements maven; do
     mapfile -t paths < <(awk -F'\t' -v e="$ecosystem" '$1 == e { print $2 }' "$manifests")
     [ "${#paths[@]}" -gt 0 ] || continue
-    key=$( (printf '%s\n' "$id" "$(git -C "$repo" rev-parse HEAD)" "$oracle_key" "${paths[@]}") | sha256sum | cut -c1-16)
+    key=$( (printf '%s\n' "$id" "$(git -C "$repo" rev-parse HEAD)" "$oracle_key" "${paths[@]}" && cat "$out/package-json.txt") | sha256sum | cut -c1-16)
     cached="$cache/oracle/$id.$ecosystem.$key"
     if [ ! -f "$cached.tsv" ]; then
       mkdir -p "$cache/oracle"
       rm -f "$cache/oracle/$id.$ecosystem."*
-      if ! run_oracle "$ecosystem" "$repo" "${paths[@]}" >"$cached.tmp" 2>"$cached.log"; then
+      if ! run_oracle "$ecosystem" "$repo" "$out/package-json.txt" "${paths[@]}" >"$cached.tmp" 2>"$cached.log"; then
         cat "$cached.log" >>"$out/oracle.log"
         say "  $ecosystem oracle failed:"
         sed 's/^/    /' "$cached.log" | tail -20 >&2
@@ -382,8 +406,8 @@ test_repo() { # <corpus line>
   fetch_repo "$id" "$url" "$sha" || { say "== $id: fetching $url at $sha failed"; return 1; }
   manifests="$out/manifests.tsv"
   list_manifests "$repo" >"$manifests" || { say "== $id: listing the manifests failed"; return 1; }
-  summary=$(awk -F'\t' '{ n[$1]++ } END { for (e in n) printf "%s%s:%d", (s++ ? " " : ""), e, n[e] }' "$manifests")
-  say "== $id (${sha:0:12}, $ecosystem): $(wc -l <"$manifests") manifests [${summary}]"
+  summary=$(awk -F'\t' '$1 != "package-json" { n[$1]++ } END { for (e in n) printf "%s%s:%d", (s++ ? " " : ""), e, n[e] }' "$manifests")
+  say "== $id (${sha:0:12}, $ecosystem): $(grep -vc '^package-json' "$manifests") manifests [${summary}]"
 
   if ! expected_records "$id" "$repo" "$manifests" "$out"; then
     run_problem "oracle failed (see $out/oracle.log)"
