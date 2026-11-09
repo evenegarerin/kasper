@@ -6,7 +6,8 @@ estimate of how many projects that covers.
 ## Supported project types
 
 Manifests are found anywhere in the pushed commit, so monorepos work, except under
-`node_modules`, `vendor`, `.git`, `testdata` and `test/fixtures` directories.
+`node_modules`, `bower_components`, `jspm_packages`, `vendor`, `third_party`, `Pods`, `Carthage`, `.yarn`, `.venv`, `venv`, `site-packages`, `__pycache__`, `.git`, `testdata`, `__fixtures__`, `test/fixtures`, `tests/fixtures` and `spec/fixtures` directories. Independent of any manifest pattern,
+files that look like secrets (`.env*`, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `.dockercfg`, `.htpasswd`, `credentials*`, `secret`/`secrets` with any extension, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.kdbx`; matched on the file name, ignoring case) are never read.
 
 | Ecosystem | File (matched by name) | Reported | Not reported |
 |---|---|---|---|

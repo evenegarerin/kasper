@@ -6,3 +6,5 @@ expect_uploads=2
 expect_branches="main release"
 expect_no_stderr=1
 expect_ls_tree_calls=1
+
+expect_batch_reads=1

@@ -14,10 +14,17 @@
 # What it reads: for every pushed ref whose remote side is a branch
 # (refs/heads/*, whatever the local side is; tags, other remote refs and
 # deletions are skipped) it reads the files of the pushed commit itself
-# through `git ls-tree` and `git cat-file`, never the working tree, so
-# uncommitted changes are ignored. A commit pushed to several branches is
-# scanned once. Manifests in subdirectories are found too; files under
-# node_modules, vendor, .git, testdata and test/fixtures directories are not.
+# through `git ls-tree` and one `git cat-file --batch` per commit, never the
+# working tree, so uncommitted changes are ignored. Only the selected
+# manifests are read (a partial clone fetches just those). A commit pushed to
+# several branches is scanned once. Manifests in subdirectories are found too;
+# files under node_modules, bower_components, jspm_packages, vendor,
+# third_party, Pods, Carthage, .yarn, .venv, venv, site-packages, __pycache__,
+# .git, testdata, __fixtures__, test/fixtures, tests/fixtures and
+# spec/fixtures directories are not. Files whose name looks like a secret
+# (.env*, .npmrc, .pypirc, .netrc, .git-credentials, .dockercfg, .htpasswd,
+# credentials*, secret or secrets with any extension, *.pem, *.key, *.p12,
+# *.pfx, *.jks, *.keystore, *.kdbx; any case) are never read.
 #
 # Project types it recognises:
 #     npm      package-lock.json (lockfile v2/v3, direct and transitive)
@@ -28,7 +35,9 @@
 #
 # What it sends: one JSON document per pushed branch (schema scan-v1: remote
 # URL without any user:password@ part, branch, commit, author email and the
-# technology graph), POSTed to
+# technology graph; a node's id is its purl, runtime:<name>@<version>, or
+# <kind>:<ecosystem>:<name>@<version> when a purl does not identify it, and
+# nodes are sorted by id), POSTed to
 #     $KASPER_URL/api/v1/scans
 # with the token as a Bearer credential. Nothing else leaves the machine.
 # A scan larger than the server's 5 MB limit is not sent; that only prints a
@@ -145,7 +154,7 @@ select_pushed_branches() {
 
 require_tools() {
     local tool
-    for tool in "$@" git awk sed sort tr cut mktemp uname; do
+    for tool in "$@" git awk sed sort tr cut mktemp uname dd; do
         command -v "$tool" >/dev/null 2>&1 || fail "$tool is required but was not found on PATH"
     done
 }
@@ -1064,15 +1073,17 @@ commit_file_index_program() {
 BEGIN {
     FS = "\t"
     CONTROL_CHARACTER_PATTERN = "[" sprintf("%c", 1) "-" sprintf("%c", 31) sprintf("%c", 127) "]"
-    split("node_modules vendor .git testdata", excluded_names, " ")
+    split("node_modules vendor .git testdata bower_components jspm_packages third_party .venv venv site-packages __pycache__ Pods Carthage .yarn __fixtures__", excluded_names, " ")
     for (position in excluded_names) excluded_directory[excluded_names[position]] = 1
+    split("test tests spec", fixture_parent_names, " ")
+    for (position in fixture_parent_names) fixture_parent_directory[fixture_parent_names[position]] = 1
 }
 NF != 2 || $2 ~ CONTROL_CHARACTER_PATTERN {
     next
 }
 {
     split($1, metadata, " ")
-    if (metadata[2] != "blob" || metadata[1] == "120000" || in_excluded_directory($2)) next
+    if (metadata[2] != "blob" || metadata[1] == "120000" || in_excluded_directory($2) || is_secret_file($2)) next
     file_count++
     printf "%d\t%s\t%s\n", file_count, $2, metadata[3]
 }
@@ -1080,9 +1091,13 @@ function in_excluded_directory(path,   segments, segment_count, position) {
     segment_count = split(path, segments, "/")
     for (position = 1; position < segment_count; position++) {
         if (segments[position] in excluded_directory) return 1
-        if (segments[position] == "test" && position + 1 < segment_count && segments[position + 1] == "fixtures") return 1
+        if ((segments[position] in fixture_parent_directory) && position + 1 < segment_count && segments[position + 1] == "fixtures") return 1
     }
     return 0
+}
+function is_secret_file(path,   segments, segment_count) {
+    segment_count = split(path, segments, "/")
+    return tolower(segments[segment_count]) ~ /^(\.env.*|\.npmrc|\.pypirc|\.netrc|\.git-credentials|\.dockercfg|\.htpasswd|credentials.*|secrets?(\..*)?|.*\.(pem|key|p12|pfx|jks|keystore|kdbx))$/
 }
 AWK
 }
@@ -1132,24 +1147,54 @@ find_manifests() {
         fail "cannot read the pushed commit: $(first_line_of "$WORK_DIR/git.err")"
 }
 
-scan_commit() {
-    local commit=$1 graph=$2 ecosystem object size path
-    : >"$graph.partial"
-    list_commit_files "$commit"
-    find_manifests
+read_manifest_blobs() {
+    awk -v limit="$MAX_MANIFEST_BYTES" 'BEGIN { FS = "\t" } $5 <= limit + 0 { print $4 }' "$WORK_DIR/manifests" >"$WORK_DIR/blob-objects"
+    : >"$WORK_DIR/blobs"
+    [ -s "$WORK_DIR/blob-objects" ] || return 0
+    git cat-file --batch <"$WORK_DIR/blob-objects" >"$WORK_DIR/blobs" 2>"$WORK_DIR/git.err" ||
+        fail "git cat-file --batch failed: $(first_line_of "$WORK_DIR/git.err")"
+}
+
+copy_next_blob() {
+    local object=$1 size=$2 header separator
+    IFS= read -r header || fail "git cat-file --batch ended before object $object"
+    [ "$header" = "$object blob $size" ] || fail "cannot read object $object: git cat-file --batch printed: $header"
+    if [ "$size" -gt 0 ]; then
+        dd bs="$size" count=1 2>/dev/null || fail "cannot copy object $object from the git cat-file --batch output"
+    fi
+    IFS= read -r separator || fail "git cat-file --batch output ended inside object $object"
+    [ -z "$separator" ] || fail "git cat-file --batch output is longer than expected for object $object"
+}
+
+blob_stream_is_exhausted() {
+    local leftover=""
+    ! IFS= read -r leftover && [ -z "$leftover" ]
+}
+
+scan_manifests() {
+    local graph=$1 ecosystem object size path
     while IFS=$TAB read -r _ _ ecosystem object size path; do
         if [ "$size" -gt "$MAX_MANIFEST_BYTES" ]; then
             warn "skipping $path: larger than 20 MB"
             continue
         fi
-        git cat-file blob "$object" </dev/null >"$WORK_DIR/manifest" 2>"$WORK_DIR/git.err" ||
-            fail "git cat-file blob $object failed: $(first_line_of "$WORK_DIR/git.err")"
+        copy_next_blob "$object" "$size" <&3 >"$WORK_DIR/manifest"
         if "${ecosystem}_scan" "$path" "$WORK_DIR/manifest" >"$WORK_DIR/records" 2>"$WORK_DIR/scan.err"; then
-            cat "$WORK_DIR/records" >>"$graph.partial"
+            cat "$WORK_DIR/records" >>"$graph"
         else
             warn "skipping $path ($ecosystem parser): $(first_line_of "$WORK_DIR/scan.err")"
         fi
     done <"$WORK_DIR/manifests"
+    blob_stream_is_exhausted <&3 || fail "git cat-file --batch printed more objects than requested"
+}
+
+scan_commit() {
+    local commit=$1 graph=$2
+    : >"$graph.partial"
+    list_commit_files "$commit"
+    find_manifests
+    read_manifest_blobs
+    scan_manifests "$graph.partial" 3<"$WORK_DIR/blobs"
     mv "$graph.partial" "$graph"
 }
 
@@ -1161,16 +1206,19 @@ BEGIN {
     edges_file = ENVIRON["KASPER_GRAPH_EDGES"]
 }
 $1 == "node" && NF == 9 {
-    if (!($2 in node_id)) {
+    if (!($2 in node_position)) {
         node_count++
-        node_id[$2] = node_count
-        node_fields[node_count] = $3 "\t" $4 "\t" $5 "\t" $6
+        node_position[$2] = node_count
+        node_kind[node_count] = $3
+        node_ecosystem[node_count] = $4
+        node_name[node_count] = $5
+        node_version[node_count] = $6
         node_purl[node_count] = $7
         node_direct[node_count] = $8
         node_source[node_count] = $9
         next
     }
-    existing = node_id[$2]
+    existing = node_position[$2]
     node_direct[existing] = merge_direct(node_direct[existing], $8)
     if (node_purl[existing] == "") node_purl[existing] = $7
     next
@@ -1181,19 +1229,46 @@ $1 == "edge" && NF == 3 {
     edge_child[edge_count] = $3
 }
 END {
-    for (position = 1; position <= edge_count; position++) {
-        if (!(edge_parent[position] in node_id) || !(edge_child[position] in node_id)) continue
-        if (node_id[edge_parent[position]] == node_id[edge_child[position]]) continue
-        print node_id[edge_parent[position]] "\t" node_id[edge_child[position]] > edges_file
+    for (position = 1; position <= node_count; position++) {
+        preferred_id[position] = preferred_technology_id(position)
+        nodes_with_preferred_id[preferred_id[position]]++
     }
     for (position = 1; position <= node_count; position++) {
-        print position "\t" node_fields[position] "\t" node_purl[position] "\t" node_direct[position] "\t" node_source[position] > nodes_file
+        if (nodes_with_preferred_id[preferred_id[position]] > 1) technology_id[position] = merge_key_technology_id(position)
+        else technology_id[position] = preferred_id[position]
+    }
+    for (position = 1; position <= edge_count; position++) {
+        if (!(edge_parent[position] in node_position) || !(edge_child[position] in node_position)) continue
+        parent = node_position[edge_parent[position]]
+        child = node_position[edge_child[position]]
+        if (parent == child) continue
+        print technology_id[parent] "\t" technology_id[child] > edges_file
+    }
+    for (position = 1; position <= node_count; position++) {
+        print technology_id[position] "\t" node_kind[position] "\t" node_ecosystem[position] "\t" node_name[position] "\t" node_version[position] "\t" node_purl[position] "\t" node_direct[position] "\t" node_source[position] > nodes_file
     }
 }
 function merge_direct(first, second) {
     if (first == "") return second
     if (second == "") return first
     return (first == "true" || second == "true") ? "true" : "false"
+}
+function version_suffix(position) {
+    return node_version[position] == "" ? "" : "@" purl_escape(node_version[position])
+}
+function merge_key_technology_id(position) {
+    return purl_escape(node_kind[position]) ":" purl_escape(node_ecosystem[position]) ":" purl_escape(node_name[position]) version_suffix(position)
+}
+function purl_identifies_node(position,   name, coordinates) {
+    name = node_name[position]
+    if (node_ecosystem[position] == "npm") return name == tolower(name)
+    if (node_ecosystem[position] == "Maven") return !index(name, "/") && split(name, coordinates, ":") == 2
+    return 1
+}
+function preferred_technology_id(position) {
+    if (node_kind[position] == "package" && node_purl[position] != "" && purl_identifies_node(position)) return node_purl[position]
+    if (node_kind[position] == "runtime") return "runtime:" purl_escape(node_name[position]) version_suffix(position)
+    return merge_key_technology_id(position)
 }
 AWK
 }
@@ -1211,11 +1286,11 @@ BEGIN {
 }
 FILENAME == ARGV[1] {
     if ($1 in depends_on) depends_on[$1] = depends_on[$1] ","
-    depends_on[$1] = depends_on[$1] "\"n" $2 "\""
+    depends_on[$1] = depends_on[$1] json_string($2)
     next
 }
 {
-    printf "%s\n{\"id\":\"n%d\",\"kind\":%s,\"ecosystem\":%s,\"name\":%s", (technology_count++ ? "," : ""), $1, json_string($2), json_string($3), json_string($4)
+    printf "%s\n{\"id\":%s,\"kind\":%s,\"ecosystem\":%s,\"name\":%s", (technology_count++ ? "," : ""), json_string($1), json_string($2), json_string($3), json_string($4)
     if ($5 != "") printf ",\"version\":%s", json_string($5)
     if ($6 != "") printf ",\"purl\":%s", json_string($6)
     if ($7 != "") printf ",\"direct\":%s", $7
@@ -1231,11 +1306,13 @@ AWK
 
 write_payload() {
     local branch=$1 commit=$2 graph=$3
-    : >"$WORK_DIR/nodes"
+    : >"$WORK_DIR/nodes.unsorted"
     : >"$WORK_DIR/edges"
-    KASPER_GRAPH_NODES="$WORK_DIR/nodes" KASPER_GRAPH_EDGES="$WORK_DIR/edges" \
-        awk "$(graph_merge_program)" "$graph"
-    sort -t "$TAB" -k1,1n -k2,2n -u "$WORK_DIR/edges" >"$WORK_DIR/edges.sorted"
+    KASPER_GRAPH_NODES="$WORK_DIR/nodes.unsorted" KASPER_GRAPH_EDGES="$WORK_DIR/edges" \
+        awk "$(awk_graph_library)
+$(graph_merge_program)" "$graph"
+    sort -t "$TAB" -k1,1 "$WORK_DIR/nodes.unsorted" >"$WORK_DIR/nodes"
+    sort -t "$TAB" -k1,1 -k2,2 -u "$WORK_DIR/edges" >"$WORK_DIR/edges.sorted"
     KASPER_PAYLOAD_SCANNER_VERSION="$HOOK_SCANNER_VERSION" \
         KASPER_PAYLOAD_OS="$SCANNER_OS" \
         KASPER_PAYLOAD_ARCH="$SCANNER_ARCH" \

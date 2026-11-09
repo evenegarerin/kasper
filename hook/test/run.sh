@@ -12,12 +12,16 @@
 # remote_url, kasper_url, http_status, curl_exit, expect_exit, expect_uploads,
 # expect_branches (one per upload, substituted into expected.json),
 # expect_stderr (substring), expect_no_stderr (1 = stderr must be empty) and
-# expect_ls_tree_calls (how often the hook may run git ls-tree). "@commit" as
+# expect_ls_tree_calls (how often the hook may run git ls-tree) and
+# expect_batch_reads (how often it may run git cat-file --batch; it never runs
+# git cat-file blob). "@commit" as
 # local ref stands for the bare commit sha. case.sh may also define a
 # prepare_repo function, which runs in the work tree before the commit (to
 # generate large or oddly named files), and an after_commit function, which
 # runs in the work tree after it (commit_all_fixed commits with stable shas).
-# remote_url="none" adds no origin remote.
+# remote_url="none" adds no origin remote. script_edit (a sed expression)
+# tests a copy of the script edited with it, e.g. a detector that matches more
+# files; the expression must change the script.
 # The hook runs as the pre-push snippet runs it, `bash -c "$script" kasper-hook
 # <remote> <url>`, with fake curl and uname commands and a logging git wrapper
 # first on PATH.
@@ -28,6 +32,9 @@
 # compared with expected-stdout.json (the "commit" value may be written as
 # @commit) and may be checked with expect_stdout (substrings, one per line);
 # expect_no_file names a path below the case work dir that must not exist.
+# compare_with_rev=<rev> also scans <rev> in user mode and checks that every
+# technology of the first scan appears in it unchanged (same id and fields,
+# dependsOn aside) and that <rev> adds at least one technology.
 # Every hook case whose first upload went to main is also rerun in user mode
 # on the same repository, whose stdout must equal the uploaded body.
 # In user mode the fake curl fails the case if it is called at all.
@@ -206,7 +213,7 @@ run_user_mode() {
     HOME="$work/home" GIT_CONFIG_GLOBAL="$work/home/gitconfig" GIT_CONFIG_NOSYSTEM=1 \
       GIT_CEILING_DIRECTORIES="$work" PATH="$fake_bin:$PATH" \
       FAKE_CURL_CAPTURE="$capture" FAKE_CURL_FORBIDDEN=1 FAKE_GIT_LOG="$case_work/git.log" \
-      bash -c "$(cat "$script")" kasper-hook --user-mode "$@" >"$out.stdout" 2>"$out.stderr" || status=$?
+      bash -c "$(cat "$case_script")" kasper-hook --user-mode "$@" >"$out.stdout" 2>"$out.stderr" || status=$?
     cat >"$out.stdin-rest"
     exit "$status"
   ) <"$case_work/stdin"
@@ -223,6 +230,39 @@ check_user_mode_run() {
   fi
   if LC_ALL=C grep -q "$(printf '\033')" "$out.stderr"; then
     case_failed "user mode stderr contains an escape character"
+  fi
+}
+
+check_blob_reads() {
+  local log=$1 batch_reads
+  if grep -q '^cat-file blob' "$log" 2>/dev/null; then
+    case_failed "git cat-file blob was called (manifests must be read with one git cat-file --batch)"
+  fi
+  if [ -n "$expect_batch_reads" ]; then
+    batch_reads=$(grep -cx 'cat-file --batch' "$log" 2>/dev/null || true)
+    [ "${batch_reads:-0}" -eq "$expect_batch_reads" ] ||
+      case_failed "${batch_reads:-0} git cat-file --batch calls, expected $expect_batch_reads"
+  fi
+}
+
+technology_lines_without_depends_on() {
+  sed -n -e '/^{"id":/{' -e 's/,"dependsOn":\[[^]]*\]//' -e 's/,$//' -e p -e '}' "$1"
+}
+
+check_ids_kept_in_rev() {
+  local case_work=$1 status=0 line
+  local capture="$case_work/compare-capture"
+  mkdir -p "$capture"
+  run_user_mode "$case_work" "$case_work/$run_dir" "$capture" "$case_work/compare" "$compare_with_rev" || status=$?
+  [ "$status" -eq 0 ] || case_failed "user mode scan of $compare_with_rev exited $status"
+  technology_lines_without_depends_on "$case_work/user.stdout" >"$case_work/technologies.first"
+  technology_lines_without_depends_on "$case_work/compare.stdout" >"$case_work/technologies.compared"
+  while IFS= read -r line; do
+    grep -qxF -- "$line" "$case_work/technologies.compared" ||
+      case_failed "technology changed or missing in $compare_with_rev: $line"
+  done <"$case_work/technologies.first"
+  if ! grep -vxF -f "$case_work/technologies.first" "$case_work/technologies.compared" >/dev/null; then
+    case_failed "$compare_with_rev adds no technology"
   fi
 }
 
@@ -247,6 +287,9 @@ run_case() {
   expect_stderr=""
   expect_no_stderr=0
   expect_ls_tree_calls=""
+  expect_batch_reads=""
+  script_edit=""
+  compare_with_rev=""
   mode="hook"
   user_args=()
   run_dir="repo"
@@ -257,6 +300,16 @@ run_case() {
   [ ! -f "$case_dir/case.sh" ] || . "$case_dir/case.sh"
   if [ -z "$expect_uploads" ]; then
     if [ -f "$case_dir/expected.json" ]; then expect_uploads=1; else expect_uploads=0; fi
+  fi
+  case_script=$script
+  if [ -n "$script_edit" ]; then
+    case_script="$case_work/script.sh"
+    sed -e "$script_edit" "$script" >"$case_script"
+    if cmp -s "$script" "$case_script"; then
+      echo "FAIL $name: script_edit does not change the script"
+      failures=$((failures + 1))
+      return
+    fi
   fi
 
   commit_case_repo "$case_dir" "$repo"
@@ -289,7 +342,7 @@ run_case() {
     export PATH="$fake_bin:$PATH"
     export FAKE_CURL_CAPTURE="$capture" FAKE_CURL_STATUS="$http_status" FAKE_CURL_EXIT="$curl_exit"
     export FAKE_GIT_LOG="$case_work/git.log"
-    bash -c "$(cat "$script")" kasper-hook origin "$remote_url" <"$case_work/stdin" >"$case_work/stdout" 2>"$case_work/stderr"
+    bash -c "$(cat "$case_script")" kasper-hook origin "$remote_url" <"$case_work/stdin" >"$case_work/stdout" 2>"$case_work/stderr"
   ) || status=$?
 
   case_ok=1
@@ -319,6 +372,7 @@ run_case() {
   if grep -q '^ls-tree.* -l' "$case_work/git.log" 2>/dev/null; then
     case_failed "git ls-tree was called with -l (reads every blob in partial clones)"
   fi
+  check_blob_reads "$case_work/git.log"
 
   local index=0 branch
   for branch in $expect_branches; do
@@ -380,6 +434,8 @@ run_user_mode_case() {
   case_ok=1
   [ "$status" -eq "$expect_exit" ] || case_failed "exit code $status, expected $expect_exit"
   check_user_mode_run "$case_work" "$capture" "$case_work/user"
+  check_blob_reads "$case_work/git.log"
+  [ -z "$compare_with_rev" ] || check_ids_kept_in_rev "$case_work"
   if [ -n "$expect_stderr" ] && ! grep -qF -- "$expect_stderr" "$case_work/user.stderr"; then
     case_failed "stderr does not contain: $expect_stderr"
   fi

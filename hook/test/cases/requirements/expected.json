@@ -1,9 +1,9 @@
 {"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"0350710702f96c0d81d7cf10f0ad5e69a3fb226d"},"technologies":[
-{"id":"n1","kind":"package","ecosystem":"PyPI","name":"django","version":"4.2.11","purl":"pkg:pypi/django@4.2.11","direct":true,"source":"requirements-dev.txt"},
-{"id":"n2","kind":"package","ecosystem":"PyPI","name":"requests","version":"2.31.0","purl":"pkg:pypi/requests@2.31.0","direct":true,"source":"requirements-dev.txt"},
-{"id":"n3","kind":"package","ecosystem":"PyPI","name":"flask-sqlalchemy","version":"3.1.1","purl":"pkg:pypi/flask-sqlalchemy@3.1.1","direct":true,"source":"requirements-dev.txt"},
-{"id":"n4","kind":"package","ecosystem":"PyPI","name":"gunicorn","version":"21.2.0","purl":"pkg:pypi/gunicorn@21.2.0","direct":true,"source":"requirements-dev.txt"},
-{"id":"n5","kind":"package","ecosystem":"PyPI","name":"jinja2","version":"3.1.3","purl":"pkg:pypi/jinja2@3.1.3","direct":true,"source":"requirements.txt"},
-{"id":"n6","kind":"package","ecosystem":"PyPI","name":"zope-interface","version":"6.2","purl":"pkg:pypi/zope-interface@6.2","direct":true,"source":"requirements.txt"},
-{"id":"n7","kind":"package","ecosystem":"PyPI","name":"uvicorn","version":"0.29.0","purl":"pkg:pypi/uvicorn@0.29.0","direct":true,"source":"requirements.txt"}
+{"id":"pkg:pypi/django@4.2.11","kind":"package","ecosystem":"PyPI","name":"django","version":"4.2.11","purl":"pkg:pypi/django@4.2.11","direct":true,"source":"requirements-dev.txt"},
+{"id":"pkg:pypi/flask-sqlalchemy@3.1.1","kind":"package","ecosystem":"PyPI","name":"flask-sqlalchemy","version":"3.1.1","purl":"pkg:pypi/flask-sqlalchemy@3.1.1","direct":true,"source":"requirements-dev.txt"},
+{"id":"pkg:pypi/gunicorn@21.2.0","kind":"package","ecosystem":"PyPI","name":"gunicorn","version":"21.2.0","purl":"pkg:pypi/gunicorn@21.2.0","direct":true,"source":"requirements-dev.txt"},
+{"id":"pkg:pypi/jinja2@3.1.3","kind":"package","ecosystem":"PyPI","name":"jinja2","version":"3.1.3","purl":"pkg:pypi/jinja2@3.1.3","direct":true,"source":"requirements.txt"},
+{"id":"pkg:pypi/requests@2.31.0","kind":"package","ecosystem":"PyPI","name":"requests","version":"2.31.0","purl":"pkg:pypi/requests@2.31.0","direct":true,"source":"requirements-dev.txt"},
+{"id":"pkg:pypi/uvicorn@0.29.0","kind":"package","ecosystem":"PyPI","name":"uvicorn","version":"0.29.0","purl":"pkg:pypi/uvicorn@0.29.0","direct":true,"source":"requirements.txt"},
+{"id":"pkg:pypi/zope-interface@6.2","kind":"package","ecosystem":"PyPI","name":"zope-interface","version":"6.2","purl":"pkg:pypi/zope-interface@6.2","direct":true,"source":"requirements.txt"}
 ]}

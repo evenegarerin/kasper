@@ -10,3 +10,5 @@ expect_uploads=3
 expect_branches="feature/x detached from-tag"
 expect_ls_tree_calls=1
 expect_no_stderr=1
+
+expect_batch_reads=1

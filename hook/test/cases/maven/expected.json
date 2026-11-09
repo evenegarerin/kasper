@@ -1,9 +1,9 @@
 {"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"a34ec5423c806632b637b8295543691fd155c422"},"technologies":[
-{"id":"n1","kind":"package","ecosystem":"Maven","name":"com.acme:shop-common","version":"1.4.0","purl":"pkg:maven/com.acme/shop-common@1.4.0","direct":true,"source":"module/pom.xml"},
-{"id":"n2","kind":"package","ecosystem":"Maven","name":"com.google.guava:guava","version":"33.1.0-jre","purl":"pkg:maven/com.google.guava/guava@33.1.0-jre","direct":true,"source":"module/pom.xml"},
-{"id":"n3","kind":"package","ecosystem":"Maven","name":"org.apache.commons:commons-lang3","version":"3.14.0","purl":"pkg:maven/org.apache.commons/commons-lang3@3.14.0","direct":true,"source":"module/pom.xml"},
-{"id":"n4","kind":"runtime","ecosystem":"runtime","name":"java","version":"21","source":"module/pom.xml"},
-{"id":"n5","kind":"package","ecosystem":"Maven","name":"com.fasterxml.jackson.core:jackson-databind","version":"2.17.0","purl":"pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.17.0","direct":true,"source":"pom.xml"},
-{"id":"n6","kind":"package","ecosystem":"Maven","name":"junit:junit","version":"4.13.2","purl":"pkg:maven/junit/junit@4.13.2","direct":true,"source":"pom.xml"},
-{"id":"n7","kind":"runtime","ecosystem":"runtime","name":"java","version":"17","source":"pom.xml"}
+{"id":"pkg:maven/com.acme/shop-common@1.4.0","kind":"package","ecosystem":"Maven","name":"com.acme:shop-common","version":"1.4.0","purl":"pkg:maven/com.acme/shop-common@1.4.0","direct":true,"source":"module/pom.xml"},
+{"id":"pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.17.0","kind":"package","ecosystem":"Maven","name":"com.fasterxml.jackson.core:jackson-databind","version":"2.17.0","purl":"pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.17.0","direct":true,"source":"pom.xml"},
+{"id":"pkg:maven/com.google.guava/guava@33.1.0-jre","kind":"package","ecosystem":"Maven","name":"com.google.guava:guava","version":"33.1.0-jre","purl":"pkg:maven/com.google.guava/guava@33.1.0-jre","direct":true,"source":"module/pom.xml"},
+{"id":"pkg:maven/junit/junit@4.13.2","kind":"package","ecosystem":"Maven","name":"junit:junit","version":"4.13.2","purl":"pkg:maven/junit/junit@4.13.2","direct":true,"source":"pom.xml"},
+{"id":"pkg:maven/org.apache.commons/commons-lang3@3.14.0","kind":"package","ecosystem":"Maven","name":"org.apache.commons:commons-lang3","version":"3.14.0","purl":"pkg:maven/org.apache.commons/commons-lang3@3.14.0","direct":true,"source":"module/pom.xml"},
+{"id":"runtime:java@17","kind":"runtime","ecosystem":"runtime","name":"java","version":"17","source":"pom.xml"},
+{"id":"runtime:java@21","kind":"runtime","ecosystem":"runtime","name":"java","version":"21","source":"module/pom.xml"}
 ]}

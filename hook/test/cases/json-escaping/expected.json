@@ -1,7 +1,7 @@
 {"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"ea1faa4dc14e100e28ed54c92ddc93ed232d3699"},"technologies":[
-{"id":"n1","kind":"package","ecosystem":"npm","name":"café","version":"2.0.0","purl":"pkg:npm/caf%C3%A9@2.0.0","direct":true,"source":"odd dir/package-lock.json"},
-{"id":"n2","kind":"package","ecosystem":"npm","name":"ctl\u0001\u001fname/slash","version":"1.0.0 TAB","purl":"pkg:npm/ctl%01%1Fname/slash@1.0.0%20TAB","direct":true,"source":"odd dir/package-lock.json"},
-{"id":"n3","kind":"package","ecosystem":"npm","name":"emoji-😀","version":"3.0.0","purl":"pkg:npm/emoji-%F0%9F%98%80@3.0.0","direct":true,"source":"odd dir/package-lock.json"},
-{"id":"n4","kind":"package","ecosystem":"npm","name":"we\"ird\\pkg","version":"1.0.0-\"beta\"\\2","purl":"pkg:npm/we%22ird%5Cpkg@1.0.0-%22beta%22%5C2","direct":true,"source":"odd dir/package-lock.json"},
-{"id":"n5","kind":"package","ecosystem":"Maven","name":"com.acme\"quoted\":back\\slash&<tag>&A","version":"1.0","purl":"pkg:maven/com.acme%22quoted%22/back%5Cslash%26%3Ctag%3E%26A@1.0","direct":true,"source":"pom.xml"}
+{"id":"pkg:maven/com.acme%22quoted%22/back%5Cslash%26%3Ctag%3E%26A@1.0","kind":"package","ecosystem":"Maven","name":"com.acme\"quoted\":back\\slash&<tag>&A","version":"1.0","purl":"pkg:maven/com.acme%22quoted%22/back%5Cslash%26%3Ctag%3E%26A@1.0","direct":true,"source":"pom.xml"},
+{"id":"pkg:npm/caf%C3%A9@2.0.0","kind":"package","ecosystem":"npm","name":"café","version":"2.0.0","purl":"pkg:npm/caf%C3%A9@2.0.0","direct":true,"source":"odd dir/package-lock.json"},
+{"id":"pkg:npm/ctl%01%1Fname/slash@1.0.0%20TAB","kind":"package","ecosystem":"npm","name":"ctl\u0001\u001fname/slash","version":"1.0.0 TAB","purl":"pkg:npm/ctl%01%1Fname/slash@1.0.0%20TAB","direct":true,"source":"odd dir/package-lock.json"},
+{"id":"pkg:npm/emoji-%F0%9F%98%80@3.0.0","kind":"package","ecosystem":"npm","name":"emoji-😀","version":"3.0.0","purl":"pkg:npm/emoji-%F0%9F%98%80@3.0.0","direct":true,"source":"odd dir/package-lock.json"},
+{"id":"pkg:npm/we%22ird%5Cpkg@1.0.0-%22beta%22%5C2","kind":"package","ecosystem":"npm","name":"we\"ird\\pkg","version":"1.0.0-\"beta\"\\2","purl":"pkg:npm/we%22ird%5Cpkg@1.0.0-%22beta%22%5C2","direct":true,"source":"odd dir/package-lock.json"}
 ]}

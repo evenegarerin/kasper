@@ -92,13 +92,20 @@ pre-push snippet downloads it, checks its pinned SHA-256 and runs it as
    whatever the local side is (`git push origin HEAD:feature` counts). Tags, other remote refs and
    deletions are skipped; a push with nothing to scan exits 0 without contacting the server. A
    commit pushed to several branches is scanned once and uploaded once per branch.
-2. **Project types.** Files are read from the pushed commit with `git ls-tree` / `git cat-file`,
-   never from the working tree. Manifests in subdirectories count (monorepos); files under
-   `node_modules`, `vendor`, `.git`, `testdata` and `test/fixtures` directories are ignored.
+2. **Project types.** Files are read from the pushed commit with `git ls-tree` and one
+   `git cat-file --batch` per commit (only the selected manifests, so a partial clone fetches just
+   those), never from the working tree. Manifests in subdirectories count (monorepos); files under
+   `node_modules`, `bower_components`, `jspm_packages`, `vendor`, `third_party`, `Pods`, `Carthage`, `.yarn`, `.venv`, `venv`, `site-packages`, `__pycache__`, `.git`, `testdata`, `__fixtures__`, `test/fixtures`, `tests/fixtures` and `spec/fixtures` directories are ignored, and
+   files that look like secrets (`.env*`, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `.dockercfg`, `.htpasswd`, `credentials*`, `secret`/`secrets` with any extension, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.kdbx`; matched on the file name, ignoring case) are never read.
 3. **Dependencies.** Each manifest is parsed by a small awk program; files that can't be parsed are
    skipped with a warning.
 4. **Graph.** Every technology and dependency edge is appended to a graph as it is found; identical
-   technologies from several files are merged into one node.
+   technologies from several files are merged into one node. A node's id depends only on the
+   technology, so consecutive scans can be compared node by node: the purl for packages
+   (`pkg:npm/express@4.18.2`), `runtime:<name>@<version>` for runtimes, and
+   `<kind>:<ecosystem>:<name>@<version>` (percent-escaped) when a purl does not identify the node
+   on its own, e.g. an npm name with capitals (`package:npm:JSONStream@1.3.5`), since npm purls are
+   lowercased. Nodes and `dependsOn` lists are sorted by id, so documents diff cleanly.
 5. **Upload.** The graph is POSTed as JSON (`schema/scan-v1.json`) to `$KASPER_URL/api/v1/scans`
    with `Authorization: Bearer <token>`. The remote URL is sent without any `user:password@` part,
    and bytes that are not valid UTF-8 are sent as U+FFFD. A scan larger than 5 MB (the server's

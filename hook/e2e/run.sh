@@ -159,20 +159,27 @@ fetch_repo() { # <id> <url> <sha>
 
 # Prints "<ecosystem>\t<path>" for every manifest of the commit, using the
 # hook's documented rules: regular files (no symlinks) named package-lock.json,
-# go.mod, requirements*.txt or pom.xml, outside node_modules, vendor, .git,
-# testdata and test/fixtures directories.
+# go.mod, requirements*.txt or pom.xml, outside the excluded directories
+# (dependency, virtualenv, cache and fixture directories) and not named like
+# a secret.
 list_manifests() { # <repo dir>
   git -C "$1" ls-tree -r -z --full-tree HEAD | tr '\n\0' '\001\n' | awk -F'\t' '
+    BEGIN {
+      n = split("node_modules bower_components jspm_packages vendor third_party Pods Carthage .yarn .venv venv site-packages __pycache__ .git testdata __fixtures__", names, " ")
+      for (i = 1; i <= n; i++) excluded[names[i]] = 1
+      fixture_parent["test"] = fixture_parent["tests"] = fixture_parent["spec"] = 1
+    }
     {
       split($1, meta, " ")
       if (meta[2] != "blob" || meta[1] == "120000") next
       path = $2
       count = split(path, part, "/")
       for (i = 1; i < count; i++) {
-        if (part[i] == "node_modules" || part[i] == "vendor" || part[i] == ".git" || part[i] == "testdata") next
-        if (part[i] == "test" && i + 1 < count && part[i + 1] == "fixtures") next
+        if (part[i] in excluded) next
+        if ((part[i] in fixture_parent) && i + 1 < count && part[i + 1] == "fixtures") next
       }
       name = part[count]
+      if (tolower(name) ~ /^(\.env.*|\.npmrc|\.pypirc|\.netrc|\.git-credentials|\.dockercfg|\.htpasswd|credentials.*|secrets?(\..*)?|.*\.(pem|key|p12|pfx|jks|keystore|kdbx))$/) next
       if (name == "package-lock.json") print "npm\t" path
       else if (name == "go.mod") print "gomod\t" path
       else if (name ~ /^requirements.*\.txt$/) print "requirements\t" path
