@@ -101,6 +101,16 @@
 #              branch versions (dev-*, *-dev) are not reported; an exact php
 #              version from platform-overrides, else config.platform of the
 #              composer.json, else the lock's platform, as runtime php
+#     Ruby     Gemfile.lock and gems.locked (Bundler 1 and 2): every gem of a
+#              GEM section whose remotes include rubygems.org (or that has
+#              no remote) as a RubyGems package with its exact version (a
+#              platform suffix such as -x86_64-linux removed, one package
+#              for all platforms) and its dependencies, direct when the
+#              DEPENDENCIES section lists it; gems of GIT, PATH and plugin
+#              sections and of GEM sections that only name other servers
+#              (private gem servers) are not reported; RUBY VERSION as
+#              runtime ruby (patch level removed, not for other engines
+#              such as JRuby)
 #     Docker   Dockerfile, Containerfile, Dockerfile.*, *.Dockerfile and
 #              *.dockerfile: the image of every FROM and COPY --from (build
 #              stages named with AS, scratch and stage numbers are not
@@ -175,7 +185,7 @@ readonly MAX_PAYLOAD_BYTES=5242880
 readonly UPLOAD_TIMEOUT_SECONDS=20
 readonly TAB=$'\t'
 
-ECOSYSTEMS="npm yarn pnpm bun gomod requirements pipenv python maven gradle cargo composer container runtime"
+ECOSYSTEMS="npm yarn pnpm bun gomod requirements pipenv python maven gradle cargo composer bundler container runtime"
 
 WORK_DIR=""
 SELECTED_INPUT_FILES=()
@@ -194,6 +204,7 @@ MAVEN_SCAN_PROGRAM=""
 GRADLE_SCAN_PROGRAM=""
 CARGO_LOCKFILE_PROGRAM=""
 COMPOSER_LOCKFILE_PROGRAM=""
+BUNDLER_LOCKFILE_PROGRAM=""
 CONTAINER_SCAN_PROGRAM=""
 RUNTIME_SCAN_PROGRAM=""
 RUNTIME_PACKAGE_JSON_PROGRAM=""
@@ -3065,69 +3076,35 @@ pipenv_scan() {
     KASPER_PIPFILE_DATA="${SELECTED_INPUT_FILES[0]-}" run_graph_awk "$1" "$PIPENV_LOCKFILE_PROGRAM" "$2"
 }
 
-maven_detect() {
-    paths_with_file_name_matching '^pom\.xml$'
-}
-
-maven_scan_program() {
+awk_xml_reader_library() {
     cat <<'AWK'
-BEGIN {
-    FS = "\t"
-    MAX_PROPERTY_EXPANSION_LENGTH = 4096
-    MAX_PROPERTY_EXPANSION_ROUNDS = 10
-    MAX_PARENT_DEPTH = 64
-    SKIPPED_FILES = ENVIRON["KASPER_SKIPPED_FILES"]
-    JAVA_VERSION_PROPERTY_COUNT = split("maven.compiler.release java.version maven.compiler.source maven.compiler.target", JAVA_VERSION_PROPERTIES, " ")
-}
-{
-    read_pom($1, $2)
-}
-END {
-    if (failed) exit 1
-    index_pom_coordinates()
-    link_parents()
-    find_parent_chains()
-    collect_module_coordinates()
-    for (pom = 1; pom <= pom_count; pom++) {
-        if (is_usable(pom)) report_pom(pom)
-    }
-}
-function read_pom(path, file,   line, status) {
-    pom_count++
-    pom_path[pom_count] = path
-    pom_with_path[path] = pom_count
-    pom_first_entry[pom_count] = entry_count + 1
+function read_xml_file(file,   line, status) {
     depth = 0
     document_done = 0
     unread_xml = ""
-    pom_error = ""
+    xml_error = ""
     status = 1
-    while (pom_error == "" && !document_done && (status = (getline line < file)) > 0) {
+    while (xml_error == "" && !document_done && (status = (getline line < file)) > 0) {
         sub(/\r$/, "", line)
         parse_xml_line(line)
     }
     close(file)
-    if (status < 0) reject_pom("cannot read the file")
-    if (pom_error == "" && !document_done) reject_pom("XML syntax error: unexpected end of file")
-    if (pom_error != "") {
-        pom_broken[pom_count] = 1
-        entry_count = pom_first_entry[pom_count] - 1
-        print tsv_safe(path) "\t" tsv_safe(pom_error) > SKIPPED_FILES
-    }
-    pom_last_entry[pom_count] = entry_count
+    if (status < 0) reject_xml("cannot read the file")
+    if (xml_error == "" && !document_done) reject_xml("XML syntax error: unexpected end of file")
+    return xml_error
 }
-function reject_pom(message) {
-    if (pom_error == "") pom_error = message
+function reject_xml(message) {
+    if (xml_error == "") xml_error = message
 }
 function parse_xml_line(line,   piece_count, pieces_after_less_than, piece) {
     piece_count = split(line "\n", pieces_after_less_than, "<")
-    for (piece = 1; piece <= piece_count && !document_done && pom_error == ""; piece++) {
+    for (piece = 1; piece <= piece_count && !document_done && xml_error == ""; piece++) {
         unread_xml = unread_xml (piece > 1 ? "<" : "") pieces_after_less_than[piece]
         consume_xml()
     }
 }
 function consume_xml(   less_than, end_at, tag) {
-    while (unread_xml != "" && !document_done && pom_error == "") {
+    while (unread_xml != "" && !document_done && xml_error == "") {
         less_than = index(unread_xml, "<")
         if (less_than == 0) {
             add_text(unread_xml)
@@ -3183,7 +3160,7 @@ function handle_tag(tag,   name, self_closing) {
     if (substr(tag, 1, 1) == "/") {
         name = local_name(trim(substr(tag, 2)))
         if (depth == 0 || name != element_name[depth]) {
-            reject_pom("XML syntax error: unexpected end element </" name ">")
+            reject_xml("XML syntax error: unexpected end element </" name ">")
             return
         }
         end_element(element_path[depth], element_text[depth])
@@ -3194,11 +3171,12 @@ function handle_tag(tag,   name, self_closing) {
     self_closing = (substr(tag, length(tag), 1) == "/")
     if (self_closing) tag = substr(tag, 1, length(tag) - 1)
     if (!match(tag, /^[^ \t\r\n\/>]+/)) {
-        reject_pom("XML syntax error: invalid start element")
+        reject_xml("XML syntax error: invalid start element")
         return
     }
     name = local_name(substr(tag, 1, RLENGTH))
     depth++
+    element_attributes[depth] = substr(tag, RLENGTH + 1)
     element_name[depth] = name
     element_text[depth] = ""
     element_path[depth] = (depth == 1) ? "" : element_path[depth - 1] "/" name
@@ -3208,6 +3186,25 @@ function handle_tag(tag,   name, self_closing) {
         depth--
         if (depth == 0) document_done = 1
     }
+}
+function xml_attribute(attributes, wanted,   name, quote, end_at) {
+    xml_attribute_found = 0
+    wanted = tolower(wanted)
+    while (match(attributes, /^[ \t\r\n]*[^ \t\r\n=]+[ \t\r\n]*=[ \t\r\n]*["\047]/)) {
+        name = substr(attributes, 1, RLENGTH - 1)
+        quote = substr(attributes, RLENGTH, 1)
+        attributes = substr(attributes, RLENGTH + 1)
+        sub(/[ \t\r\n]*=[ \t\r\n]*$/, "", name)
+        name = local_name(trim(name))
+        end_at = index(attributes, quote)
+        if (!end_at) return ""
+        if (tolower(name) == wanted) {
+            xml_attribute_found = 1
+            return decode_entities(substr(attributes, 1, end_at - 1))
+        }
+        attributes = substr(attributes, end_at + 1)
+    }
+    return ""
 }
 function add_text(text) {
     if (depth > 0) element_text[depth] = element_text[depth] decode_entities(text)
@@ -3238,6 +3235,49 @@ function decode_entities(text,   result, at, semicolon, entity) {
         text = substr(text, semicolon + 1)
     }
     return result text
+}
+AWK
+}
+
+maven_detect() {
+    paths_with_file_name_matching '^pom\.xml$'
+}
+
+maven_scan_program() {
+    cat <<'AWK'
+BEGIN {
+    FS = "\t"
+    MAX_PROPERTY_EXPANSION_LENGTH = 4096
+    MAX_PROPERTY_EXPANSION_ROUNDS = 10
+    MAX_PARENT_DEPTH = 64
+    SKIPPED_FILES = ENVIRON["KASPER_SKIPPED_FILES"]
+    JAVA_VERSION_PROPERTY_COUNT = split("maven.compiler.release java.version maven.compiler.source maven.compiler.target", JAVA_VERSION_PROPERTIES, " ")
+}
+{
+    read_pom($1, $2)
+}
+END {
+    if (failed) exit 1
+    index_pom_coordinates()
+    link_parents()
+    find_parent_chains()
+    collect_module_coordinates()
+    for (pom = 1; pom <= pom_count; pom++) {
+        if (is_usable(pom)) report_pom(pom)
+    }
+}
+function read_pom(path, file) {
+    pom_count++
+    pom_path[pom_count] = path
+    pom_with_path[path] = pom_count
+    pom_first_entry[pom_count] = entry_count + 1
+    pom_error = read_xml_file(file)
+    if (pom_error != "") {
+        pom_broken[pom_count] = 1
+        entry_count = pom_first_entry[pom_count] - 1
+        print tsv_safe(path) "\t" tsv_safe(pom_error) > SKIPPED_FILES
+    }
+    pom_last_entry[pom_count] = entry_count
 }
 function dependency_list_kind(path) {
     if (path == "/dependencies/dependency" || path == "/profiles/profile/dependencies/dependency") return "dependency"
@@ -4772,6 +4812,145 @@ composer_scan() {
     fi
 }
 
+bundler_detect() {
+    paths_with_file_name_matching '^(Gemfile\.lock|gems\.locked)$'
+}
+
+bundler_lockfile_program() {
+    cat <<'AWK'
+BEGIN {
+    section = ""
+}
+{
+    sub(/\r$/, "")
+    if (index($0, "<<<<<<<") || index($0, "=======") || index($0, ">>>>>>>") || index($0, "|||||||")) fail("the lockfile contains merge conflict markers")
+}
+$0 == "" {
+    next
+}
+$0 == "GEM" || $0 == "GIT" || $0 == "PATH" || $0 == "PLUGIN SOURCE" {
+    section = "source"
+    source_type = $0
+    source_remote_count = 0
+    source_has_public_remote = 0
+    source_specs_started = 0
+    current_spec = 0
+    lockfile_sections++
+    next
+}
+$0 == "DEPENDENCIES" {
+    section = "dependencies"
+    dependencies_listed = 1
+    lockfile_sections++
+    next
+}
+$0 == "RUBY VERSION" {
+    section = "ruby"
+    next
+}
+/^[^ \t]/ {
+    section = ""
+    next
+}
+section == "source" {
+    read_source_line($0)
+    next
+}
+section == "dependencies" && /^  [^ ]/ {
+    split_gem_line(substr($0, 3))
+    sub(/!$/, "", gem_line_name)
+    direct_gem_name[gem_line_name] = 1
+    next
+}
+section == "ruby" {
+    ruby_version_line = trim($0)
+    next
+}
+END {
+    if (failed) exit 1
+    if (!lockfile_sections) fail("not a Gemfile.lock: no GEM, GIT, PATH or DEPENDENCIES section")
+    emit_bundler_graph()
+    emit_ruby_version()
+}
+function read_source_line(line,   option_value) {
+    if (line == "  specs:") {
+        source_specs_started = 1
+        source_is_public = (source_type == "GEM" && (source_remote_count == 0 || source_has_public_remote))
+        return
+    }
+    if (!source_specs_started && match(line, /^  [A-Za-z]+: /)) {
+        if (substr(line, 3, RLENGTH - 4) != "remote") return
+        option_value = substr(line, RLENGTH + 1)
+        source_remote_count++
+        if (tolower(option_value) ~ /^https?:\/\/(www\.)?rubygems\.org\/?$/) source_has_public_remote = 1
+        return
+    }
+    if (!source_specs_started) return
+    if (line ~ /^    [^ ]/) {
+        current_spec = 0
+        split_gem_line(substr(line, 5))
+        if (!source_is_public || gem_line_name == "" || gem_line_version == "") return
+        current_spec = ++spec_count
+        spec_name[current_spec] = gem_line_name
+        spec_version[current_spec] = gem_line_version
+        spec_dependency_count[current_spec] = 0
+        if (!((gem_line_name, gem_line_version) in spec_named)) {
+            spec_named[gem_line_name, gem_line_version] = current_spec
+            gem_versions[gem_line_name] = gem_versions[gem_line_name] " " current_spec
+        }
+    } else if (line ~ /^      [^ ]/ && current_spec) {
+        split_gem_line(substr(line, 7))
+        spec_dependency[current_spec, ++spec_dependency_count[current_spec]] = gem_line_name
+    }
+}
+function split_gem_line(text,   open_at, inner, dash_at) {
+    gem_line_name = text
+    gem_line_version = ""
+    open_at = index(text, " (")
+    if (!open_at) return
+    if (substr(text, length(text), 1) != ")") {
+        if (substr(text, length(text) - 1) != ")!") return
+        text = substr(text, 1, length(text) - 1)
+    }
+    gem_line_name = substr(text, 1, open_at - 1)
+    inner = substr(text, open_at + 2, length(text) - open_at - 2)
+    dash_at = index(inner, "-")
+    gem_line_version = dash_at ? substr(inner, 1, dash_at - 1) : inner
+}
+function bundler_gem_key(spec) {
+    return node_key("package", "RubyGems", spec_name[spec], spec_version[spec])
+}
+function emit_bundler_graph(   spec, key, position, targets, target_count, target, edge, direct) {
+    for (spec = 1; spec <= spec_count; spec++) {
+        key = bundler_gem_key(spec)
+        for (position = 1; position <= spec_dependency_count[spec]; position++) {
+            target_count = split(gem_versions[spec_dependency[spec, position]], targets, " ")
+            for (target = 1; target <= target_count; target++) {
+                edge = key "\t" bundler_gem_key(targets[target])
+                if (targets[target] == spec || (edge in bundler_edge_emitted)) continue
+                bundler_edge_emitted[edge] = 1
+                printf "edge\t%s\n", edge
+            }
+        }
+        if (key in bundler_node_emitted) continue
+        bundler_node_emitted[key] = 1
+        direct = dependencies_listed ? ((spec_name[spec] in direct_gem_name) ? "true" : "false") : ""
+        emit_node("package", "RubyGems", spec_name[spec], spec_version[spec], purl("gem", spec_name[spec], spec_version[spec]), direct)
+    }
+}
+function emit_ruby_version(   version) {
+    if (ruby_version_line !~ /^ruby [0-9]+(\.[0-9]+)*(p[0-9]+)?$/) return
+    version = substr(ruby_version_line, 6)
+    sub(/p[0-9]+$/, "", version)
+    emit_runtime_version("ruby", version)
+}
+AWK
+}
+
+bundler_scan() {
+    run_graph_awk "$1" "$BUNDLER_LOCKFILE_PROGRAM" "$2"
+}
+
 container_detect() {
     awk '
         {
@@ -5776,11 +5955,12 @@ scan_ecosystems_at_once() {
 }
 
 load_awk_programs() {
-    local json_reader_library npm_package_library toml_reader_library python_package_library runtime_version_library
+    local json_reader_library npm_package_library toml_reader_library python_package_library runtime_version_library xml_reader_library
     AWK_GRAPH_LIBRARY=$(awk_graph_library)
     runtime_version_library=$(runtime_version_library)
     json_reader_library=$(awk_json_reader_library)
     toml_reader_library=$(awk_toml_reader_library)
+    xml_reader_library=$(awk_xml_reader_library)
     python_package_library=$(python_package_library)
     npm_package_library=$(npm_package_library)
     NPM_LOCKFILE_READER_PROGRAM="$json_reader_library
@@ -5809,7 +5989,8 @@ $toml_reader_library
 $python_package_library
 $(pipfile_declarations_library)
 $(pipenv_lockfile_program)"
-    MAVEN_SCAN_PROGRAM=$(maven_scan_program)
+    MAVEN_SCAN_PROGRAM="$xml_reader_library
+$(maven_scan_program)"
     GRADLE_SCAN_PROGRAM="$toml_reader_library
 $(gradle_scan_program)"
     CARGO_LOCKFILE_PROGRAM="$toml_reader_library
@@ -5817,6 +5998,8 @@ $(cargo_lockfile_program)"
     COMPOSER_LOCKFILE_PROGRAM="$json_reader_library
 $runtime_version_library
 $(composer_lockfile_program)"
+    BUNDLER_LOCKFILE_PROGRAM="$runtime_version_library
+$(bundler_lockfile_program)"
     CONTAINER_SCAN_PROGRAM="$(image_reference_library)
 $(container_scan_program)"
     RUNTIME_SCAN_PROGRAM="$toml_reader_library

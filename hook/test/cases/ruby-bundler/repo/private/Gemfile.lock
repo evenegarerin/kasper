@@ -1,0 +1,7 @@
+GEM
+  remote: https://rubygems.pkg.github.com/acme/
+  specs:
+    acme-secret-sauce (1.0.0)
+
+DEPENDENCIES
+  acme-secret-sauce

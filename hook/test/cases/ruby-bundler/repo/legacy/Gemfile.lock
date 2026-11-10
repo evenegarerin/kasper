@@ -1,0 +1,19 @@
+GEM
+  remote: http://rubygems.org/
+  remote: https://gems.contribsys.com/
+  specs:
+    json (1.8.6)
+    rake (10.5.0)
+    sidekiq-pro (3.4.0)
+      json
+    thor (0.19.4)
+
+PLATFORMS
+  ruby
+
+DEPENDENCIES
+  rake (~> 10.0)
+  sidekiq-pro
+
+BUNDLED WITH
+   1.17.3
