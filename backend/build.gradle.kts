@@ -23,6 +23,14 @@ repositories {
 val shedlockVersion = "7.10.1"
 val jsonSchemaValidatorVersion = "3.0.9"
 val bouncyCastleVersion = "1.86"
+val springModulithVersion = "2.1.2"
+val archunitVersion = "1.5.1"
+
+dependencyManagement {
+    imports {
+        mavenBom("org.springframework.modulith:spring-modulith-bom:$springModulithVersion")
+    }
+}
 
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
@@ -60,6 +68,8 @@ dependencies {
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-postgresql")
+    testImplementation("org.springframework.modulith:spring-modulith-starter-test")
+    testImplementation("com.tngtech.archunit:archunit-junit5:$archunitVersion")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
