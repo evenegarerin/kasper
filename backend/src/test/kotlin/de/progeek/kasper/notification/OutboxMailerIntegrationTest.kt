@@ -27,6 +27,9 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
     lateinit var hookVersions: HookVersionService
 
     @Autowired
+    lateinit var hookUpdateNotices: HookUpdateNoticeRepository
+
+    @Autowired
     lateinit var properties: KasperProperties
 
     @Autowired
@@ -34,7 +37,7 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
 
     /** A [HookVersionService] whose advertised hook comes from [dir] and `kasper.hook-version` = [version]. */
     private fun hookVersionsFor(dir: Path, version: String) = HookVersionService(
-        jdbc,
+        hookUpdateNotices,
         outbox,
         HookInfoService(properties.copy(hookDir = dir, hookVersion = version, hookSha256 = null)),
         transactionTemplate,
