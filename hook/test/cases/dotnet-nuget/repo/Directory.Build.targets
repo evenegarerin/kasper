@@ -1,0 +1,10 @@
+<Project>
+  <ItemGroup>
+    <PackageReference Update="Polly" Version="8.2.0" />
+  </ItemGroup>
+  <Target Name="Extra">
+    <ItemGroup>
+      <PackageReference Include="Never.Evaluated" Version="1.0.0" />
+    </ItemGroup>
+  </Target>
+</Project>

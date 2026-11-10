@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <SerilogVersion>3.1.1</SerilogVersion>
+    <SerilogSinksVersion>$(SerilogVersion)</SerilogSinksVersion>
+    <DefaultFramework Condition="'$(DefaultFramework)' == ''">net8.0</DefaultFramework>
+    <BuildOnlyVersion Condition="'$(Configuration)' == 'Release'">9.9.9</BuildOnlyVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="StyleCop.Analyzers" Version="1.1.118" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

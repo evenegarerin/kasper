@@ -111,6 +111,27 @@
 #              (private gem servers) are not reported; RUBY VERSION as
 #              runtime ruby (patch level removed, not for other engines
 #              such as JRuby)
+#     .NET     packages.lock.json (and packages.<project>.lock.json): every
+#              package of every target framework as a NuGet package with its
+#              resolved version and its dependencies, direct for type Direct
+#              (Project entries are not reported); projects (*.csproj,
+#              *.fsproj, *.vbproj) without a lockfile beside them, read as
+#              text and never built: PackageReference items (Include,
+#              Update, Remove, Version as attribute or element) as direct
+#              packages, with Directory.Build.props, Directory.Packages.props
+#              and Directory.Build.targets found walking up from the project
+#              (and imported from each other), $(Property) values, simple
+#              conditions evaluated for every target framework (an unknown
+#              condition keeps the item), Central Package Management
+#              (PackageVersion, VersionOverride, GlobalPackageReference);
+#              packages.config packages as direct packages. A version is
+#              reported only when exact: a plain 1.2.3 (NuGet's minimum, the
+#              usual pin) or [1.2.3]; ranges, floating versions and unknown
+#              properties give the package without a version. Target
+#              frameworks net5.0 and later and netcoreapp* as runtime dotnet
+#              (net8.0 as 8.0; netstandard and .NET Framework are not
+#              runtimes here) and global.json sdk.version as runtime dotnet.
+#              .NET files below bin and obj directories are not read
 #     Docker   Dockerfile, Containerfile, Dockerfile.*, *.Dockerfile and
 #              *.dockerfile: the image of every FROM and COPY --from (build
 #              stages named with AS, scratch and stage numbers are not
@@ -185,7 +206,7 @@ readonly MAX_PAYLOAD_BYTES=5242880
 readonly UPLOAD_TIMEOUT_SECONDS=20
 readonly TAB=$'\t'
 
-ECOSYSTEMS="npm yarn pnpm bun gomod requirements pipenv python maven gradle cargo composer bundler container runtime"
+ECOSYSTEMS="npm yarn pnpm bun gomod requirements pipenv python maven gradle cargo composer bundler nuget container runtime"
 
 WORK_DIR=""
 SELECTED_INPUT_FILES=()
@@ -205,6 +226,8 @@ GRADLE_SCAN_PROGRAM=""
 CARGO_LOCKFILE_PROGRAM=""
 COMPOSER_LOCKFILE_PROGRAM=""
 BUNDLER_LOCKFILE_PROGRAM=""
+NUGET_LOCKFILE_PROGRAM=""
+NUGET_PROJECT_PROGRAM=""
 CONTAINER_SCAN_PROGRAM=""
 RUNTIME_SCAN_PROGRAM=""
 RUNTIME_PACKAGE_JSON_PROGRAM=""
@@ -4951,6 +4974,732 @@ bundler_scan() {
     run_graph_awk "$1" "$BUNDLER_LOCKFILE_PROGRAM" "$2"
 }
 
+nuget_detect() {
+    awk '
+        {
+            segment_count = split($0, segments, "/")
+            name = segments[segment_count]
+            for (position = 1; position < segment_count; position++) {
+                if (segments[position] == "obj" || segments[position] == "bin") next
+            }
+            if (name ~ /.\.(csproj|fsproj|vbproj)$/ || name == "packages.config") has_project = 1
+            if (name ~ /.\.(csproj|fsproj|vbproj)$/ || name ~ /^(packages\.config|packages(\..+)?\.lock\.json|global\.json|Directory\.Build\.props|Directory\.Build\.targets|Directory\.Packages\.props)$/) candidate[++candidate_count] = $0
+        }
+        END {
+            if (!has_project) exit
+            for (position = 1; position <= candidate_count; position++) print candidate[position]
+        }
+    '
+}
+
+nuget_package_library() {
+    cat <<'AWK'
+function nuget_package_key(id, version) {
+    return node_key("package", "NuGet", id, version)
+}
+function emit_nuget_package(id, version, direct) {
+    emit_node("package", "NuGet", id, version, purl("nuget", id, version), direct)
+}
+function file_directory(path) {
+    if (!index(path, "/")) return ""
+    sub(/[^\/]*$/, "", path)
+    return path
+}
+function file_base_name(path) {
+    sub(/.*\//, "", path)
+    return path
+}
+AWK
+}
+
+nuget_lockfile_program() {
+    cat <<'AWK'
+BEGIN {
+    JSONC = 1
+    SKIPPED_FILES = ENVIRON["KASPER_SKIPPED_FILES"]
+    json_file_list = ENVIRON["KASPER_NUGET_JSON_LIST"]
+    RS = "\n"
+    while ((getline json_file_entry < json_file_list) > 0) {
+        split(json_file_entry, json_file_fields, "\t")
+        json_file_path[json_file_fields[2]] = json_file_fields[1]
+    }
+    close(json_file_list)
+    RS = ","
+}
+function json_file_started(name) {
+    SCAN_SOURCE = json_file_path[name]
+    reading_global_json = (file_base_name(SCAN_SOURCE) == "global.json")
+    lock_format_version = ""
+    sdk_version = ""
+    lock_entry_count = 0
+    split("", lock_entry_with_id)
+}
+function json_file_invalid(message) {
+    print tsv_safe(SCAN_SOURCE) "\t" tsv_safe(message) > SKIPPED_FILES
+    json_file_abandoned = 1
+}
+function json_child_role(parent, type,   role, key) {
+    role = container_role[parent]
+    key = container_key[parent]
+    if (reading_global_json) {
+        if (role == "root" && type == "object" && key == "sdk") return "sdk"
+        return "ignored"
+    }
+    if (role == "root" && type == "object" && key == "dependencies") return "frameworks"
+    if (role == "frameworks" && type == "object") return "framework"
+    if (role == "framework" && type == "object") return "package"
+    if (role == "package" && type == "object" && key == "dependencies") return "package_dependencies"
+    return "ignored"
+}
+function json_container_opened(role,   entry) {
+    if (role == "framework") lock_framework = container_key[depth - 1]
+    else if (role == "package") {
+        entry = ++lock_entry_count
+        lock_entry_framework[entry] = lock_framework
+        lock_entry_id[entry] = container_key[depth - 1]
+        lock_entry_type[entry] = ""
+        lock_entry_resolved[entry] = ""
+        lock_entry_dependency_count[entry] = 0
+        if (!((lock_framework, tolower(lock_entry_id[entry])) in lock_entry_with_id)) lock_entry_with_id[lock_framework, tolower(lock_entry_id[entry])] = entry
+    }
+}
+function json_key_read(role, key) {
+    if (role == "package_dependencies") lock_entry_dependency[lock_entry_count, ++lock_entry_dependency_count[lock_entry_count]] = key
+}
+function json_scalar_read(parent, type, value,   role, key) {
+    role = container_role[parent]
+    key = container_key[parent]
+    if (role == "root" && key == "version") lock_format_version = value
+    else if (role == "sdk" && key == "version" && type == "string") sdk_version = value
+    else if (role == "package" && type == "string") {
+        if (key == "type") lock_entry_type[lock_entry_count] = value
+        else if (key == "resolved") lock_entry_resolved[lock_entry_count] = value
+    }
+}
+function is_lock_package(entry) {
+    return lock_entry_type[entry] != "Project" && lock_entry_id[entry] != "" && lock_entry_resolved[entry] != ""
+}
+function lock_entry_key(entry) {
+    return nuget_package_key(lock_entry_id[entry], lock_entry_resolved[entry])
+}
+function json_file_finished(   entry, key, position, target, edge) {
+    if (reading_global_json) {
+        emit_runtime_version("dotnet", sdk_version)
+        return
+    }
+    if (lock_format_version != "1" && lock_format_version != "2") {
+        print tsv_safe(SCAN_SOURCE) "\t" tsv_safe("unsupported packages.lock.json version " lock_format_version) > SKIPPED_FILES
+        return
+    }
+    split("", lock_direct_key)
+    split("", lock_node_emitted)
+    split("", lock_edge_emitted)
+    for (entry = 1; entry <= lock_entry_count; entry++) {
+        if (is_lock_package(entry) && lock_entry_type[entry] == "Direct") lock_direct_key[lock_entry_key(entry)] = 1
+    }
+    for (entry = 1; entry <= lock_entry_count; entry++) {
+        if (!is_lock_package(entry)) continue
+        key = lock_entry_key(entry)
+        for (position = 1; position <= lock_entry_dependency_count[entry]; position++) {
+            if (!((lock_entry_framework[entry], tolower(lock_entry_dependency[entry, position])) in lock_entry_with_id)) continue
+            target = lock_entry_with_id[lock_entry_framework[entry], tolower(lock_entry_dependency[entry, position])]
+            if (!is_lock_package(target) || lock_entry_key(target) == key) continue
+            edge = key "\t" lock_entry_key(target)
+            if (edge in lock_edge_emitted) continue
+            lock_edge_emitted[edge] = 1
+            printf "edge\t%s\n", edge
+        }
+        if (key in lock_node_emitted) continue
+        lock_node_emitted[key] = 1
+        emit_nuget_package(lock_entry_id[entry], lock_entry_resolved[entry], (key in lock_direct_key) ? "true" : "false")
+    }
+}
+function json_input_finished() {
+}
+AWK
+}
+
+nuget_project_program() {
+    cat <<'AWK'
+BEGIN {
+    FS = "\t"
+    SKIPPED_FILES = ENVIRON["KASPER_SKIPPED_FILES"]
+    lockfile_list = ENVIRON["KASPER_NUGET_JSON_LIST"]
+    while ((getline lockfile_entry < lockfile_list) > 0) {
+        split(lockfile_entry, lockfile_fields, "\t")
+        if (file_base_name(lockfile_fields[1]) ~ /^packages(\..+)?\.lock\.json$/) directory_with_lockfile[file_directory(lockfile_fields[1])] = 1
+    }
+    close(lockfile_list)
+    MAX_IMPORT_DEPTH = 32
+    MAX_EXPANSION_LENGTH = 4096
+}
+{
+    read_msbuild_file($1, $2)
+}
+END {
+    if (failed) exit 1
+    for (file = 1; file <= file_count; file++) {
+        if (file_broken[file]) continue
+        if (file_kind[file] == "project") report_project(file)
+        else if (file_kind[file] == "packages_config") report_packages_config(file)
+    }
+}
+function read_msbuild_file(path, data,   name, problem) {
+    file = ++file_count
+    file_path[file] = path
+    file_with_path[path] = file
+    name = file_base_name(path)
+    if (name ~ /\.(csproj|fsproj|vbproj)$/) file_kind[file] = "project"
+    else if (name == "packages.config") file_kind[file] = "packages_config"
+    else file_kind[file] = "import"
+    file_event_count[file] = 0
+    problem = read_xml_file(data)
+    if (problem == "" && file_kind[file] != "packages_config" && root_element_name != "Project") problem = "not an MSBuild project: the root element is not <Project>"
+    if (problem == "" && file_kind[file] == "packages_config" && root_element_name != "packages") problem = "not a packages.config: the root element is not <packages>"
+    if (problem != "") {
+        file_broken[file] = 1
+        print tsv_safe(path) "\t" tsv_safe(problem) > SKIPPED_FILES
+    }
+}
+function start_element(path,   condition) {
+    if (depth == 1) {
+        root_element_name = element_name[1]
+        element_evaluated[1] = 1
+        element_condition[1] = ""
+        return
+    }
+    element_evaluated[depth] = 0
+    element_condition[depth] = element_condition[depth - 1]
+    condition = xml_attribute(element_attributes[depth], "Condition")
+    if (xml_attribute_found && trim(condition) != "") element_condition[depth] = element_condition[depth] "\034" condition
+    if (element_name[depth] == "Otherwise") element_condition[depth] = element_condition[depth] "\034" "@unknown@"
+    if (!element_evaluated[depth - 1]) return
+    if (element_name[depth - 1] == "Project" || element_name[depth - 1] == "When" || element_name[depth - 1] == "Otherwise") {
+        element_evaluated[depth] = (element_name[depth] ~ /^(PropertyGroup|ItemGroup|ImportGroup|Choose|Import|package)$/)
+    } else if (element_name[depth - 1] == "Choose") element_evaluated[depth] = (element_name[depth] == "When" || element_name[depth] == "Otherwise")
+    else if (element_name[depth - 1] == "ImportGroup") element_evaluated[depth] = (element_name[depth] == "Import")
+    else if (element_name[depth - 1] == "PropertyGroup") element_evaluated[depth] = 1
+    else if (element_name[depth - 1] == "ItemGroup") {
+        element_evaluated[depth] = 1
+        start_item(element_attributes[depth])
+    } else if (depth > 2 && element_name[depth - 2] == "ItemGroup" && element_evaluated[depth - 1]) {
+        element_evaluated[depth] = 0
+        item_metadata_condition = (element_condition[depth] != element_condition[depth - 1])
+    }
+}
+function start_item(attributes,   value) {
+    parsed_item_operation = ""
+    parsed_item_specification = ""
+    value = xml_attribute(attributes, "Include")
+    if (xml_attribute_found) {
+        parsed_item_operation = "include"
+        parsed_item_specification = value
+    } else {
+        value = xml_attribute(attributes, "Update")
+        if (xml_attribute_found) {
+            parsed_item_operation = "update"
+            parsed_item_specification = value
+        } else {
+            value = xml_attribute(attributes, "Remove")
+            if (xml_attribute_found) {
+                parsed_item_operation = "remove"
+                parsed_item_specification = value
+            }
+        }
+    }
+    parsed_item_version = xml_attribute(attributes, "Version")
+    parsed_item_has_version = xml_attribute_found
+    parsed_item_version_override = xml_attribute(attributes, "VersionOverride")
+    parsed_item_has_version_override = xml_attribute_found
+}
+function end_element(path, text,   metadata) {
+    if (depth == 1) return
+    if (file_kind[file] == "packages_config") {
+        if (depth == 2 && element_name[2] == "package") add_event("package", xml_attribute(element_attributes[2], "id"), xml_attribute(element_attributes[2], "version"))
+        return
+    }
+    if (depth > 2 && element_name[depth - 2] == "ItemGroup" && element_evaluated[depth - 2] && element_evaluated[depth - 1]) {
+        metadata = tolower(element_name[depth])
+        if (metadata == "version") {
+            parsed_item_version = item_metadata_condition ? "$(@unknown@)" : text
+            parsed_item_has_version = 1
+        } else if (metadata == "versionoverride") {
+            parsed_item_version_override = item_metadata_condition ? "$(@unknown@)" : text
+            parsed_item_has_version_override = 1
+        }
+        return
+    }
+    if (!element_evaluated[depth]) return
+    if (element_name[depth] == "Import") add_event("import", xml_attribute(element_attributes[depth], "Project"), "")
+    else if (element_name[depth - 1] == "PropertyGroup") add_event("property", tolower(element_name[depth]), text)
+    else if (element_name[depth - 1] == "ItemGroup") {
+        if (parsed_item_operation == "") return
+        add_event("item", tolower(element_name[depth]), parsed_item_specification)
+        event_operation[file, file_event_count[file]] = parsed_item_operation
+        event_version[file, file_event_count[file]] = parsed_item_has_version ? parsed_item_version : "@none@"
+        event_version_override[file, file_event_count[file]] = parsed_item_has_version_override ? parsed_item_version_override : "@none@"
+    }
+}
+function add_event(type, name, value,   event) {
+    event = ++file_event_count[file]
+    event_type[file, event] = type
+    event_name[file, event] = name
+    event_value[file, event] = value
+    event_condition[file, event] = element_condition[depth]
+}
+function nearest_file_above(directory, name) {
+    while (1) {
+        if (((directory name) in file_with_path) && !file_broken[file_with_path[directory name]]) return file_with_path[directory name]
+        if (directory == "") return 0
+        sub(/[^\/]*\/$/, "", directory)
+    }
+}
+function parent_directory(directory) {
+    if (directory == "") return "@none@"
+    sub(/[^\/]*\/$/, "", directory)
+    return directory
+}
+function normalized_path(path,   segments, segment_count, position, kept, kept_count, result) {
+    gsub(/\\/, "/", path)
+    if (substr(path, 1, 1) == "/") return ""
+    segment_count = split(path, segments, "/")
+    kept_count = 0
+    for (position = 1; position <= segment_count; position++) {
+        if (segments[position] == "" || segments[position] == ".") continue
+        if (segments[position] == "..") {
+            if (kept_count == 0) return ""
+            kept_count--
+        } else kept[++kept_count] = segments[position]
+    }
+    result = ""
+    for (position = 1; position <= kept_count; position++) result = result (position > 1 ? "/" : "") kept[position]
+    return result
+}
+function begin_evaluation(project, target_framework) {
+    split("", property_value)
+    split("", property_unknown)
+    split("", property_global)
+    split("", file_imported)
+    evaluation_file_count = 0
+    evaluation_project = project
+    evaluation_target_framework = target_framework
+    evaluation_items_pass = 0
+    if (target_framework != "") {
+        property_value["targetframework"] = target_framework
+        property_global["targetframework"] = 1
+    }
+    property_value["msbuildprojectname"] = file_base_name(file_path[project])
+    sub(/\.[^.]*$/, "", property_value["msbuildprojectname"])
+    property_value["msbuildprojectextension"] = substr(file_base_name(file_path[project]), length(property_value["msbuildprojectname"]) + 1)
+    property_global["msbuildprojectname"] = 1
+    property_global["msbuildprojectextension"] = 1
+}
+function is_environment_property(name) {
+    return name ~ /^(configuration|platform|os|targetframeworkidentifier|targetframeworkversion|runtimeidentifier)$/ || substr(name, 1, 7) == "msbuild"
+}
+function expand_properties(text,   result, at, close_at, name, rounds) {
+    expansion_unknown = 0
+    result = ""
+    rounds = 0
+    while ((at = index(text, "$(")) > 0) {
+        result = result substr(text, 1, at - 1)
+        text = substr(text, at + 2)
+        close_at = index(text, ")")
+        name = tolower(trim(substr(text, 1, close_at - 1)))
+        if (!close_at || name !~ /^[a-z_][a-z0-9_.-]*$/ || index(name, ".")) {
+            expansion_unknown = 1
+            return ""
+        }
+        text = substr(text, close_at + 1)
+        if (name == "msbuildthisfiledirectory") result = result evaluation_file_directory
+        else if (name == "msbuildthisfile") result = result file_base_name(evaluation_file_path)
+        else if (name in property_unknown) {
+            expansion_unknown = 1
+            return ""
+        } else if (name in property_value) result = result property_value[name]
+        else if (evaluation_items_pass && name == "targetframeworkidentifier" && target_framework_identifier() != "") result = result target_framework_identifier()
+        else if (is_environment_property(name)) {
+            expansion_unknown = 1
+            return ""
+        }
+        if (length(result) > MAX_EXPANSION_LENGTH) {
+            expansion_unknown = 1
+            return ""
+        }
+    }
+    result = result text
+    if (index(result, "@(") || index(result, "%(") || index(result, "$(")) {
+        expansion_unknown = 1
+        return ""
+    }
+    return result
+}
+function target_framework_identifier(   framework) {
+    framework = ("targetframework" in property_unknown) ? "" : tolower(property_value["targetframework"])
+    sub(/-.*$/, "", framework)
+    if (framework ~ /^netstandard[0-9]/) return ".NETStandard"
+    if (framework ~ /^netcoreapp[0-9]/ || framework ~ /^net[0-9]+\.[0-9]+$/) return ".NETCoreApp"
+    if (framework ~ /^net[0-9]+$/) return ".NETFramework"
+    return ""
+}
+function tokenize_condition(text,   character, quote_end, word) {
+    condition_token_count = 0
+    condition_position = 1
+    while (text != "") {
+        sub(/^[ \t\r\n]+/, "", text)
+        if (text == "") break
+        character = substr(text, 1, 1)
+        if (character == "\047") {
+            quote_end = index(substr(text, 2), "\047")
+            if (!quote_end) return 0
+            condition_token[++condition_token_count] = "string"
+            condition_token_text[condition_token_count] = substr(text, 2, quote_end - 1)
+            text = substr(text, quote_end + 2)
+        } else if (substr(text, 1, 2) == "==" || substr(text, 1, 2) == "!=" || substr(text, 1, 2) == "<=" || substr(text, 1, 2) == ">=") {
+            condition_token[++condition_token_count] = substr(text, 1, 2)
+            text = substr(text, 3)
+        } else if (index("()!<>,", character)) {
+            condition_token[++condition_token_count] = character
+            text = substr(text, 2)
+        } else if (substr(text, 1, 2) == "$(" || substr(text, 1, 2) == "@(" || substr(text, 1, 2) == "%(") {
+            quote_end = index(text, ")")
+            if (!quote_end) return 0
+            condition_token[++condition_token_count] = "string"
+            condition_token_text[condition_token_count] = substr(text, 1, quote_end)
+            text = substr(text, quote_end + 1)
+        } else if (match(text, /^[A-Za-z0-9_.:+-]+/)) {
+            word = substr(text, 1, RLENGTH)
+            text = substr(text, RLENGTH + 1)
+            condition_token[++condition_token_count] = (tolower(word) == "and" || tolower(word) == "or") ? tolower(word) : "word"
+            condition_token_text[condition_token_count] = word
+        } else return 0
+    }
+    return 1
+}
+function next_condition_token() {
+    return condition_position <= condition_token_count ? condition_token[condition_position] : ""
+}
+function condition_or(   left, right) {
+    left = condition_and()
+    while (next_condition_token() == "or") {
+        condition_position++
+        right = condition_and()
+        if (left == "true" || right == "true") left = "true"
+        else if (left == "false" && right == "false") left = "false"
+        else left = "unknown"
+    }
+    return left
+}
+function condition_and(   left, right) {
+    left = condition_not()
+    while (next_condition_token() == "and") {
+        condition_position++
+        right = condition_not()
+        if (left == "false" || right == "false") left = "false"
+        else if (left == "true" && right == "true") left = "true"
+        else left = "unknown"
+    }
+    return left
+}
+function condition_not(   value) {
+    if (next_condition_token() == "!") {
+        condition_position++
+        value = condition_not()
+        return value == "unknown" ? value : (value == "true" ? "false" : "true")
+    }
+    return condition_primary()
+}
+function condition_primary(   value, left, left_known, operator, right, right_known) {
+    if (next_condition_token() == "(") {
+        condition_position++
+        value = condition_or()
+        if (next_condition_token() != ")") condition_malformed = 1
+        condition_position++
+        return value
+    }
+    left = condition_operand()
+    left_known = condition_operand_known
+    operator = next_condition_token()
+    if (operator == "==" || operator == "!=" || operator == "<" || operator == ">" || operator == "<=" || operator == ">=") {
+        condition_position++
+        right = condition_operand()
+        right_known = condition_operand_known
+        if (!left_known || !right_known || (operator != "==" && operator != "!=")) return "unknown"
+        if ((tolower(left) == tolower(right)) == (operator == "==")) return "true"
+        return "false"
+    }
+    if (!left_known) return "unknown"
+    if (tolower(left) == "true") return "true"
+    if (tolower(left) == "false") return "false"
+    return "unknown"
+}
+function condition_operand(   type, text, nesting) {
+    condition_operand_known = 0
+    type = next_condition_token()
+    if (type != "string" && type != "word") {
+        condition_malformed = 1
+        condition_position++
+        return ""
+    }
+    text = condition_token_text[condition_position]
+    condition_position++
+    if (type == "word" && next_condition_token() == "(") {
+        nesting = 0
+        while (condition_position <= condition_token_count) {
+            if (condition_token[condition_position] == "(") nesting++
+            else if (condition_token[condition_position] == ")") nesting--
+            condition_position++
+            if (nesting == 0) break
+        }
+        return ""
+    }
+    text = expand_properties(text)
+    condition_operand_known = !expansion_unknown
+    return text
+}
+function condition_result(conditions,   parts, part_count, part, value, result) {
+    result = "true"
+    part_count = split(conditions, parts, "\034")
+    for (part = 1; part <= part_count; part++) {
+        if (parts[part] == "") continue
+        if (parts[part] == "@unknown@") {
+            result = "unknown"
+            continue
+        }
+        condition_malformed = 0
+        if (!tokenize_condition(parts[part])) value = "unknown"
+        else {
+            value = condition_or()
+            if (condition_malformed || condition_position <= condition_token_count) value = "unknown"
+        }
+        if (value == "false") return "false"
+        if (value == "unknown") result = "unknown"
+    }
+    return result
+}
+function evaluate_properties_of(file, import_depth,   event, condition, value, target) {
+    if ((file in file_imported) || import_depth > MAX_IMPORT_DEPTH) return
+    file_imported[file] = 1
+    evaluation_file[++evaluation_file_count] = file
+    for (event = 1; event <= file_event_count[file]; event++) {
+        evaluation_file_path = file_path[file]
+        evaluation_file_directory = file_directory(file_path[file])
+        if (event_type[file, event] == "import") {
+            if (condition_result(event_condition[file, event]) == "false") continue
+            target = imported_file(file, event_value[file, event])
+            if (target) evaluate_properties_of(target, import_depth + 1)
+            continue
+        }
+        if (event_type[file, event] != "property") continue
+        if (event_name[file, event] in property_global) continue
+        condition = condition_result(event_condition[file, event])
+        if (condition == "false") continue
+        value = expand_properties(event_value[file, event])
+        if (condition == "unknown" || expansion_unknown) property_unknown[event_name[file, event]] = 1
+        else {
+            delete property_unknown[event_name[file, event]]
+            property_value[event_name[file, event]] = value
+        }
+    }
+}
+function without_this_file_directory(text,   at) {
+    while ((at = index(tolower(text), "$(msbuildthisfiledirectory)")) > 0) text = substr(text, 1, at - 1) substr(text, at + 27)
+    return text
+}
+function imported_file(file, project,   directory, name, expanded) {
+    directory = file_directory(file_path[file])
+    if (project ~ /GetPathOfFileAbove|GetDirectoryNameOfFileAbove/) {
+        if (match(project, /Directory\.(Build\.props|Build\.targets|Packages\.props)/)) {
+            name = substr(project, RSTART, RLENGTH)
+            if (parent_directory(directory) == "@none@") return 0
+            return nearest_file_above(parent_directory(directory), name)
+        }
+        return 0
+    }
+    expanded = expand_properties(without_this_file_directory(project))
+    if (expansion_unknown || expanded ~ /[*?;]/) return 0
+    expanded = normalized_path(directory expanded)
+    if (expanded != "" && (expanded in file_with_path) && !file_broken[file_with_path[expanded]]) return file_with_path[expanded]
+    return 0
+}
+function evaluate_project(project, target_framework,   directory, imported) {
+    begin_evaluation(project, target_framework)
+    directory = file_directory(file_path[project])
+    imported = nearest_file_above(directory, "Directory.Build.props")
+    if (imported) evaluate_properties_of(imported, 1)
+    imported = nearest_file_above(directory, "Directory.Packages.props")
+    if (imported) evaluate_properties_of(imported, 1)
+    evaluate_properties_of(project, 0)
+    imported = nearest_file_above(directory, "Directory.Build.targets")
+    if (imported) evaluate_properties_of(imported, 1)
+}
+function evaluated_property(name) {
+    if (name in property_unknown) return "@unknown@"
+    return property_value[name]
+}
+function evaluate_items(   position, file, event, condition, specification, ids, id_count, id_position, id, item, version, version_override) {
+    item_count = 0
+    evaluation_items_pass = 1
+    for (position = 1; position <= evaluation_file_count; position++) {
+        file = evaluation_file[position]
+        evaluation_file_path = file_path[file]
+        evaluation_file_directory = file_directory(file_path[file])
+        for (event = 1; event <= file_event_count[file]; event++) {
+            if (event_type[file, event] != "item" || event_name[file, event] !~ /^(packagereference|packageversion|globalpackagereference)$/) continue
+            condition = condition_result(event_condition[file, event])
+            if (condition == "false") continue
+            specification = expand_properties(event_value[file, event])
+            if (expansion_unknown) continue
+            version = event_version[file, event]
+            if (version != "@none@") {
+                version = expand_properties(version)
+                if (expansion_unknown) version = "@unknown@"
+            }
+            version_override = event_version_override[file, event]
+            if (version_override != "@none@") {
+                version_override = expand_properties(version_override)
+                if (expansion_unknown) version_override = "@unknown@"
+            }
+            if (condition == "unknown" && event_operation[file, event] != "include") {
+                if (version != "@none@") version = "@unknown@"
+                if (version_override != "@none@") version_override = "@unknown@"
+            }
+            id_count = split(specification, ids, ";")
+            for (id_position = 1; id_position <= id_count; id_position++) {
+                id = trim(ids[id_position])
+                if (id == "" || id ~ /[*?]/) continue
+                if (event_operation[file, event] == "include") {
+                    item = ++item_count
+                    item_type[item] = event_name[file, event]
+                    item_id[item] = id
+                    item_version[item] = version
+                    item_version_override[item] = version_override
+                    item_source[item] = file_path[file]
+                    item_removed[item] = 0
+                    continue
+                }
+                for (item = 1; item <= item_count; item++) {
+                    if (item_removed[item] || item_type[item] != event_name[file, event] || tolower(item_id[item]) != tolower(id)) continue
+                    if (event_operation[file, event] == "remove") {
+                        if (condition == "true") item_removed[item] = 1
+                        continue
+                    }
+                    if (version != "@none@") item_version[item] = version
+                    if (version_override != "@none@") item_version_override[item] = version_override
+                }
+            }
+        }
+    }
+    evaluation_items_pass = 0
+}
+function exact_nuget_version(version) {
+    if (version == "@none@" || version == "@unknown@") return ""
+    version = trim(version)
+    if (version ~ /^\[[^],]*\]$/) version = trim(substr(version, 2, length(version) - 2))
+    if (version ~ /^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/) return version
+    return ""
+}
+function report_evaluated_packages(   central, item, version, position, central_version) {
+    central = (tolower(evaluated_property("managepackageversionscentrally")) == "true")
+    split("", central_package_version)
+    if (central) {
+        for (item = 1; item <= item_count; item++) {
+            if (!item_removed[item] && item_type[item] == "packageversion") central_package_version[tolower(item_id[item])] = item_version[item]
+        }
+    }
+    for (item = 1; item <= item_count; item++) {
+        if (item_removed[item]) continue
+        if (item_type[item] == "packagereference") {
+            version = item_version[item]
+            if (central) {
+                if (item_version_override[item] != "@none@") version = item_version_override[item]
+                else if (version == "@none@" && (tolower(item_id[item]) in central_package_version)) version = central_package_version[tolower(item_id[item])]
+            }
+        } else if (item_type[item] == "globalpackagereference" && central) version = item_version[item]
+        else continue
+        SCAN_SOURCE = item_source[item]
+        emit_nuget_package(item_id[item], exact_nuget_version(version), "true")
+    }
+}
+function dotnet_runtime_version(framework) {
+    framework = tolower(trim(framework))
+    sub(/-.*$/, "", framework)
+    if (framework ~ /^netcoreapp[0-9]+\.[0-9]+$/) return substr(framework, 11)
+    if (framework ~ /^net[0-9]+\.[0-9]+$/ && substr(framework, 4) + 0 >= 5) return substr(framework, 4)
+    return ""
+}
+function report_project(project,   frameworks, framework_text, framework_count, position, framework, seen_framework, packages_wanted) {
+    evaluate_project(project, "")
+    framework_text = evaluated_property("targetframeworks")
+    if (trim(framework_text) == "") framework_text = evaluated_property("targetframework")
+    framework_count = (framework_text == "@unknown@") ? 0 : split(framework_text, frameworks, ";")
+    SCAN_SOURCE = file_path[project]
+    for (position = 1; position <= framework_count; position++) {
+        framework = trim(frameworks[position])
+        if (framework == "" || (framework in seen_framework)) continue
+        seen_framework[framework] = 1
+        if (dotnet_runtime_version(framework) != "") emit_runtime_version("dotnet", dotnet_runtime_version(framework))
+    }
+    packages_wanted = !(file_directory(file_path[project]) in directory_with_lockfile)
+    if (!packages_wanted) return
+    framework_text = evaluated_property("targetframeworks")
+    if (framework_text == "@unknown@" || trim(framework_text) == "") {
+        evaluate_items()
+        report_evaluated_packages()
+        return
+    }
+    split("", seen_framework)
+    framework_count = split(framework_text, frameworks, ";")
+    for (position = 1; position <= framework_count; position++) {
+        framework = trim(frameworks[position])
+        if (framework == "" || (framework in seen_framework)) continue
+        seen_framework[framework] = 1
+        evaluate_project(project, framework)
+        evaluate_items()
+        report_evaluated_packages()
+    }
+}
+function report_packages_config(file,   event) {
+    if (file_directory(file_path[file]) in directory_with_lockfile) return
+    SCAN_SOURCE = file_path[file]
+    for (event = 1; event <= file_event_count[file]; event++) {
+        if (event_type[file, event] == "package" && trim(event_name[file, event]) != "") emit_nuget_package(trim(event_name[file, event]), exact_nuget_version(event_value[file, event]), "true")
+    }
+}
+AWK
+}
+
+nuget_scan_all() {
+    local list=$1 skipped=$2 path file
+    : >"$WORK_DIR/nuget-json"
+    : >"$WORK_DIR/nuget-msbuild"
+    : >"$WORK_DIR/nuget-json-skipped"
+    : >"$WORK_DIR/nuget-msbuild-skipped"
+    set --
+    while IFS=$TAB read -r path file; do
+        case $path in
+            *.json)
+                if [ -s "$file" ]; then
+                    printf '%s\t%s\n' "$path" "$file" >>"$WORK_DIR/nuget-json"
+                    set -- "$@" "$file"
+                else
+                    printf '%s\tinvalid JSON: the file is empty\n' "$path" >>"$skipped"
+                fi
+                ;;
+            *) printf '%s\t%s\n' "$path" "$file" >>"$WORK_DIR/nuget-msbuild" ;;
+        esac
+    done <"$list"
+    if [ "$#" -gt 0 ]; then
+        KASPER_SKIPPED_FILES="$WORK_DIR/nuget-json-skipped" KASPER_NUGET_JSON_LIST="$WORK_DIR/nuget-json" \
+            run_graph_awk "" "$NUGET_LOCKFILE_PROGRAM" "$@" || return 1
+    fi
+    if [ -s "$WORK_DIR/nuget-msbuild" ]; then
+        KASPER_SKIPPED_FILES="$WORK_DIR/nuget-msbuild-skipped" KASPER_NUGET_JSON_LIST="$WORK_DIR/nuget-json" \
+            run_graph_awk "" "$NUGET_PROJECT_PROGRAM" "$WORK_DIR/nuget-msbuild" || return 1
+    fi
+    cat "$WORK_DIR/nuget-json-skipped" "$WORK_DIR/nuget-msbuild-skipped" >>"$skipped"
+}
+
 container_detect() {
     awk '
         {
@@ -5955,12 +6704,13 @@ scan_ecosystems_at_once() {
 }
 
 load_awk_programs() {
-    local json_reader_library npm_package_library toml_reader_library python_package_library runtime_version_library xml_reader_library
+    local json_reader_library npm_package_library toml_reader_library python_package_library runtime_version_library xml_reader_library nuget_package_library
     AWK_GRAPH_LIBRARY=$(awk_graph_library)
     runtime_version_library=$(runtime_version_library)
     json_reader_library=$(awk_json_reader_library)
     toml_reader_library=$(awk_toml_reader_library)
     xml_reader_library=$(awk_xml_reader_library)
+    nuget_package_library=$(nuget_package_library)
     python_package_library=$(python_package_library)
     npm_package_library=$(npm_package_library)
     NPM_LOCKFILE_READER_PROGRAM="$json_reader_library
@@ -6000,6 +6750,14 @@ $runtime_version_library
 $(composer_lockfile_program)"
     BUNDLER_LOCKFILE_PROGRAM="$runtime_version_library
 $(bundler_lockfile_program)"
+    NUGET_LOCKFILE_PROGRAM="$json_reader_library
+$runtime_version_library
+$nuget_package_library
+$(nuget_lockfile_program)"
+    NUGET_PROJECT_PROGRAM="$xml_reader_library
+$runtime_version_library
+$nuget_package_library
+$(nuget_project_program)"
     CONTAINER_SCAN_PROGRAM="$(image_reference_library)
 $(container_scan_program)"
     RUNTIME_SCAN_PROGRAM="$toml_reader_library
@@ -6081,7 +6839,7 @@ function drop_versionless_nodes_with_a_versioned_twin(   position, name_key) {
     }
     for (position = 1; position <= node_count; position++) {
         name_key = node_kind[position] "\037" node_ecosystem[position] "\037" node_name[position]
-        node_dropped[position] = (node_ecosystem[position] == "Maven" || node_ecosystem[position] == "PyPI" || node_ecosystem[position] == "docker") && node_version[position] == "" && (name_key in versioned_name)
+        node_dropped[position] = (node_ecosystem[position] == "Maven" || node_ecosystem[position] == "PyPI" || node_ecosystem[position] == "NuGet" || node_ecosystem[position] == "docker") && node_version[position] == "" && (name_key in versioned_name)
     }
 }
 function merge_direct(first, second) {

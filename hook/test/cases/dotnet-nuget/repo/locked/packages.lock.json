@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net8.0": {
+      "Serilog": {
+        "type": "Direct",
+        "requested": "[3.*, )",
+        "resolved": "3.1.1",
+        "contentHash": "abc"
+      },
+      "Microsoft.AspNetCore.OpenApi": {
+        "type": "Transitive",
+        "resolved": "9.0.1",
+        "contentHash": "def",
+        "dependencies": {
+          "microsoft.openapi": "1.6.17"
+        }
+      },
+      "Microsoft.OpenApi": {
+        "type": "Transitive",
+        "resolved": "1.6.17",
+        "contentHash": "ghi"
+      },
+      "lib": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.AspNetCore.OpenApi": "[9.0.1, )"
+        }
+      }
+    },
+    ".NETFramework,Version=v4.8": {
+      "Serilog": {
+        "type": "Direct",
+        "requested": "[3.*, )",
+        "resolved": "3.1.1",
+        "contentHash": "abc",
+        "dependencies": {
+          "System.Diagnostics.DiagnosticSource": "7.0.2"
+        }
+      },
+      "System.Diagnostics.DiagnosticSource": {
+        "type": "CentralTransitive",
+        "requested": "[7.0.2, )",
+        "resolved": "7.0.2",
+        "contentHash": "jkl"
+      }
+    }
+  }
+}

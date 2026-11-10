@@ -1,0 +1,38 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>$(DefaultFramework);net6.0</TargetFrameworks>
+  </PropertyGroup>
+  <!-- <PackageReference Include="Commented.Out" Version="1.0.0" /> -->
+  <ItemGroup>
+    <PackageReference Include="Serilog" Version="$(SerilogVersion)" />
+    <PackageReference Include="Serilog.Sinks.Console;Serilog.Sinks.File" Version="$(SerilogSinksVersion)" />
+    <PackageReference Include="Newtonsoft.Json">
+      <Version>[13.0.3]</Version>
+    </PackageReference>
+    <PackageReference Include="Dapper" Version="[2.0,3.0)" />
+    <PackageReference Include="AutoMapper" Version="12.*" />
+    <PackageReference Include="Polly" />
+    <PackageReference Include="Unknown.Property" Version="$(NotDefinedAnywhere)" />
+    <PackageReference Include="Release.Only" Version="$(BuildOnlyVersion)" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="8.0.0-preview.7.23375.6" />
+    <PackageReference Include="Removed.Later" Version="1.0.0" />
+    <PackageReference Remove="Removed.Later" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net6.0'">
+    <PackageReference Include="System.Text.Json" Version="6.0.9" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(OS)' == 'Windows_NT'">
+    <PackageReference Include="Windows.Only" Version="2.0.0" />
+  </ItemGroup>
+  <Choose>
+    <When Condition="'$(TargetFramework)' == 'net8.0'">
+      <ItemGroup>
+        <PackageReference Include="Chosen.Net8" Version="1.0.0" />
+      </ItemGroup>
+    </When>
+  </Choose>
+</Project>

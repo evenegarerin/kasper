@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="microsoft.aspnetcore.openapi" />
+    <PackageReference Include="Grpc.Net.Client" VersionOverride="2.67.0" />
+    <PackageReference Include="MediatR" />
+    <PackageReference Include="Not.Centrally.Managed" />
+  </ItemGroup>
+</Project>
