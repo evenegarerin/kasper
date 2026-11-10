@@ -4673,11 +4673,14 @@ function is_composer_dev_version(version) {
     sub(/\+.*$/, "", version)
     return version ~ /^dev-/ || version ~ /dev$/
 }
+function is_local_composer_url(url) {
+    return tolower(url) ~ /^(file:\/\/|\/|\/?[a-z]:[\\\/]|\.\.[\\\/]|[a-z0-9_.-]+[\\\/])/
+}
 function composer_package_role(position,   dist_type) {
     if (package_name[position] == "" || package_version[position] == "") return "other"
     dist_type = package_dist_type[position]
     if (dist_type == "path") return "project"
-    if ((dist_type == "zip" || dist_type == "tar") && !index(package_dist_url[position], "://")) return "other"
+    if (is_local_composer_url(package_dist_url[position])) return "other"
     if (is_composer_dev_version(package_version[position])) return "other"
     return "package"
 }
