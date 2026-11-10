@@ -1,0 +1,3 @@
+[project]
+name = "good"
+dependencies = ["requests==2.31.0"]

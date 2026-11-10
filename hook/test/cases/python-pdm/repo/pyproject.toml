@@ -1,0 +1,19 @@
+[project]
+name = "reports"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = [
+    "pandas>=2.2",
+    "jinja2==3.1.3",
+    "shared @ file:///${PROJECT_ROOT}/../shared",
+]
+
+[tool.pdm.dev-dependencies]
+test = [
+    "pytest>=8",
+    "-e file:///${PROJECT_ROOT}/../testkit#egg=testkit",
+]
+
+[build-system]
+requires = ["pdm-backend"]
+build-backend = "pdm.backend"

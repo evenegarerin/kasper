@@ -1,0 +1,12 @@
+{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"2f42c8e66e3d167263e35a4988c84f2181c4795b"},"technologies":[
+{"id":"pkg:pypi/blinker@1.7.0","kind":"package","ecosystem":"PyPI","name":"blinker","version":"1.7.0","purl":"pkg:pypi/blinker@1.7.0","direct":false,"source":"Pipfile.lock"},
+{"id":"pkg:pypi/certifi@2024.2.2","kind":"package","ecosystem":"PyPI","name":"certifi","version":"2024.2.2","purl":"pkg:pypi/certifi@2024.2.2","direct":false,"source":"Pipfile.lock"},
+{"id":"pkg:pypi/flask-login@0.6.3","kind":"package","ecosystem":"PyPI","name":"flask-login","version":"0.6.3","purl":"pkg:pypi/flask-login@0.6.3","direct":true,"source":"Pipfile.lock"},
+{"id":"pkg:pypi/flask@3.0.2","kind":"package","ecosystem":"PyPI","name":"flask","version":"3.0.2","purl":"pkg:pypi/flask@3.0.2","direct":true,"source":"Pipfile.lock"},
+{"id":"pkg:pypi/iniconfig@2.0.0","kind":"package","ecosystem":"PyPI","name":"iniconfig","version":"2.0.0","purl":"pkg:pypi/iniconfig@2.0.0","direct":false,"source":"Pipfile.lock"},
+{"id":"pkg:pypi/pytest@8.1.1","kind":"package","ecosystem":"PyPI","name":"pytest","version":"8.1.1","purl":"pkg:pypi/pytest@8.1.1","direct":true,"source":"Pipfile.lock"},
+{"id":"pkg:pypi/requests@2.31.0","kind":"package","ecosystem":"PyPI","name":"requests","version":"2.31.0","purl":"pkg:pypi/requests@2.31.0","direct":true,"source":"Pipfile.lock"},
+{"id":"pkg:pypi/six@1.16.0","kind":"package","ecosystem":"PyPI","name":"six","version":"1.16.0","purl":"pkg:pypi/six@1.16.0","source":"legacy/Pipfile.lock"},
+{"id":"pkg:pypi/sphinx@7.2.6","kind":"package","ecosystem":"PyPI","name":"sphinx","version":"7.2.6","purl":"pkg:pypi/sphinx@7.2.6","direct":true,"source":"Pipfile.lock"},
+{"id":"runtime:python@3.11","kind":"runtime","ecosystem":"runtime","name":"python","version":"3.11","source":"Pipfile"}
+]}

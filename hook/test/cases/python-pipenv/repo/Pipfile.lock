@@ -1,0 +1,70 @@
+{
+    "_meta": {
+        "hash": {
+            "sha256": "4b5ac4bbd2fa8a1c6b2d0e8f3a1c5d7e9f0a2b4c6d8e0f1a3b5c7d9e1f3a5b7c"
+        },
+        "pipfile-spec": 6,
+        "requires": {
+            "python_version": "3.11"
+        },
+        "sources": [
+            {
+                "name": "pypi",
+                "url": "https://pypi.org/simple",
+                "verify_ssl": true
+            }
+        ]
+    },
+    "default": {
+        "blinker": {
+            "hashes": [
+                "sha256:c3f865d4d54db7abc53758a01601cf343fe55b84c1de4e3fa910e420b438d5b9",
+                "sha256:e6820ff6fa4e4d1d8e2747c2283749c3f547e4fee112b98555cdcdae32996182"
+            ],
+            "markers": "python_version >= '3.8'",
+            "version": "==1.7.0"
+        },
+        "certifi": {
+            "hashes": [],
+            "version": "==2024.2.2"
+        },
+        "flask": {
+            "hashes": [],
+            "index": "pypi",
+            "version": "==3.0.2"
+        },
+        "flask-login": {
+            "index": "pypi",
+            "version": "==0.6.3"
+        },
+        "mylib": {
+            "editable": true,
+            "path": "./mylib"
+        },
+        "requests": {
+            "extras": [
+                "socks"
+            ],
+            "index": "pypi",
+            "version": "==2.31.0"
+        },
+        "tool": {
+            "git": "https://github.com/acme/tool.git",
+            "ref": "0123456789abcdef0123456789abcdef01234567"
+        }
+    },
+    "develop": {
+        "iniconfig": {
+            "version": "==2.0.0"
+        },
+        "pytest": {
+            "index": "pypi",
+            "version": "==8.1.1"
+        }
+    },
+    "docs": {
+        "sphinx": {
+            "version": "==7.2.6"
+        }
+    }
+}

@@ -1,0 +1,32 @@
+[project]
+name = "billing"
+version = "1.0.0"
+description = 'Billing service'
+requires-python = "==3.12.4"
+dependencies = [
+    "fastapi (>=0.110.0,<0.111.0)",
+    "pydantic[email]==2.6.4",
+    "billing[metrics]",
+    "httpx ~= 0.27",
+]
+
+[project.optional-dependencies]
+metrics = ["prometheus-client (==0.20.0)"]
+
+[tool.poetry]
+packages = [{ include = "billing", from = "src" }]
+
+[tool.poetry.dependencies]
+httpx = { source = "internal" }
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.1"
+
+[[tool.poetry.source]]
+name = "internal"
+url = "https://pypi.internal.example/simple"
+priority = "supplemental"
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"

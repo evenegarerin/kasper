@@ -1,0 +1,1 @@
+expect_no_stderr=1

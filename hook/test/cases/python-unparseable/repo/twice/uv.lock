@@ -1,0 +1,7 @@
+version = 1
+
+[manifest]
+members = ["a"]
+
+[manifest]
+members = ["b"]

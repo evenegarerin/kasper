@@ -1,0 +1,15 @@
+{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"552c1c3f9f79fa8f4ffb5610441572103cc34636"},"technologies":[
+{"id":"pkg:pypi/black@24.3.0","kind":"package","ecosystem":"PyPI","name":"black","version":"24.3.0","purl":"pkg:pypi/black@24.3.0","direct":true,"source":"cli/setup.py"},
+{"id":"pkg:pypi/click@8.1.7","kind":"package","ecosystem":"PyPI","name":"click","version":"8.1.7","purl":"pkg:pypi/click@8.1.7","direct":true,"source":"setup.cfg"},
+{"id":"pkg:pypi/coverage@7.4.4","kind":"package","ecosystem":"PyPI","name":"coverage","version":"7.4.4","purl":"pkg:pypi/coverage@7.4.4","direct":true,"source":"setup.cfg"},
+{"id":"pkg:pypi/importlib-metadata@7.0.2","kind":"package","ecosystem":"PyPI","name":"importlib-metadata","version":"7.0.2","purl":"pkg:pypi/importlib-metadata@7.0.2","direct":true,"source":"setup.cfg"},
+{"id":"pkg:pypi/isort@5.13.2","kind":"package","ecosystem":"PyPI","name":"isort","version":"5.13.2","purl":"pkg:pypi/isort@5.13.2","direct":true,"source":"cli/setup.py"},
+{"id":"pkg:pypi/mypy","kind":"package","ecosystem":"PyPI","name":"mypy","purl":"pkg:pypi/mypy","direct":true,"source":"cli/setup.py"},
+{"id":"pkg:pypi/pytest@8.1.1","kind":"package","ecosystem":"PyPI","name":"pytest","version":"8.1.1","purl":"pkg:pypi/pytest@8.1.1","direct":true,"source":"setup.cfg"},
+{"id":"pkg:pypi/pyyaml","kind":"package","ecosystem":"PyPI","name":"pyyaml","purl":"pkg:pypi/pyyaml","direct":true,"source":"setup.cfg"},
+{"id":"pkg:pypi/rich@13.7.1","kind":"package","ecosystem":"PyPI","name":"rich","version":"13.7.1","purl":"pkg:pypi/rich@13.7.1","direct":true,"source":"cli/setup.py"},
+{"id":"pkg:pypi/sphinx","kind":"package","ecosystem":"PyPI","name":"sphinx","purl":"pkg:pypi/sphinx","direct":true,"source":"setup.cfg"},
+{"id":"pkg:pypi/tomli@2.0.1","kind":"package","ecosystem":"PyPI","name":"tomli","version":"2.0.1","purl":"pkg:pypi/tomli@2.0.1","direct":true,"source":"cli/setup.py"},
+{"id":"pkg:pypi/typer","kind":"package","ecosystem":"PyPI","name":"typer","purl":"pkg:pypi/typer","direct":true,"source":"cli/setup.py"},
+{"id":"runtime:python@3.11.4","kind":"runtime","ecosystem":"runtime","name":"python","version":"3.11.4","source":"runtime.txt"}
+]}

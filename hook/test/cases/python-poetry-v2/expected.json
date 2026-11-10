@@ -1,0 +1,13 @@
+{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"75b214e1a8be33939c3c8dad26d27a2938f022b2"},"technologies":[
+{"id":"pkg:pypi/annotated-types@0.6.0","kind":"package","ecosystem":"PyPI","name":"annotated-types","version":"0.6.0","purl":"pkg:pypi/annotated-types@0.6.0","direct":false,"source":"poetry.lock"},
+{"id":"pkg:pypi/email-validator@2.1.1","kind":"package","ecosystem":"PyPI","name":"email-validator","version":"2.1.1","purl":"pkg:pypi/email-validator@2.1.1","direct":false,"source":"poetry.lock"},
+{"id":"pkg:pypi/fastapi@0.110.1","kind":"package","ecosystem":"PyPI","name":"fastapi","version":"0.110.1","purl":"pkg:pypi/fastapi@0.110.1","direct":true,"source":"poetry.lock","dependsOn":["pkg:pypi/pydantic@2.6.4","pkg:pypi/starlette@0.37.2","pkg:pypi/typing-extensions@4.10.0"]},
+{"id":"pkg:pypi/httpx@0.27.0","kind":"package","ecosystem":"PyPI","name":"httpx","version":"0.27.0","purl":"pkg:pypi/httpx@0.27.0","direct":true,"source":"poetry.lock"},
+{"id":"pkg:pypi/prometheus-client@0.20.0","kind":"package","ecosystem":"PyPI","name":"prometheus-client","version":"0.20.0","purl":"pkg:pypi/prometheus-client@0.20.0","direct":true,"source":"pyproject.toml"},
+{"id":"pkg:pypi/pydantic-core@2.16.3","kind":"package","ecosystem":"PyPI","name":"pydantic-core","version":"2.16.3","purl":"pkg:pypi/pydantic-core@2.16.3","direct":false,"source":"poetry.lock","dependsOn":["pkg:pypi/typing-extensions@4.10.0"]},
+{"id":"pkg:pypi/pydantic@2.6.4","kind":"package","ecosystem":"PyPI","name":"pydantic","version":"2.6.4","purl":"pkg:pypi/pydantic@2.6.4","direct":true,"source":"pyproject.toml","dependsOn":["pkg:pypi/annotated-types@0.6.0","pkg:pypi/email-validator@2.1.1","pkg:pypi/pydantic-core@2.16.3","pkg:pypi/typing-extensions@4.10.0"]},
+{"id":"pkg:pypi/pytest@8.1.1","kind":"package","ecosystem":"PyPI","name":"pytest","version":"8.1.1","purl":"pkg:pypi/pytest@8.1.1","direct":true,"source":"poetry.lock"},
+{"id":"pkg:pypi/starlette@0.37.2","kind":"package","ecosystem":"PyPI","name":"starlette","version":"0.37.2","purl":"pkg:pypi/starlette@0.37.2","direct":false,"source":"poetry.lock"},
+{"id":"pkg:pypi/typing-extensions@4.10.0","kind":"package","ecosystem":"PyPI","name":"typing-extensions","version":"4.10.0","purl":"pkg:pypi/typing-extensions@4.10.0","direct":false,"source":"poetry.lock"},
+{"id":"runtime:python@3.12.4","kind":"runtime","ecosystem":"runtime","name":"python","version":"3.12.4","source":"pyproject.toml"}
+]}

@@ -5,7 +5,7 @@
 # that only contain a secret word (secretary.txt, my-secrets.txt) are read.
 # The files are generated because the Kasper repository's .gitignore ignores
 # some of them.
-script_edit="/^requirements_detect() {\$/,/^}\$/s/'.*'/'.'/"
+script_edit="/^requirements_detect() {\$/,/^}\$/s/if (name ~ .*) print\$/print/"
 prepare_repo() {
   local count=0 file
   rm README

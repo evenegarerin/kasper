@@ -115,7 +115,7 @@ readonly MAX_PAYLOAD_BYTES=5242880
 readonly UPLOAD_TIMEOUT_SECONDS=20
 readonly TAB=$'\t'
 
-ECOSYSTEMS="npm yarn pnpm bun gomod requirements maven gradle"
+ECOSYSTEMS="npm yarn pnpm bun gomod requirements pipenv python maven gradle"
 
 WORK_DIR=""
 SELECTED_INPUT_FILES=()
@@ -128,6 +128,8 @@ PNPM_LOCKFILE_PROGRAM=""
 BUN_LOCKFILE_PROGRAM=""
 GOMOD_SCAN_PROGRAM=""
 REQUIREMENTS_SCAN_PROGRAM=""
+PYTHON_SCAN_PROGRAM=""
+PIPENV_LOCKFILE_PROGRAM=""
 MAVEN_SCAN_PROGRAM=""
 GRADLE_SCAN_PROGRAM=""
 
@@ -797,6 +799,469 @@ function open_json_container(type, role) {
 function close_json_container() {
     depth--
     if (depth == 0) document_done = 1
+}
+AWK
+}
+
+awk_toml_reader_library() {
+    cat <<'AWK'
+BEGIN {
+    KEY_SEPARATOR = sprintf("%c", 29)
+}
+function toml_read(document, data_file,   line, status) {
+    toml_token_count = 0
+    toml_error = ""
+    toml_line = 0
+    toml_string_mode = ""
+    while (toml_error == "" && (status = (getline line < data_file)) > 0) {
+        toml_line++
+        sub(/\r$/, "", line)
+        tokenize_toml_line(line)
+    }
+    close(data_file)
+    if (status < 0) return "cannot read the file"
+    if (toml_error == "" && toml_string_mode != "") toml_error = "unterminated multi-line string starting on line " toml_string_start_line
+    if (toml_error == "") parse_toml(document)
+    return toml_error == "" ? "" : "invalid TOML: " toml_error
+}
+function toml_join(parent, key) {
+    return parent == "" ? key : parent KEY_SEPARATOR key
+}
+function toml_fail(message) {
+    if (toml_error == "") toml_error = message " on line " toml_line
+}
+function add_toml_token(type, text) {
+    toml_token_count++
+    toml_token_type[toml_token_count] = type
+    toml_token_text[toml_token_count] = text
+    toml_token_line[toml_token_count] = toml_line
+}
+function tokenize_toml_line(rest,   character, end_at) {
+    if (toml_string_mode != "") {
+        rest = rest_after_multiline_toml_string(rest)
+        if (toml_string_mode != "") return
+    }
+    while (rest != "") {
+        if (match(rest, /^[ \t]+/)) {
+            rest = substr(rest, RLENGTH + 1)
+            continue
+        }
+        character = substr(rest, 1, 1)
+        if (character == "#") break
+        if (character == "\"" || character == "\047") {
+            if (substr(rest, 1, 3) == character character character) {
+                toml_string_mode = character
+                toml_string_text = ""
+                toml_string_start_line = toml_line
+                toml_string_trims_whitespace = 0
+                rest = substr(rest, 4)
+                if (rest == "") return
+                rest = rest_after_multiline_toml_string(rest)
+                if (toml_string_mode != "") return
+                continue
+            }
+            if (character == "\"") end_at = closing_toml_quote(rest)
+            else end_at = index(substr(rest, 2), "\047") + 1
+            if (end_at < 2) {
+                toml_fail("unterminated string")
+                return
+            }
+            add_toml_token("string", character == "\"" ? json_unescape(substr(rest, 2, end_at - 2)) : substr(rest, 2, end_at - 2))
+            rest = substr(rest, end_at + 1)
+        } else if (match(rest, /^[A-Za-z0-9_+:-]+/)) {
+            add_toml_token("bare", substr(rest, 1, RLENGTH))
+            rest = substr(rest, RLENGTH + 1)
+        } else if (index("[]{}=,.", character)) {
+            add_toml_token("symbol", character)
+            rest = substr(rest, 2)
+        } else {
+            toml_fail("unexpected character")
+            return
+        }
+    }
+    add_toml_token("newline", "")
+}
+function rest_after_multiline_toml_string(rest,   end_at, quotes_in_content, text) {
+    if (toml_string_trims_whitespace) {
+        sub(/^[ \t]+/, "", rest)
+        if (rest == "") return ""
+        toml_string_trims_whitespace = 0
+    }
+    if (toml_string_mode == "\047") end_at = index(rest, "\047\047\047")
+    else end_at = closing_multiline_toml_quote(rest)
+    if (end_at < 0) {
+        toml_string_text = toml_string_text substr(rest, 1, -end_at - 1)
+        toml_string_trims_whitespace = 1
+        return ""
+    }
+    if (!end_at) {
+        toml_string_text = toml_string_text rest "\n"
+        return ""
+    }
+    quotes_in_content = 0
+    while (quotes_in_content < 2 && substr(rest, end_at + 3, 1) == toml_string_mode) {
+        end_at++
+        quotes_in_content++
+    }
+    text = toml_string_text substr(rest, 1, end_at - 1)
+    add_toml_token("string", toml_string_mode == "\"" ? json_unescape(text) : text)
+    toml_string_mode = ""
+    return substr(rest, end_at + 3)
+}
+function closing_multiline_toml_quote(text,   position) {
+    position = 1
+    while (match(substr(text, position), /[\\"]/)) {
+        position += RSTART - 1
+        if (substr(text, position, 1) == "\"") {
+            if (substr(text, position, 3) == "\"\"\"") return position
+            position++
+        } else if (substr(text, position + 1) ~ /^[ \t]*$/) return -position
+        else position += 2
+    }
+    return 0
+}
+function closing_toml_quote(text,   position) {
+    position = 2
+    while (match(substr(text, position), /[\\"]/)) {
+        position += RSTART - 1
+        if (substr(text, position, 1) == "\"") return position
+        position += 2
+    }
+    return 0
+}
+function toml_is(type) {
+    return toml_position <= toml_token_count && toml_token_type[toml_position] == type
+}
+function toml_is_symbol(text) {
+    return toml_is("symbol") && toml_token_text[toml_position] == text
+}
+function toml_parse_error(message) {
+    if (toml_error == "") toml_error = message " on line " (toml_position <= toml_token_count ? toml_token_line[toml_position] : toml_line)
+}
+function skip_toml_newlines() {
+    while (toml_is("newline")) toml_position++
+}
+function parse_toml(document,   table, key, segment_count, segments, position, parent, discarded) {
+    toml_position = 1
+    table = ""
+    toml_table_discarded = 0
+    toml_table_text = ""
+    while (toml_error == "" && toml_position <= toml_token_count) {
+        if (toml_is("newline")) {
+            toml_position++
+            continue
+        }
+        if (toml_is_symbol("[")) {
+            table = parse_toml_table_header(document)
+            if (toml_error != "") return
+        } else {
+            key = parse_toml_key()
+            if (toml_error != "") return
+            if (!toml_is_symbol("=")) {
+                toml_parse_error("expected =")
+                return
+            }
+            toml_position++
+            segment_count = split(key, segments, KEY_SEPARATOR)
+            discarded = toml_table_discarded || is_discarded_toml_path(toml_table_text, segments, segment_count)
+            parent = table
+            for (position = 1; position < segment_count && !discarded; position++) parent = descend_toml_dotted_key(document, parent, segments[position])
+            if (toml_error != "") return
+            parse_toml_value(document, parent, segments[segment_count], discarded)
+            if (toml_error != "") return
+        }
+        if (toml_position <= toml_token_count && !toml_is("newline")) toml_parse_error("expected the end of the line")
+    }
+}
+function is_discarded_toml_path(prefix, segments, segment_count,   position, path) {
+    if (!TOML_DISCARD_COUNT) return 0
+    path = prefix
+    for (position = 1; position <= segment_count; position++) {
+        path = (path == "" ? "" : path ".") segments[position]
+        if (path in TOML_DISCARDED_PATHS) return 1
+    }
+    return 0
+}
+function parse_toml_table_header(document,   is_array, key, segments, segment_count, position, path, element) {
+    toml_position++
+    is_array = toml_is_symbol("[")
+    if (is_array) toml_position++
+    key = parse_toml_key()
+    if (toml_error != "") return ""
+    if (!toml_is_symbol("]") || (is_array && (toml_position >= toml_token_count || toml_token_type[toml_position + 1] != "symbol" || toml_token_text[toml_position + 1] != "]"))) {
+        toml_parse_error(is_array ? "expected ]]" : "expected ]")
+        return ""
+    }
+    toml_position += is_array ? 2 : 1
+    segment_count = split(key, segments, KEY_SEPARATOR)
+    toml_table_text = ""
+    for (position = 1; position <= segment_count; position++) toml_table_text = toml_table_text (position > 1 ? "." : "") segments[position]
+    toml_table_discarded = is_discarded_toml_path("", segments, segment_count)
+    if (toml_table_discarded) return ""
+    path = ""
+    for (position = 1; position < segment_count && toml_error == ""; position++) path = descend_toml_table(document, path, segments[position])
+    if (toml_error != "") return ""
+    if (is_array) {
+        if (!((document, toml_join(path, segments[segment_count])) in toml_type)) define_toml(document, path, segments[segment_count], "table_array", "", "header")
+        path = toml_join(path, segments[segment_count])
+        if (toml_type[document, path] != "table_array" || toml_origin[document, path] != "header") {
+            toml_parse_error("array of tables conflicts with an earlier definition")
+            return ""
+        }
+        element = toml_child_count[document, path] + 1
+        define_toml(document, path, element, "table", "", "header")
+        return toml_join(path, element)
+    }
+    key = segments[segment_count]
+    if (!((document, toml_join(path, key)) in toml_type)) define_toml(document, path, key, "table", "", "header")
+    else if (toml_type[document, toml_join(path, key)] == "table" && toml_origin[document, toml_join(path, key)] == "implicit") toml_origin[document, toml_join(path, key)] = "header"
+    else {
+        toml_parse_error("table defined twice")
+        return ""
+    }
+    return toml_join(path, key)
+}
+function descend_toml_table(document, parent, key,   path, type) {
+    path = toml_join(parent, key)
+    if (!((document, path) in toml_type)) {
+        define_toml(document, parent, key, "table", "", "implicit")
+        return path
+    }
+    type = toml_type[document, path]
+    if (type == "table_array" && toml_origin[document, path] == "header") return toml_join(path, toml_child_count[document, path])
+    if (type == "table" && toml_origin[document, path] != "inline") return path
+    toml_parse_error("table conflicts with an earlier value")
+    return path
+}
+function descend_toml_dotted_key(document, parent, key,   path) {
+    path = toml_join(parent, key)
+    if (!((document, path) in toml_type)) {
+        define_toml(document, parent, key, "table", "", "dotted")
+        return path
+    }
+    if (toml_type[document, path] == "table" && (toml_origin[document, path] == "dotted" || toml_origin[document, path] == "implicit")) {
+        toml_origin[document, path] = "dotted"
+        return path
+    }
+    toml_parse_error("duplicate key")
+    return path
+}
+function parse_toml_key(   key) {
+    if (!toml_is("string") && !(toml_is("bare") && toml_token_text[toml_position] ~ /^[A-Za-z0-9_-]+$/)) {
+        toml_parse_error("expected a key")
+        return ""
+    }
+    key = toml_token_text[toml_position++]
+    while (toml_is_symbol(".")) {
+        toml_position++
+        if (!toml_is("string") && !(toml_is("bare") && toml_token_text[toml_position] ~ /^[A-Za-z0-9_-]+$/)) {
+            toml_parse_error("expected a key")
+            return ""
+        }
+        key = key KEY_SEPARATOR toml_token_text[toml_position++]
+    }
+    return key
+}
+function parse_toml_value(document, parent, key, discarded,   path, element, inline_key, segments, segment_count, position, inline_parent, value) {
+    path = toml_join(parent, key)
+    if (!discarded && ((document, path) in toml_type)) {
+        toml_parse_error("duplicate key")
+        return
+    }
+    if (toml_is("string")) {
+        if (!discarded) define_toml(document, parent, key, "string", toml_token_text[toml_position], "value")
+        toml_position++
+        return
+    }
+    if (toml_is("bare")) {
+        value = toml_token_text[toml_position++]
+        while (toml_is_symbol(".") && toml_position < toml_token_count && toml_token_type[toml_position + 1] == "bare") {
+            value = value "." toml_token_text[toml_position + 1]
+            toml_position += 2
+        }
+        if (!discarded) define_toml(document, parent, key, "other", value, "value")
+        return
+    }
+    if (toml_is_symbol("[")) {
+        if (!discarded) define_toml(document, parent, key, "array", "", "value")
+        toml_position++
+        element = 0
+        while (toml_error == "") {
+            skip_toml_newlines()
+            if (toml_is_symbol("]")) break
+            parse_toml_value(document, path, ++element, discarded)
+            skip_toml_newlines()
+            if (toml_is_symbol(",")) toml_position++
+            else if (!toml_is_symbol("]")) toml_parse_error("expected , or ]")
+        }
+        toml_position++
+        return
+    }
+    if (toml_is_symbol("{")) {
+        if (!discarded) define_toml(document, parent, key, "table", "", "inline")
+        toml_position++
+        if (toml_is_symbol("}")) {
+            toml_position++
+            return
+        }
+        while (toml_error == "") {
+            if (toml_is("newline")) {
+                toml_parse_error("an inline table spans more than one line")
+                return
+            }
+            inline_key = parse_toml_key()
+            if (toml_error != "") return
+            if (!toml_is_symbol("=")) {
+                toml_parse_error("expected =")
+                return
+            }
+            toml_position++
+            segment_count = split(inline_key, segments, KEY_SEPARATOR)
+            inline_parent = path
+            for (position = 1; position < segment_count && !discarded; position++) inline_parent = descend_toml_dotted_key(document, inline_parent, segments[position])
+            if (toml_error != "") return
+            parse_toml_value(document, inline_parent, segments[segment_count], discarded)
+            if (toml_error != "") return
+            if (toml_is_symbol("}")) break
+            if (toml_is_symbol(",")) toml_position++
+            else if (toml_is("newline")) toml_parse_error("an inline table spans more than one line")
+            else toml_parse_error("expected , or }")
+        }
+        toml_position++
+        return
+    }
+    toml_parse_error("expected a value")
+}
+function define_toml(document, parent, key, type, value, origin,   path) {
+    path = toml_join(parent, key)
+    toml_type[document, path] = type
+    toml_value[document, path] = value
+    toml_origin[document, path] = origin
+    toml_child[document, parent, ++toml_child_count[document, parent]] = key
+    if (type == "string") toml_entry[document, ++toml_entry_count[document]] = path
+}
+function toml_string(document, path) {
+    return toml_is_type(document, path, "string") ? toml_value[document, path] : ""
+}
+function toml_is_type(document, path, type) {
+    return ((document, path) in toml_type) && toml_type[document, path] == type
+}
+AWK
+}
+
+python_package_library() {
+    cat <<'AWK'
+function pep503_normalize(name) {
+    name = tolower(trim(name))
+    gsub(/[-_.]+/, "-", name)
+    return name
+}
+function pypi_package_key(name, version) {
+    return node_key("package", "PyPI", name, version)
+}
+function emit_pypi_package(name, version, direct) {
+    emit_node("package", "PyPI", name, version, purl("pypi", name, version), direct)
+}
+function emit_python_runtime(version) {
+    if (is_runtime_version(version)) emit_node("runtime", "runtime", "python", version, "", "")
+}
+function is_runtime_version(version) {
+    return version ~ /^[0-9]+(\.[0-9]+)*$/
+}
+function is_pep440_version(version) {
+    return tolower(version) ~ /^v?([0-9]+!)?[0-9]+(\.[0-9]+)*([-_.]?(alpha|a|beta|b|preview|pre|c|rc)[-_.]?[0-9]*)?(-[0-9]+|[-_.]?(post|rev|r)[-_.]?[0-9]*)?([-_.]?dev[-_.]?[0-9]*)?(\+[a-z0-9]+([-_.][a-z0-9]+)*)?$/
+}
+function is_wildcard_version(version) {
+    return substr(version, length(version) - 1) == ".*"
+}
+function read_version_specifier(specifier,   clauses, clause_count, position, clause, operator, version) {
+    specifier_exact_version = ""
+    specifier = trim(specifier)
+    if (specifier == "") return 1
+    clause_count = split(specifier, clauses, ",")
+    for (position = 1; position <= clause_count; position++) {
+        clause = trim(clauses[position])
+        if (!match(clause, /^(===|~=|==|!=|<=|>=|<|>)/)) return 0
+        operator = substr(clause, 1, RLENGTH)
+        version = trim(substr(clause, RLENGTH + 1))
+        if (operator == "===") {
+            if (version == "" || version ~ /[ \t]/) return 0
+        } else if ((operator == "==" || operator == "!=") && is_wildcard_version(version)) {
+            if (!is_pep440_version(substr(version, 1, length(version) - 2))) return 0
+        } else if (!is_pep440_version(version)) return 0
+        if (clause_count == 1 && (operator == "===" || (operator == "==" && !is_wildcard_version(version)))) specifier_exact_version = version
+    }
+    return 1
+}
+function exact_runtime_version_of_specifier(specifier) {
+    if (!read_version_specifier(specifier)) return ""
+    return is_runtime_version(specifier_exact_version) ? specifier_exact_version : ""
+}
+function parse_python_requirement(text,   rest, specifier, close_at) {
+    requirement_name = ""
+    requirement_version = ""
+    text = trim(text)
+    if (!match(text, /^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?/)) return 0
+    requirement_name = substr(text, 1, RLENGTH)
+    rest = trim(substr(text, RLENGTH + 1))
+    if (substr(rest, 1, 1) == "[") {
+        close_at = index(rest, "]")
+        if (!close_at || substr(rest, 2, close_at - 2) !~ /^[ \t]*([A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?[ \t]*(,[ \t]*[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?[ \t]*)*)?$/) return 0
+        rest = trim(substr(rest, close_at + 1))
+    }
+    if (substr(rest, 1, 1) == "@") return 0
+    if (substr(rest, 1, 1) == "(") {
+        close_at = index(rest, ")")
+        if (!close_at) return 0
+        specifier = substr(rest, 2, close_at - 2)
+        rest = trim(substr(rest, close_at + 1))
+    } else {
+        close_at = index(rest, ";")
+        specifier = close_at ? substr(rest, 1, close_at - 1) : rest
+        rest = close_at ? substr(rest, close_at) : ""
+    }
+    if (rest != "" && substr(rest, 1, 1) != ";") return 0
+    if (!read_version_specifier(specifier)) return 0
+    requirement_name = pep503_normalize(requirement_name)
+    requirement_version = specifier_exact_version
+    return 1
+}
+function poetry_exact_version(constraint) {
+    constraint = trim(constraint)
+    if (substr(constraint, 1, 2) == "==") constraint = substr(constraint, 3)
+    else if (substr(constraint, 1, 1) == "=") constraint = substr(constraint, 2)
+    constraint = trim(constraint)
+    return is_pep440_version(constraint) ? constraint : ""
+}
+function pipfile_exact_version(specifier) {
+    if (trim(specifier) == "*" || !read_version_specifier(specifier)) return ""
+    return specifier_exact_version
+}
+AWK
+}
+
+pipfile_declarations_library() {
+    cat <<'AWK'
+function is_pipfile_category(key) {
+    return key != "source" && key != "requires" && key != "pipenv" && key != "scripts"
+}
+function has_local_pipfile_source(document, path) {
+    return ((document, path KEY_SEPARATOR "git") in toml_type) || ((document, path KEY_SEPARATOR "path") in toml_type) || ((document, path KEY_SEPARATOR "file") in toml_type) || ((document, path KEY_SEPARATOR "hg") in toml_type) || ((document, path KEY_SEPARATOR "svn") in toml_type) || ((document, path KEY_SEPARATOR "bzr") in toml_type)
+}
+function read_pipfile_declarations(document, emits,   category_position, category, category_path, entry_position, key, path, version) {
+    for (category_position = 1; category_position <= toml_child_count[document, ""]; category_position++) {
+        category = toml_child[document, "", category_position]
+        if (!is_pipfile_category(category) || !toml_is_type(document, category, "table")) continue
+        for (entry_position = 1; entry_position <= toml_child_count[document, category]; entry_position++) {
+            key = toml_child[document, category, entry_position]
+            path = toml_join(category, key)
+            if (toml_is_type(document, path, "string")) version = pipfile_exact_version(toml_value[document, path])
+            else if (toml_is_type(document, path, "table") && !has_local_pipfile_source(document, path)) version = pipfile_exact_version(toml_string(document, path KEY_SEPARATOR "version"))
+            else continue
+            pipfile_declared[pep503_normalize(key)] = 1
+            if (emits) emit_pypi_package(pep503_normalize(key), version, "true")
+        }
+    }
 }
 AWK
 }
@@ -1795,13 +2260,25 @@ gomod_scan() {
 }
 
 requirements_detect() {
-    paths_with_file_name_matching '^requirements.*\.txt$'
+    awk '
+        {
+            segment_count = split($0, segments, "/")
+            name = segments[segment_count]
+            parent = segment_count > 1 ? segments[segment_count - 1] : ""
+            if (name ~ /^requirements.*\.(txt|in)$/ || name ~ /.[-_]requirements\.(txt|in)$/ || (parent == "requirements" && name ~ /.\.(txt|in)$/)) print
+        }
+    '
 }
 
 requirements_scan_program() {
     cat <<'AWK'
 {
     sub(/\r$/, "")
+    if (continued_line == "" && $0 ~ /^[ \t]*#/) {
+        read_comment_line($0)
+        next
+    }
+    via_block_open = 0
     if ($0 ~ /\\$/) {
         continued_line = continued_line substr($0, 1, length($0) - 1) " "
         next
@@ -1811,20 +2288,52 @@ requirements_scan_program() {
 }
 END {
     if (continued_line != "") handle_requirement_line(continued_line)
+    emit_requirements()
 }
 function skip_spaces(text) {
     sub(/^[ \t\r\n\f]+/, "", text)
     return text
 }
-function pep503_normalize(name) {
-    name = tolower(trim(name))
-    gsub(/[-_.]+/, "-", name)
-    return name
+function read_comment_line(line,   text) {
+    text = line
+    sub(/^[ \t]*#/, "", text)
+    if (text ~ /^[ \t]*via([ \t]|$)/) {
+        sub(/^[ \t]*via/, "", text)
+        via_block_open = (trim(text) == "")
+        read_via_items(text)
+        return
+    }
+    if (via_block_open && text ~ /^[ \t][ \t]+[^ \t]/) {
+        read_via_items(text)
+        return
+    }
+    via_block_open = 0
 }
-function handle_requirement_line(line,   hash_at, name, rest, bracket_end, version, after_version) {
+function read_via_items(text,   items, item_count, position, item) {
+    if (!last_requirement) return
+    item_count = split(text, items, ",")
+    for (position = 1; position <= item_count; position++) {
+        item = trim(items[position])
+        if (item == "") continue
+        requirement_has_via[last_requirement] = 1
+        if (item ~ /^(-r|--requirement)([ \t=]|$)/ || (index(item, " (") && item ~ /\)$/)) requirement_via_project[last_requirement] = 1
+        else if (item ~ /^-/) continue
+        else if (match(item, /^[A-Za-z0-9][A-Za-z0-9._-]*/)) requirement_parent[last_requirement, ++requirement_parent_count[last_requirement]] = pep503_normalize(substr(item, 1, RLENGTH))
+    }
+}
+function handle_requirement_line(line,   hash_at, comment, name, rest, bracket_end, version, after_version) {
+    last_requirement = 0
+    comment = ""
     hash_at = index(line, "#")
-    if (hash_at == 1 || (hash_at > 1 && substr(line, hash_at - 1, 1) ~ /[ \t]/)) line = substr(line, 1, hash_at - 1)
+    if (hash_at == 1 || (hash_at > 1 && substr(line, hash_at - 1, 1) ~ /[ \t]/)) {
+        comment = substr(line, hash_at + 1)
+        line = substr(line, 1, hash_at - 1)
+    }
     line = trim(line)
+    if (line ~ /^(-e|--editable)([ \t=]|$)/) {
+        if (match(line, /#egg=[A-Za-z0-9][A-Za-z0-9._-]*/)) local_project[pep503_normalize(substr(line, RSTART + 5, RLENGTH - 5))] = 1
+        return
+    }
     if (line == "" || substr(line, 1, 1) == "-") return
     if (!match(line, /^[A-Za-z0-9][A-Za-z0-9._-]*/)) return
     name = substr(line, 1, RLENGTH)
@@ -1834,20 +2343,661 @@ function handle_requirement_line(line,   hash_at, name, rest, bracket_end, versi
         if (!bracket_end) return
         rest = skip_spaces(substr(rest, bracket_end + 1))
     }
+    if (substr(rest, 1, 1) == "@") {
+        if (skip_spaces(substr(rest, 2)) ~ /^file:/) local_project[pep503_normalize(name)] = 1
+        return
+    }
     if (substr(rest, 1, 2) != "==") return
     rest = skip_spaces(substr(rest, 3))
     if (!match(rest, /^[^ \t\r\n\f;,=*]+/)) return
     version = substr(rest, 1, RLENGTH)
     after_version = substr(rest, RLENGTH + 1)
     if (after_version != "" && after_version !~ /^[ \t\r\n\f;,]/) return
-    name = pep503_normalize(name)
-    emit_node("package", "PyPI", name, version, purl("pypi", name, version), "true")
+    requirement_count++
+    pin_name[requirement_count] = pep503_normalize(name)
+    pin_version[requirement_count] = version
+    pinned_version[pin_name[requirement_count]] = version
+    last_requirement = requirement_count
+    if (trim(comment) ~ /^via[ \t]/) {
+        comment = trim(comment)
+        read_via_items(substr(comment, 4))
+    }
+}
+function requirement_is_direct(requirement,   position) {
+    if (!(requirement in requirement_has_via) || (requirement in requirement_via_project)) return 1
+    for (position = 1; position <= requirement_parent_count[requirement]; position++) {
+        if (requirement_parent[requirement, position] in local_project) return 1
+    }
+    return 0
+}
+function emit_requirements(   requirement, position, parent) {
+    for (requirement = 1; requirement <= requirement_count; requirement++) {
+        emit_pypi_package(pin_name[requirement], pin_version[requirement], requirement_is_direct(requirement) ? "true" : "false")
+        for (position = 1; position <= requirement_parent_count[requirement]; position++) {
+            parent = requirement_parent[requirement, position]
+            if (parent in pinned_version) emit_edge(pypi_package_key(parent, pinned_version[parent]), pypi_package_key(pin_name[requirement], pin_version[requirement]))
+        }
+    }
 }
 AWK
 }
 
 requirements_scan() {
     run_graph_awk "$1" "$REQUIREMENTS_SCAN_PROGRAM" "$2"
+}
+
+python_detect() {
+    paths_with_file_name_matching '^(pyproject\.toml|poetry\.lock|uv\.lock|pdm\.lock|Pipfile|setup\.cfg|setup\.py|\.python-version|runtime\.txt)$'
+}
+
+python_scan_program() {
+    cat <<'AWK'
+BEGIN {
+    FS = "\t"
+    SKIPPED_FILES = ENVIRON["KASPER_SKIPPED_FILES"]
+}
+{
+    file_count++
+    file_path[file_count] = $1
+    file_data[file_count] = $2
+}
+END {
+    if (failed) exit 1
+    for (file = 1; file <= file_count; file++) {
+        file_name = file_path[file]
+        sub(/.*\//, "", file_name)
+        file_kind[file] = file_name
+        file_directory[file] = substr(file_path[file], 1, length(file_path[file]) - length(file_name))
+    }
+    for (file = 1; file <= file_count; file++) {
+        SCAN_SOURCE = file_path[file]
+        if (file_kind[file] == "pyproject.toml") read_pyproject(file)
+        else if (file_kind[file] == "Pipfile") read_pipfile(file)
+        else if (file_kind[file] == "setup.cfg") read_setup_cfg(file)
+        else if (file_kind[file] == "setup.py") read_setup_py(file)
+        else if (file_kind[file] == ".python-version") read_python_version_file(file)
+        else if (file_kind[file] == "runtime.txt") read_runtime_txt(file)
+    }
+    split("package.files package.wheels package.sdist package.metadata metadata.files", discarded_paths, " ")
+    for (position in discarded_paths) TOML_DISCARDED_PATHS[discarded_paths[position]] = 1
+    TOML_DISCARD_COUNT = 5
+    for (file = 1; file <= file_count; file++) {
+        SCAN_SOURCE = file_path[file]
+        if (file_kind[file] ~ /^(poetry|uv|pdm)\.lock$/) read_python_lockfile(file)
+    }
+}
+function skip_file(file, message) {
+    print tsv_safe(file_path[file]) "\t" tsv_safe(message) > SKIPPED_FILES
+}
+function read_toml_file(file,   problem) {
+    problem = toml_read(file, file_data[file])
+    if (problem == "") return 1
+    skip_file(file, problem)
+    return 0
+}
+function declare_python_package(file, name, version) {
+    if (name == "" || name == project_name[file] || ((file, name) in local_source)) return
+    declared_in_directory[file_directory[file], name] = 1
+    emit_pypi_package(name, version, "true")
+}
+function declare_requirement(file, text) {
+    if (parse_python_requirement(text)) declare_python_package(file, requirement_name, requirement_version)
+}
+function declare_requirement_array(file, path,   position) {
+    if (!toml_is_type(file, path, "array")) return
+    for (position = 1; position <= toml_child_count[file, path]; position++) {
+        if (toml_is_type(file, toml_join(path, position), "string")) declare_requirement(file, toml_value[file, toml_join(path, position)])
+    }
+}
+function declare_requirement_arrays_in_table(file, path,   position) {
+    if (!toml_is_type(file, path, "table")) return
+    for (position = 1; position <= toml_child_count[file, path]; position++) declare_requirement_array(file, toml_join(path, toml_child[file, path, position]))
+}
+function read_pyproject(file,   poetry, groups, position) {
+    if (!read_toml_file(file)) return
+    pyproject_in_directory[file_directory[file]] = 1
+    project_name[file] = pep503_normalize(toml_string(file, "project" KEY_SEPARATOR "name"))
+    poetry = "tool" KEY_SEPARATOR "poetry"
+    if (project_name[file] == "") project_name[file] = pep503_normalize(toml_string(file, poetry KEY_SEPARATOR "name"))
+    remember_local_uv_sources(file, "tool" KEY_SEPARATOR "uv" KEY_SEPARATOR "sources")
+    declare_requirement_array(file, "project" KEY_SEPARATOR "dependencies")
+    declare_requirement_arrays_in_table(file, "project" KEY_SEPARATOR "optional-dependencies")
+    declare_requirement_arrays_in_table(file, "dependency-groups")
+    declare_requirement_array(file, "tool" KEY_SEPARATOR "uv" KEY_SEPARATOR "dev-dependencies")
+    declare_requirement_arrays_in_table(file, "tool" KEY_SEPARATOR "pdm" KEY_SEPARATOR "dev-dependencies")
+    declare_poetry_table(file, poetry KEY_SEPARATOR "dependencies")
+    declare_poetry_table(file, poetry KEY_SEPARATOR "dev-dependencies")
+    groups = poetry KEY_SEPARATOR "group"
+    if (toml_is_type(file, groups, "table")) {
+        for (position = 1; position <= toml_child_count[file, groups]; position++) declare_poetry_table(file, toml_join(groups, toml_child[file, groups, position]) KEY_SEPARATOR "dependencies")
+    }
+    emit_python_runtime(exact_runtime_version_of_specifier(toml_string(file, "project" KEY_SEPARATOR "requires-python")))
+}
+function remember_local_uv_sources(file, path,   position, key, entry, element) {
+    if (!toml_is_type(file, path, "table")) return
+    for (position = 1; position <= toml_child_count[file, path]; position++) {
+        key = toml_child[file, path, position]
+        entry = toml_join(path, key)
+        if (is_local_uv_source(file, entry)) local_source[file, pep503_normalize(key)] = 1
+        else if (toml_is_type(file, entry, "array")) {
+            for (element = 1; element <= toml_child_count[file, entry]; element++) {
+                if (is_local_uv_source(file, toml_join(entry, element))) local_source[file, pep503_normalize(key)] = 1
+            }
+        }
+    }
+}
+function is_local_uv_source(file, path) {
+    return ((file, path KEY_SEPARATOR "workspace") in toml_type) || ((file, path KEY_SEPARATOR "path") in toml_type) || ((file, path KEY_SEPARATOR "git") in toml_type) || ((file, path KEY_SEPARATOR "url") in toml_type)
+}
+function is_local_poetry_dependency(file, path) {
+    return ((file, path KEY_SEPARATOR "git") in toml_type) || ((file, path KEY_SEPARATOR "path") in toml_type) || ((file, path KEY_SEPARATOR "url") in toml_type) || ((file, path KEY_SEPARATOR "file") in toml_type)
+}
+function declare_poetry_table(file, path,   position, key, entry, element, registry_elements) {
+    if (!toml_is_type(file, path, "table")) return
+    for (position = 1; position <= toml_child_count[file, path]; position++) {
+        key = toml_child[file, path, position]
+        entry = toml_join(path, key)
+        if (tolower(key) == "python") {
+            if (toml_is_type(file, entry, "string")) emit_python_runtime(poetry_exact_version(toml_value[file, entry]))
+            continue
+        }
+        if (toml_is_type(file, entry, "string")) declare_python_package(file, pep503_normalize(key), poetry_exact_version(toml_value[file, entry]))
+        else if (toml_is_type(file, entry, "table") && !is_local_poetry_dependency(file, entry)) declare_python_package(file, pep503_normalize(key), poetry_exact_version(toml_string(file, entry KEY_SEPARATOR "version")))
+        else if (toml_is_type(file, entry, "array")) {
+            registry_elements = 0
+            for (element = 1; element <= toml_child_count[file, entry]; element++) {
+                if (!is_local_poetry_dependency(file, toml_join(entry, element))) registry_elements++
+            }
+            if (registry_elements) declare_python_package(file, pep503_normalize(key), "")
+        }
+    }
+}
+function read_pipfile(file,   requires) {
+    if (!read_toml_file(file)) return
+    read_pipfile_declarations(file, 1)
+    requires = "requires"
+    if (toml_is_type(file, requires KEY_SEPARATOR "python_full_version", "string")) emit_python_runtime(toml_value[file, requires KEY_SEPARATOR "python_full_version"])
+    else emit_python_runtime(toml_string(file, requires KEY_SEPARATOR "python_version"))
+}
+function read_python_version_file(file,   line, status) {
+    while ((status = (getline line < file_data[file])) > 0) {
+        line = trim(line)
+        if (line == "" || substr(line, 1, 1) == "#") continue
+        emit_python_runtime(line)
+        break
+    }
+    close(file_data[file])
+    if (status < 0) skip_file(file, "cannot read the file")
+}
+function read_runtime_txt(file,   line, status) {
+    status = (getline line < file_data[file])
+    close(file_data[file])
+    if (status < 0) {
+        skip_file(file, "cannot read the file")
+        return
+    }
+    line = trim(line)
+    if (substr(line, 1, 7) == "python-") emit_python_runtime(substr(line, 8))
+}
+function read_setup_cfg(file,   line, status, line_number, stripped, indentation, section, option, option_key, key_indentation, separator_at, problem, closing_at) {
+    section = ""
+    option_key = ""
+    problem = ""
+    line_number = 0
+    while (problem == "" && (status = (getline line < file_data[file])) > 0) {
+        line_number++
+        sub(/\r$/, "", line)
+        stripped = trim(line)
+        if (substr(stripped, 1, 1) == "#" || substr(stripped, 1, 1) == ";") continue
+        if (stripped == "") {
+            if (option_key != "") cfg_value[option_key] = cfg_value[option_key] "\n"
+            continue
+        }
+        match(line, /^[ \t]*/)
+        indentation = RLENGTH
+        if (option_key != "" && indentation > key_indentation) {
+            cfg_value[option_key] = cfg_value[option_key] "\n" stripped
+            continue
+        }
+        key_indentation = indentation
+        closing_at = last_index_of(stripped, "]")
+        if (substr(stripped, 1, 1) == "[" && closing_at > 2) {
+            section = substr(stripped, 2, closing_at - 2)
+            if ((file, section) in cfg_section) problem = "section [" section "] defined twice on line " line_number
+            cfg_section[file, section] = 1
+            option_key = ""
+            continue
+        }
+        if (!((file, section) in cfg_section)) {
+            problem = "line " line_number " is outside a section"
+            continue
+        }
+        separator_at = match(stripped, /[=:]/)
+        option = trim(substr(stripped, 1, separator_at - 1))
+        if (!separator_at || option == "") {
+            problem = "line " line_number " is not a key = value line"
+            continue
+        }
+        option_key = file KEY_SEPARATOR section KEY_SEPARATOR option
+        if (option_key in cfg_value) problem = "option " option " defined twice in section [" section "] on line " line_number
+        cfg_value[option_key] = trim(substr(stripped, separator_at + 1))
+        cfg_option[file, section, ++cfg_option_count[file, section]] = option
+    }
+    close(file_data[file])
+    if (status < 0) problem = "cannot read the file"
+    if (problem != "") {
+        skip_file(file, problem)
+        return
+    }
+    declare_cfg_requirements(file, "options", "install_requires")
+    for (option = 1; option <= cfg_option_count[file, "options.extras_require"]; option++) declare_cfg_requirements(file, "options.extras_require", cfg_option[file, "options.extras_require", option])
+}
+function last_index_of(text, character,   found, offset) {
+    found = 0
+    while ((offset = index(substr(text, found + 1), character)) > 0) found += offset
+    return found
+}
+function declare_cfg_requirements(file, section, wanted_option,   position, option, value, items, item_count, item) {
+    for (position = 1; position <= cfg_option_count[file, section]; position++) {
+        option = cfg_option[file, section, position]
+        if (section == "options" && setuptools_option_name(option) != wanted_option) continue
+        if (section != "options" && option != wanted_option) continue
+        value = cfg_value[file KEY_SEPARATOR section KEY_SEPARATOR option]
+        sub(/\n+$/, "", value)
+        item_count = split(value, items, index(value, "\n") ? "\n" : ";")
+        for (item = 1; item <= item_count; item++) {
+            if (trim(items[item]) != "" && substr(trim(items[item]), 1, 1) != "#") declare_requirement(file, items[item])
+        }
+    }
+}
+function setuptools_option_name(option) {
+    option = tolower(option)
+    gsub(/-/, "_", option)
+    return option
+}
+function read_setup_py(file,   line, status, position) {
+    py_token_count = 0
+    py_string_mode = ""
+    py_error = ""
+    py_line = 0
+    py_depth = 0
+    while (py_error == "" && (status = (getline line < file_data[file])) > 0) {
+        py_line++
+        sub(/\r$/, "", line)
+        tokenize_python_line(line)
+    }
+    close(file_data[file])
+    if (status < 0) py_error = "cannot read the file"
+    else if (py_error == "" && py_string_mode != "") py_error = "unterminated string starting on line " py_string_start_line
+    if (py_error != "") {
+        skip_file(file, py_error)
+        return
+    }
+    add_python_token("newline", "", "")
+    for (position = 1; position < py_token_count; position++) {
+        if (py_token_type[position] != "name" || !is_python_op(position + 1, "=")) continue
+        if (position > 1 && is_python_op(position - 1, ".")) continue
+        if (py_token_text[position] == "install_requires") declare_literal_list(file, position + 2)
+        else if (py_token_text[position] == "extras_require") declare_literal_extras(file, position + 2)
+    }
+}
+function add_python_token(type, text, kind) {
+    py_token_count++
+    py_token_type[py_token_count] = type
+    py_token_text[py_token_count] = text
+    py_token_kind[py_token_count] = kind
+}
+function is_python_op(position, text) {
+    return position <= py_token_count && py_token_type[position] == "op" && py_token_text[position] == text
+}
+function tokenize_python_line(rest,   word, character, continued) {
+    continued = 0
+    if (py_string_mode != "") {
+        rest = rest_after_python_string(rest)
+        if (py_string_mode != "") return
+    }
+    while (rest != "") {
+        if (match(rest, /^[ \t\f]+/)) {
+            rest = substr(rest, RLENGTH + 1)
+            continue
+        }
+        character = substr(rest, 1, 1)
+        if (character == "#") break
+        if (rest == "\\") {
+            continued = 1
+            break
+        }
+        if (match(rest, /^[A-Za-z_][A-Za-z0-9_]*/)) {
+            word = substr(rest, 1, RLENGTH)
+            character = substr(rest, RLENGTH + 1, 1)
+            if ((character == "\"" || character == "\047") && tolower(word) ~ /^(r|u|b|f|br|rb|fr|rf)$/) {
+                rest = start_python_string(tolower(word), substr(rest, RLENGTH + 1))
+                if (py_string_mode != "" || py_error != "") return
+                continue
+            }
+            add_python_token("name", word, "")
+            rest = substr(rest, length(word) + 1)
+        } else if (character == "\"" || character == "\047") {
+            rest = start_python_string("", rest)
+            if (py_string_mode != "" || py_error != "") return
+        } else if (match(rest, /^[0-9][0-9A-Za-z_.]*/)) {
+            add_python_token("number", substr(rest, 1, RLENGTH), "")
+            rest = substr(rest, RLENGTH + 1)
+        } else if (match(rest, /^(\*\*=|\/\/=|>>=|<<=|==|!=|<=|>=|\*\*|\/\/|->|:=|\+=|-=|\*=|\/=|%=|&=|\|=|\^=|@=|>>|<<)/)) {
+            add_python_token("op", substr(rest, 1, RLENGTH), "")
+            rest = substr(rest, RLENGTH + 1)
+        } else {
+            if (index("([{", character)) py_depth++
+            else if (index(")]}", character)) py_depth--
+            add_python_token("op", character, "")
+            rest = substr(rest, 2)
+        }
+    }
+    if (!continued && py_depth <= 0 && py_token_count && py_token_type[py_token_count] != "newline") add_python_token("newline", "", "")
+}
+function start_python_string(prefix, rest,   quote) {
+    quote = substr(rest, 1, 1)
+    if (substr(rest, 1, 3) == quote quote quote) quote = quote quote quote
+    py_string_mode = quote
+    py_string_raw = index(prefix, "r") > 0
+    py_string_kind = index(prefix, "b") ? "bytes" : (index(prefix, "f") ? "format" : "string")
+    py_string_text = ""
+    py_string_start_line = py_line
+    return rest_after_python_string(substr(rest, length(quote) + 1))
+}
+function rest_after_python_string(rest,   position, character, text) {
+    position = 1
+    while (match(substr(rest, position), /[\\"\047]/)) {
+        position += RSTART - 1
+        character = substr(rest, position, 1)
+        if (character == "\\") {
+            if (position == length(rest)) {
+                py_string_text = py_string_text substr(rest, 1, position - 1) (py_string_raw ? "\\\n" : "")
+                return ""
+            }
+            position += 2
+            continue
+        }
+        if (substr(rest, position, length(py_string_mode)) == py_string_mode) {
+            text = py_string_text substr(rest, 1, position - 1)
+            add_python_token("string", py_string_raw ? text : json_unescape(text), py_string_kind)
+            rest = substr(rest, position + length(py_string_mode))
+            py_string_mode = ""
+            return rest
+        }
+        position++
+    }
+    if (length(py_string_mode) == 1) {
+        py_error = "unterminated string on line " py_line
+        py_string_mode = ""
+        return ""
+    }
+    py_string_text = py_string_text rest "\n"
+    return ""
+}
+function read_literal_string_list(position,   closing, item, has_item, has_comma) {
+    literal_item_count = 0
+    if (!is_python_op(position, "[") && !is_python_op(position, "(")) return 0
+    closing = py_token_text[position] == "[" ? "]" : ")"
+    position++
+    item = ""
+    has_item = 0
+    has_comma = 0
+    while (position <= py_token_count) {
+        if (py_token_type[position] == "string") {
+            if (py_token_kind[position] != "string") return 0
+            item = item py_token_text[position]
+            has_item = 1
+        } else if (is_python_op(position, ",")) {
+            if (!has_item) return 0
+            literal_items[++literal_item_count] = item
+            item = ""
+            has_item = 0
+            has_comma = 1
+        } else if (is_python_op(position, closing)) {
+            if (has_item) literal_items[++literal_item_count] = item
+            if (closing == ")" && literal_item_count && !has_comma) return 0
+            return position + 1
+        } else if (py_token_type[position] != "newline") return 0
+        position++
+    }
+    return 0
+}
+function ends_python_expression(position) {
+    return position > py_token_count || py_token_type[position] == "newline" || is_python_op(position, ",") || is_python_op(position, ")") || is_python_op(position, "}") || is_python_op(position, ";")
+}
+function declare_literal_list(file, position,   end_at, item) {
+    end_at = read_literal_string_list(position)
+    if (!end_at || !ends_python_expression(end_at)) return
+    for (item = 1; item <= literal_item_count; item++) declare_requirement(file, literal_items[item])
+}
+function closing_python_bracket(position,   depth) {
+    depth = 0
+    for (; position <= py_token_count; position++) {
+        if (py_token_type[position] != "op") continue
+        if (index("([{", py_token_text[position])) depth++
+        else if (index(")]}", py_token_text[position]) && --depth == 0) return position
+    }
+    return 0
+}
+function declare_literal_extras(file, position,   closing_at, end_at, item, key_is_literal) {
+    if (!is_python_op(position, "{")) return
+    closing_at = closing_python_bracket(position)
+    if (!closing_at || !ends_python_expression(closing_at + 1)) return
+    position++
+    while (position < closing_at) {
+        while (py_token_type[position] == "newline") position++
+        key_is_literal = 0
+        while (py_token_type[position] == "string" && py_token_kind[position] == "string") {
+            key_is_literal = 1
+            position++
+        }
+        if (key_is_literal && is_python_op(position, ":")) {
+            end_at = read_literal_string_list(position + 1)
+            if (end_at && (end_at == closing_at || is_python_op(end_at, ","))) {
+                for (item = 1; item <= literal_item_count; item++) declare_requirement(file, literal_items[item])
+                position = end_at + 1
+                continue
+            }
+        }
+        while (position < closing_at && !is_python_op(position, ",")) {
+            if (py_token_type[position] == "op" && index("([{", py_token_text[position])) position = closing_python_bracket(position)
+            position++
+        }
+        position++
+    }
+}
+function read_python_lockfile(file,   kind, direct_is_known) {
+    if (!read_toml_file(file)) return
+    lock_entry_count = 0
+    split("", lock_direct_name)
+    split("", lock_entries_named)
+    kind = file_kind[file]
+    if (kind == "poetry.lock") read_poetry_lock_entries(file)
+    else if (kind == "pdm.lock") read_pdm_lock_entries(file)
+    else read_uv_lock_entries(file)
+    direct_is_known = (kind == "uv.lock") || (file_directory[file] in pyproject_in_directory)
+    emit_python_lock_graph(file, direct_is_known)
+}
+function add_lock_entry(name, version, role) {
+    lock_entry_count++
+    lock_entry_name[lock_entry_count] = pep503_normalize(name)
+    lock_entry_version[lock_entry_count] = version
+    lock_entry_role[lock_entry_count] = (role == "package" && (name == "" || version == "")) ? "other" : role
+    lock_entry_dependency_count[lock_entry_count] = 0
+}
+function add_lock_dependency(name, version,   count) {
+    if (name == "") return
+    count = ++lock_entry_dependency_count[lock_entry_count]
+    lock_entry_dependency_name[lock_entry_count, count] = pep503_normalize(name)
+    lock_entry_dependency_version[lock_entry_count, count] = version
+}
+function read_poetry_lock_entries(file,   element, base, source_type, role, dependencies, position) {
+    for (element = 1; element <= toml_child_count[file, "package"]; element++) {
+        base = toml_join("package", element)
+        source_type = toml_string(file, base KEY_SEPARATOR "source" KEY_SEPARATOR "type")
+        role = "package"
+        if (source_type == "directory") role = "project"
+        else if (source_type == "file" || source_type == "git" || source_type == "url") role = "other"
+        add_lock_entry(toml_string(file, base KEY_SEPARATOR "name"), toml_string(file, base KEY_SEPARATOR "version"), role)
+        dependencies = base KEY_SEPARATOR "dependencies"
+        if (!toml_is_type(file, dependencies, "table")) continue
+        for (position = 1; position <= toml_child_count[file, dependencies]; position++) add_lock_dependency(toml_child[file, dependencies, position], "")
+    }
+}
+function read_pdm_lock_entries(file,   element, base, role, dependencies, position) {
+    for (element = 1; element <= toml_child_count[file, "package"]; element++) {
+        base = toml_join("package", element)
+        role = "package"
+        if (((file, base KEY_SEPARATOR "path") in toml_type) || ((file, base KEY_SEPARATOR "editable") in toml_type)) role = "project"
+        else if (((file, base KEY_SEPARATOR "git") in toml_type) || ((file, base KEY_SEPARATOR "url") in toml_type)) role = "other"
+        add_lock_entry(toml_string(file, base KEY_SEPARATOR "name"), toml_string(file, base KEY_SEPARATOR "version"), role)
+        dependencies = base KEY_SEPARATOR "dependencies"
+        if (!toml_is_type(file, dependencies, "array")) continue
+        for (position = 1; position <= toml_child_count[file, dependencies]; position++) {
+            if (toml_is_type(file, toml_join(dependencies, position), "string") && match(trim(toml_value[file, toml_join(dependencies, position)]), /^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?/)) add_lock_dependency(substr(trim(toml_value[file, toml_join(dependencies, position)]), RSTART, RLENGTH), "")
+        }
+    }
+}
+function read_uv_lock_entries(file,   element, base, source, role, position, table) {
+    for (element = 1; element <= toml_child_count[file, "package"]; element++) {
+        base = toml_join("package", element)
+        source = base KEY_SEPARATOR "source"
+        role = "package"
+        if (((file, source KEY_SEPARATOR "editable") in toml_type) || ((file, source KEY_SEPARATOR "virtual") in toml_type) || ((file, source KEY_SEPARATOR "directory") in toml_type)) role = "project"
+        else if (((file, source KEY_SEPARATOR "git") in toml_type) || ((file, source KEY_SEPARATOR "url") in toml_type) || ((file, source KEY_SEPARATOR "path") in toml_type)) role = "other"
+        add_lock_entry(toml_string(file, base KEY_SEPARATOR "name"), toml_string(file, base KEY_SEPARATOR "version"), role)
+        add_uv_dependencies(file, base KEY_SEPARATOR "dependencies")
+        table = base KEY_SEPARATOR "optional-dependencies"
+        if (toml_is_type(file, table, "table")) {
+            for (position = 1; position <= toml_child_count[file, table]; position++) add_uv_dependencies(file, toml_join(table, toml_child[file, table, position]))
+        }
+        table = base KEY_SEPARATOR "dev-dependencies"
+        if (role == "project" && toml_is_type(file, table, "table")) {
+            for (position = 1; position <= toml_child_count[file, table]; position++) add_uv_dependencies(file, toml_join(table, toml_child[file, table, position]))
+        }
+    }
+    add_lock_entry("", "", "project")
+    add_uv_dependencies(file, "manifest" KEY_SEPARATOR "requirements")
+    table = "manifest" KEY_SEPARATOR "dependency-groups"
+    if (toml_is_type(file, table, "table")) {
+        for (position = 1; position <= toml_child_count[file, table]; position++) add_uv_dependencies(file, toml_join(table, toml_child[file, table, position]))
+    }
+}
+function add_uv_dependencies(file, path,   position, element) {
+    if (!toml_is_type(file, path, "array")) return
+    for (position = 1; position <= toml_child_count[file, path]; position++) {
+        element = toml_join(path, position)
+        if (toml_is_type(file, element, "table")) add_lock_dependency(toml_string(file, element KEY_SEPARATOR "name"), toml_string(file, element KEY_SEPARATOR "version"))
+    }
+}
+function emit_python_lock_graph(file, direct_is_known,   entry, position, name, targets, target_count, target, direct, edge) {
+    for (entry = 1; entry <= lock_entry_count; entry++) {
+        if (lock_entry_role[entry] == "package") lock_entries_named[lock_entry_name[entry]] = lock_entries_named[lock_entry_name[entry]] " " entry
+        if (lock_entry_role[entry] != "project") continue
+        for (position = 1; position <= lock_entry_dependency_count[entry]; position++) lock_direct_name[lock_entry_dependency_name[entry, position]] = 1
+    }
+    for (entry = 1; entry <= lock_entry_count; entry++) {
+        if (lock_entry_role[entry] != "package") continue
+        name = lock_entry_name[entry]
+        direct = ""
+        if (direct_is_known) direct = ((name in lock_direct_name) || ((file_directory[file], name) in declared_in_directory)) ? "true" : "false"
+        emit_pypi_package(name, lock_entry_version[entry], direct)
+        for (position = 1; position <= lock_entry_dependency_count[entry]; position++) {
+            target_count = split(lock_entries_named[lock_entry_dependency_name[entry, position]], targets, " ")
+            for (target = 1; target <= target_count; target++) {
+                if (lock_entry_dependency_version[entry, position] != "" && lock_entry_version[targets[target]] != lock_entry_dependency_version[entry, position]) continue
+                edge = pypi_package_key(name, lock_entry_version[entry]) "\t" pypi_package_key(lock_entry_name[targets[target]], lock_entry_version[targets[target]])
+                if (edge in lock_edge_emitted) continue
+                lock_edge_emitted[edge] = 1
+                printf "edge\t%s\n", edge
+            }
+        }
+    }
+}
+AWK
+}
+
+python_scan_all() {
+    KASPER_SKIPPED_FILES="$2" run_graph_awk "" "$PYTHON_SCAN_PROGRAM" "$1"
+}
+
+pipenv_detect() {
+    paths_with_file_name_matching '^Pipfile\.lock$'
+}
+
+pipenv_inputs() {
+    awk '
+        {
+            match($0, /[^\/]*$/)
+            file_name = substr($0, RSTART)
+            directory = substr($0, 1, RSTART - 1)
+            if (file_name == "Pipfile") pipfile_directory[++pipfile_count] = directory
+            else if (file_name == "Pipfile.lock") lockfile_directory[directory] = 1
+        }
+        END {
+            for (position = 1; position <= pipfile_count; position++) {
+                if (pipfile_directory[position] in lockfile_directory) print pipfile_directory[position] "Pipfile"
+            }
+        }
+    '
+}
+
+pipenv_lockfile_program() {
+    cat <<'AWK'
+function json_file_started(name) {
+}
+function json_file_invalid(message) {
+    fail(message)
+}
+function json_file_finished() {
+}
+function json_child_role(parent, type,   role, key) {
+    role = container_role[parent]
+    key = container_key[parent]
+    if (type != "object" || container_type[parent] != "object") return "ignored"
+    if (role == "root" && key != "_meta") return "category"
+    if (role == "category") return "package"
+    return "ignored"
+}
+function json_container_opened(role) {
+    if (role != "package") return
+    lock_package_count++
+    lock_package_name[lock_package_count] = pep503_normalize(container_key[depth - 1])
+    lock_package_version[lock_package_count] = ""
+    lock_package_is_local[lock_package_count] = 0
+}
+function json_key_read(role, key) {
+    if (role == "package" && (key == "git" || key == "path" || key == "file" || key == "hg" || key == "svn" || key == "bzr" || key == "editable")) lock_package_is_local[lock_package_count] = 1
+}
+function json_scalar_read(parent, type, value) {
+    if (container_role[parent] == "package" && container_key[parent] == "version" && type == "string") lock_package_version[lock_package_count] = value
+}
+function json_input_finished(   pipfile, direct_is_known, position, version, direct, key) {
+    pipfile = ENVIRON["KASPER_PIPFILE_DATA"]
+    RS = "\n"
+    direct_is_known = (pipfile != "" && toml_read("Pipfile", pipfile) == "")
+    if (direct_is_known) read_pipfile_declarations("Pipfile", 0)
+    for (position = 1; position <= lock_package_count; position++) {
+        version = lock_package_version[position]
+        if (lock_package_is_local[position]) continue
+        if (substr(version, 1, 3) == "===") version = substr(version, 4)
+        else if (substr(version, 1, 2) == "==") version = substr(version, 3)
+        else continue
+        if (version == "") continue
+        key = lock_package_name[position] "\037" version
+        if (key in package_emitted) continue
+        package_emitted[key] = 1
+        direct = direct_is_known ? ((lock_package_name[position] in pipfile_declared) ? "true" : "false") : ""
+        emit_pypi_package(lock_package_name[position], version, direct)
+    }
+}
+AWK
+}
+
+pipenv_scan() {
+    collect_selected_inputs "$(directory_prefix_of "$1")" Pipfile
+    KASPER_PIPFILE_DATA="${SELECTED_INPUT_FILES[0]-}" run_graph_awk "$1" "$PIPENV_LOCKFILE_PROGRAM" "$2"
 }
 
 maven_detect() {
@@ -2361,7 +3511,6 @@ BEGIN {
     SKIPPED_FILES = ENVIRON["KASPER_SKIPPED_FILES"]
     UNRESOLVED = sprintf("%c", 1)
     LITERAL_DOLLAR = sprintf("%c", 2)
-    KEY_SEPARATOR = sprintf("%c", 29)
     MAX_EXPANSION_DEPTH = 10
     MAX_EXPANSION_LENGTH = 4096
     DOUBLE_QUOTE_STOPS = "[\\\\\"$]"
@@ -3199,211 +4348,10 @@ function report_lockfile(file,   line, status, line_number, entry, parts, legacy
         emit_gradle_package(lock_entry_group[position], lock_entry_artifact[position], lock_entry_version[position], ((lock_entry_group[position] ":" lock_entry_artifact[position]) in declared_coordinates) ? "true" : "false")
     }
 }
-function read_catalog(catalog,   line, status) {
-    toml_token_count = 0
-    toml_error = ""
-    toml_line = 0
-    while (toml_error == "" && (status = (getline line < file_data[catalog])) > 0) {
-        toml_line++
-        sub(/\r$/, "", line)
-        tokenize_toml_line(line)
-    }
-    close(file_data[catalog])
-    if (status < 0) {
-        skip_file(catalog, "cannot read the file")
-        return
-    }
-    if (toml_error == "") parse_toml(catalog)
-    if (toml_error != "") skip_file(catalog, "invalid TOML: " toml_error)
+function read_catalog(catalog,   problem) {
+    problem = toml_read(catalog, file_data[catalog])
+    if (problem != "") skip_file(catalog, problem)
     else index_catalog(catalog)
-}
-function toml_fail(message) {
-    if (toml_error == "") toml_error = message " on line " toml_line
-}
-function add_toml_token(type, text) {
-    toml_token_count++
-    toml_token_type[toml_token_count] = type
-    toml_token_text[toml_token_count] = text
-    toml_token_line[toml_token_count] = toml_line
-}
-function tokenize_toml_line(rest,   character, end_at) {
-    while (rest != "") {
-        if (match(rest, /^[ \t]+/)) {
-            rest = substr(rest, RLENGTH + 1)
-            continue
-        }
-        character = substr(rest, 1, 1)
-        if (character == "#") break
-        if (character == "\"" || character == "\047") {
-            if (substr(rest, 1, 3) == character character character) {
-                toml_fail("multi-line strings are not supported")
-                return
-            }
-            if (character == "\"") end_at = closing_toml_quote(rest)
-            else end_at = index(substr(rest, 2), "\047") + 1
-            if (end_at < 2) {
-                toml_fail("unterminated string")
-                return
-            }
-            add_toml_token("string", character == "\"" ? json_unescape(substr(rest, 2, end_at - 2)) : substr(rest, 2, end_at - 2))
-            rest = substr(rest, end_at + 1)
-        } else if (match(rest, /^[A-Za-z0-9_+-]+/)) {
-            add_toml_token("bare", substr(rest, 1, RLENGTH))
-            rest = substr(rest, RLENGTH + 1)
-        } else if (index("[]{}=,.", character)) {
-            add_toml_token("symbol", character)
-            rest = substr(rest, 2)
-        } else {
-            toml_fail("unexpected character")
-            return
-        }
-    }
-    add_toml_token("newline", "")
-}
-function closing_toml_quote(text,   position) {
-    position = 2
-    while (match(substr(text, position), /[\\"]/)) {
-        position += RSTART - 1
-        if (substr(text, position, 1) == "\"") return position
-        position += 2
-    }
-    return 0
-}
-function toml_is(type) {
-    return toml_position <= toml_token_count && toml_token_type[toml_position] == type
-}
-function toml_is_symbol(text) {
-    return toml_is("symbol") && toml_token_text[toml_position] == text
-}
-function toml_parse_error(message) {
-    if (toml_error == "") toml_error = message " on line " (toml_position <= toml_token_count ? toml_token_line[toml_position] : toml_line)
-}
-function skip_toml_newlines() {
-    while (toml_is("newline")) toml_position++
-}
-function parse_toml(catalog,   table, path) {
-    toml_position = 1
-    table = ""
-    while (toml_error == "" && toml_position <= toml_token_count) {
-        if (toml_is("newline")) {
-            toml_position++
-            continue
-        }
-        if (toml_is_symbol("[")) {
-            toml_position++
-            if (toml_is_symbol("[")) {
-                toml_parse_error("arrays of tables are not supported")
-                return
-            }
-            table = parse_toml_key()
-            if (toml_error != "") return
-            if (!toml_is_symbol("]")) {
-                toml_parse_error("expected ]")
-                return
-            }
-            toml_position++
-            if (((catalog, table) in toml_header) || ((catalog, table) in toml_type)) {
-                toml_parse_error("table defined twice")
-                return
-            }
-            toml_header[catalog, table] = 1
-        } else {
-            path = parse_toml_key()
-            if (toml_error != "") return
-            if (!toml_is_symbol("=")) {
-                toml_parse_error("expected =")
-                return
-            }
-            toml_position++
-            parse_toml_value(catalog, (table == "" ? "" : table KEY_SEPARATOR) path)
-            if (toml_error != "") return
-        }
-        if (toml_position <= toml_token_count && !toml_is("newline")) toml_parse_error("expected the end of the line")
-    }
-}
-function parse_toml_key(   key) {
-    if (!toml_is("string") && !(toml_is("bare") && toml_token_text[toml_position] ~ /^[A-Za-z0-9_-]+$/)) {
-        toml_parse_error("expected a key")
-        return ""
-    }
-    key = toml_token_text[toml_position++]
-    while (toml_is_symbol(".")) {
-        toml_position++
-        if (!toml_is("string") && !(toml_is("bare") && toml_token_text[toml_position] ~ /^[A-Za-z0-9_-]+$/)) {
-            toml_parse_error("expected a key")
-            return ""
-        }
-        key = key KEY_SEPARATOR toml_token_text[toml_position++]
-    }
-    return key
-}
-function parse_toml_value(catalog, path,   element, key, value) {
-    if (toml_is("string")) {
-        store_toml(catalog, path, "string", toml_token_text[toml_position++])
-        return
-    }
-    if (toml_is("bare")) {
-        value = toml_token_text[toml_position++]
-        while (toml_is_symbol(".") && toml_position < toml_token_count && toml_token_type[toml_position + 1] == "bare") {
-            value = value "." toml_token_text[toml_position + 1]
-            toml_position += 2
-        }
-        store_toml(catalog, path, "other", value)
-        return
-    }
-    if (toml_is_symbol("[")) {
-        store_toml(catalog, path, "array", "")
-        toml_position++
-        element = 0
-        while (toml_error == "") {
-            skip_toml_newlines()
-            if (toml_is_symbol("]")) break
-            parse_toml_value(catalog, path KEY_SEPARATOR (++element))
-            skip_toml_newlines()
-            if (toml_is_symbol(",")) toml_position++
-            else if (!toml_is_symbol("]")) toml_parse_error("expected , or ]")
-        }
-        toml_position++
-        return
-    }
-    if (toml_is_symbol("{")) {
-        store_toml(catalog, path, "table", "")
-        toml_position++
-        if (toml_is_symbol("}")) {
-            toml_position++
-            return
-        }
-        while (toml_error == "") {
-            if (toml_is("newline")) {
-                toml_parse_error("an inline table spans more than one line")
-                return
-            }
-            key = parse_toml_key()
-            if (toml_error != "") return
-            if (!toml_is_symbol("=")) {
-                toml_parse_error("expected =")
-                return
-            }
-            toml_position++
-            parse_toml_value(catalog, path KEY_SEPARATOR key)
-            if (toml_is_symbol("}")) break
-            if (toml_is_symbol(",")) toml_position++
-            else if (toml_is("newline")) toml_parse_error("an inline table spans more than one line")
-            else toml_parse_error("expected , or }")
-        }
-        toml_position++
-        return
-    }
-    toml_parse_error("expected a value")
-}
-function store_toml(catalog, path, type, value) {
-    if (((catalog, path) in toml_type) || ((catalog, path) in toml_header)) {
-        toml_parse_error("duplicate key")
-        return
-    }
-    toml_type[catalog, path] = type
-    toml_value[catalog, path] = value
-    if (type == "string") toml_entry[catalog, ++toml_entry_count[catalog]] = path
 }
 function accessor_path(alias) {
     gsub(/[-_]/, ".", alias)
@@ -3687,9 +4635,11 @@ scan_ecosystems_at_once() {
 }
 
 load_awk_programs() {
-    local json_reader_library npm_package_library
+    local json_reader_library npm_package_library toml_reader_library python_package_library
     AWK_GRAPH_LIBRARY=$(awk_graph_library)
     json_reader_library=$(awk_json_reader_library)
+    toml_reader_library=$(awk_toml_reader_library)
+    python_package_library=$(python_package_library)
     npm_package_library=$(npm_package_library)
     NPM_LOCKFILE_READER_PROGRAM="$json_reader_library
 $npm_package_library
@@ -3706,9 +4656,20 @@ $(pnpm_lockfile_program)"
 $npm_package_library
 $(bun_lockfile_program)"
     GOMOD_SCAN_PROGRAM=$(gomod_scan_program)
-    REQUIREMENTS_SCAN_PROGRAM=$(requirements_scan_program)
+    REQUIREMENTS_SCAN_PROGRAM="$python_package_library
+$(requirements_scan_program)"
+    PYTHON_SCAN_PROGRAM="$toml_reader_library
+$python_package_library
+$(pipfile_declarations_library)
+$(python_scan_program)"
+    PIPENV_LOCKFILE_PROGRAM="$json_reader_library
+$toml_reader_library
+$python_package_library
+$(pipfile_declarations_library)
+$(pipenv_lockfile_program)"
     MAVEN_SCAN_PROGRAM=$(maven_scan_program)
-    GRADLE_SCAN_PROGRAM=$(gradle_scan_program)
+    GRADLE_SCAN_PROGRAM="$toml_reader_library
+$(gradle_scan_program)"
 }
 
 scan_commit() {
@@ -3782,7 +4743,7 @@ function drop_versionless_nodes_with_a_versioned_twin(   position, name_key) {
     }
     for (position = 1; position <= node_count; position++) {
         name_key = node_kind[position] "\037" node_ecosystem[position] "\037" node_name[position]
-        node_dropped[position] = node_ecosystem[position] == "Maven" && node_version[position] == "" && (name_key in versioned_name)
+        node_dropped[position] = (node_ecosystem[position] == "Maven" || node_ecosystem[position] == "PyPI") && node_version[position] == "" && (name_key in versioned_name)
     }
 }
 function merge_direct(first, second) {

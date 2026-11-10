@@ -1,0 +1,7 @@
+[project]
+name = "inline"
+dependencies = ["never-reported==1.0"]
+
+[tool.uv.sources]
+lib = { path = "../lib",
+  editable = true }

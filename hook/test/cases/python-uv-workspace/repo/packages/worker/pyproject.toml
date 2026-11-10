@@ -1,0 +1,7 @@
+[project]
+name = "worker"
+version = "0.1.0"
+dependencies = ["celery[redis]>=5.3", "numpy", "vendored-tool"]
+
+[tool.uv.sources]
+vendored-tool = { git = "https://github.com/acme/vendored-tool", tag = "v0.1.0" }
