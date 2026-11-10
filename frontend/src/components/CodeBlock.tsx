@@ -7,6 +7,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { fonts, tokens } from '../theme/theme';
 import { CopyButton } from './CopyButton';
+import { useTranslation } from 'react-i18next';
 
 refractor.register(bash);
 // Prism's bash command list lacks the checksum tools; add them to it so they are tagged like `curl` and
@@ -127,7 +128,8 @@ const tokenColors = {
 } as const;
 
 /** Always-dark code panel with a copy button; long lines scroll inside the block. */
-export function CodeBlock({ code, title, copyLabel = 'Copy code', loading = false, loadingLines = 6, lineMarkers, language }: CodeBlockProps) {
+export function CodeBlock({ code, title, copyLabel, loading = false, loadingLines = 6, lineMarkers, language }: CodeBlockProps) {
+  const { t } = useTranslation();
   return (
     <Box
       sx={{
@@ -152,12 +154,12 @@ export function CodeBlock({ code, title, copyLabel = 'Copy code', loading = fals
         }}
       >
         <Typography component="span" sx={{ fontFamily: fonts.mono, fontSize: 12.5, color: tokens.nightMuted }}>
-          {title ?? 'shell'}
+          {title ?? t('common.code.shell')}
         </Typography>
-        <CopyButton text={code} label={copyLabel} disabled={loading} />
+        <CopyButton text={code} label={copyLabel ?? t('common.copy.code')} disabled={loading} />
       </Stack>
       {loading ? (
-        <Box role="status" aria-label={title ? `Loading ${title}` : 'Loading code'} sx={{ p: 2 }}>
+        <Box role="status" aria-label={title ? t('common.code.loadingTitled', { title }) : t('common.code.loading')} sx={{ p: 2 }}>
           {Array.from({ length: loadingLines }, (_, i) => (
             <Skeleton
               key={i}
@@ -171,7 +173,7 @@ export function CodeBlock({ code, title, copyLabel = 'Copy code', loading = fals
         <Box
           component="pre"
           tabIndex={0}
-          aria-label={title ? `Code: ${title}` : 'Code'}
+          aria-label={title ? t('common.code.labelTitled', { title }) : t('common.code.label')}
           sx={{
             m: 0,
             p: 2,

@@ -1,6 +1,6 @@
 import { delay, http, HttpResponse, type HttpResponseResolver } from 'msw';
-import type { NotificationMode, NotificationSettings } from '../api/types';
-import { NOTIFICATION_MODES } from '../api/types';
+import type { MailLanguage, NotificationMode, NotificationSettings } from '../api/types';
+import { MAIL_LANGUAGES, NOTIFICATION_MODES } from '../api/types';
 import { CSRF_COOKIE, CSRF_HEADER, readCookie } from '../api/client';
 import { createSeedState, type MockState, type MockUser } from './seed';
 
@@ -62,6 +62,14 @@ export function createHandlers(holder: MockServerState = { state: createSeedStat
   const publicRoute = (resolver: (args: Parameters<Resolver>[0]) => ReturnType<Resolver>) =>
     route((args) => resolver(args), false);
 
+  const publicUser = (user: MockUser) => ({
+    id: user.id,
+    email: user.email,
+    emails: user.emails,
+    createdAt: user.createdAt,
+    mailLanguage: user.mailLanguage ?? 'en',
+  });
+
   const findRepo = (id: string) => db().repos.find((r) => String(r.id) === id);
 
   const repoSummary = (repo: MockState['repos'][number]) => {
@@ -104,6 +112,7 @@ export function createHandlers(holder: MockServerState = { state: createSeedStat
             password: body.password,
             emails: [{ email, verified: false }],
             createdAt: new Date().toISOString(),
+            mailLanguage: 'en',
           });
           const token = randomToken('verify-');
           db().verifyTokens[token] = email;
@@ -147,7 +156,7 @@ export function createHandlers(holder: MockServerState = { state: createSeedStat
         db().failedLogins = 0;
         db().sessionUserId = user.id;
         changed();
-        return HttpResponse.json({ id: user.id, email: user.email, emails: user.emails, createdAt: user.createdAt });
+        return HttpResponse.json(publicUser(user));
       }),
     ),
 
@@ -193,7 +202,20 @@ export function createHandlers(holder: MockServerState = { state: createSeedStat
 
     http.get(
       '/api/me',
-      route((_args, user) => HttpResponse.json({ id: user.id, email: user.email, emails: user.emails, createdAt: user.createdAt })),
+      route((_args, user) => HttpResponse.json(publicUser(user))),
+    ),
+
+    http.put(
+      '/api/me/mail-language',
+      route(async ({ request }, user) => {
+        const { mailLanguage } = (await request.json()) as { mailLanguage?: unknown };
+        if (!MAIL_LANGUAGES.includes(mailLanguage as MailLanguage)) {
+          return error(400, 'invalid_mail_language', 'Choose en or de as the email language.');
+        }
+        user.mailLanguage = mailLanguage as MailLanguage;
+        changed();
+        return HttpResponse.json(publicUser(user));
+      }),
     ),
 
     http.post(

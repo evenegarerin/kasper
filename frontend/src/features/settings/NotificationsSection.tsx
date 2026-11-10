@@ -21,7 +21,6 @@ import ReportGmailerrorredOutlinedIcon from '@mui/icons-material/ReportGmailerro
 import TodayOutlinedIcon from '@mui/icons-material/TodayOutlined';
 import { useNotificationSettings, useRepos, useUpdateNotificationSettings } from '../../api/queries';
 import {
-  NOTIFICATION_MODE_LABELS,
   NOTIFICATION_MODES,
   type NotificationMode,
   type NotificationSettings,
@@ -33,18 +32,10 @@ import { QueryError } from '../../components/QueryState';
 import { ToneBadge } from '../../components/ToneBadge';
 import { fonts } from '../../theme/theme';
 import { SettingsSection } from './SettingsSection';
+import { useTranslation } from 'react-i18next';
+import { MailLanguageSetting } from './MailLanguageSetting';
 
 const USE_DEFAULT = '__default__';
-
-// Mirrors backend ScanReportService / AlertService: alerts for newly published advisories and
-// end-of-life transitions go out immediately (or into the digest) for every mode except OFF.
-// Notices about new hook versions go out in every mode, OFF included.
-const MODE_DESCRIPTIONS: Record<NotificationMode, string> = {
-  EVERY_SCAN: 'A report after every scanned push, even when nothing was found, plus alerts for new vulnerabilities and end-of-life dates.',
-  FINDINGS_ONLY: 'A report when a push has findings that differ from the last report, plus alerts for new vulnerabilities and end-of-life dates.',
-  DAILY_DIGEST: 'One email a day that collects changed scan results and new alerts.',
-  OFF: 'No scan reports or alerts. Findings still show up in Kasper. Notices about new hook versions are still sent.',
-};
 
 const MODE_ICONS: Record<NotificationMode, ComponentType<SvgIconProps>> = {
   EVERY_SCAN: BoltOutlinedIcon,
@@ -60,6 +51,7 @@ function sameSettings(a: NotificationSettings, b: NotificationSettings): boolean
 }
 
 function NotificationsForm({ saved, repos }: { saved: NotificationSettings; repos: RepoSummary[] }) {
+  const { t } = useTranslation();
   const [draft, setDraft] = useState<NotificationSettings>(saved);
   const update = useUpdateNotificationSettings();
   const notify = useNotify();
@@ -80,7 +72,7 @@ function NotificationsForm({ saved, repos }: { saved: NotificationSettings; repo
     update.mutate(draft, {
       onSuccess: (result) => {
         setDraft(result);
-        notify('Notification settings saved.');
+        notify(t('settings.notifications.saved'));
       },
     });
 
@@ -89,7 +81,7 @@ function NotificationsForm({ saved, repos }: { saved: NotificationSettings; repo
       <Box sx={{ p: { xs: 2, sm: 2.5 } }}>
         <FormControl component="fieldset" sx={{ width: '100%' }}>
           <FormLabel component="legend" id={`${groupId}-label`} sx={{ fontWeight: 650, color: 'text.primary', mb: 1.25, '&.Mui-focused': { color: 'text.primary' } }}>
-            Default for all repositories
+            {t('settings.notifications.defaultLegend')}
           </FormLabel>
           <RadioGroup
             aria-labelledby={`${groupId}-label`}
@@ -111,10 +103,10 @@ function NotificationsForm({ saved, repos }: { saved: NotificationSettings; repo
                       <Icon aria-hidden sx={{ fontSize: 20, mt: 0.125, color: selected ? 'text.primary' : 'text.secondary' }} />
                       <Box sx={{ minWidth: 0 }}>
                         <Typography component="span" sx={{ display: 'block', fontWeight: 650, fontSize: 14.5 }}>
-                          {NOTIFICATION_MODE_LABELS[m]}
+                          {t(`common.notificationModes.${m}`)}
                         </Typography>
                         <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
-                          {MODE_DESCRIPTIONS[m]}
+                          {t(`settings.notifications.modes.${m}`)}
                         </Typography>
                       </Box>
                     </Stack>
@@ -146,18 +138,18 @@ function NotificationsForm({ saved, repos }: { saved: NotificationSettings; repo
       <Box component="section" aria-labelledby={`${groupId}-overrides`} sx={{ borderTop: 1, borderColor: 'divider' }}>
         <Box sx={{ px: { xs: 2, sm: 2.5 }, pt: 2, pb: 1.5 }}>
           <Typography id={`${groupId}-overrides`} variant="subtitle1" component="h3" sx={{ fontWeight: 650 }}>
-            Per-repository overrides
+            {t('settings.notifications.overridesTitle')}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Repositories left on Default follow the setting above.
+            {t('settings.notifications.overridesHelp')}
           </Typography>
         </Box>
         {repos.length === 0 ? (
           <Typography variant="body2" color="text.secondary" sx={{ px: { xs: 2, sm: 2.5 }, pb: 2.5 }}>
-            Per-repository overrides appear here once you have scanned repositories.
+            {t('settings.notifications.overridesEmpty')}
           </Typography>
         ) : (
-          <Box component="ul" aria-label="Notification overrides per repository" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+          <Box component="ul" aria-label={t('settings.notifications.overridesLabel')} sx={{ listStyle: 'none', m: 0, p: 0 }}>
             {repos.map((repo) => {
               const value = overrideFor(repo.id);
               const overridden = value !== USE_DEFAULT;
@@ -181,7 +173,7 @@ function NotificationsForm({ saved, repos }: { saved: NotificationSettings; repo
                       <Typography variant="body2" sx={{ fontWeight: 650 }} noWrap>
                         {repo.displayName}
                       </Typography>
-                      {overridden ? <ToneBadge tone="low" icon={false} emphasis="outline" label="Custom" /> : null}
+                      {overridden ? <ToneBadge tone="low" icon={false} emphasis="outline" label={t('settings.notifications.custom')} /> : null}
                     </Stack>
                     <Typography variant="caption" color="text.secondary" noWrap component="p" title={repo.remoteUrl} sx={{ fontFamily: fonts.mono }}>
                       {repo.remoteUrl}
@@ -192,12 +184,14 @@ function NotificationsForm({ saved, repos }: { saved: NotificationSettings; repo
                     size="small"
                     value={value}
                     onChange={(e) => setOverride(repo, e.target.value)}
-                    slotProps={{ htmlInput: { 'aria-label': `Notifications for ${repo.displayName}` } }}
+                    slotProps={{ htmlInput: { 'aria-label': t('settings.notifications.repoLabel', { name: repo.displayName }) } }}
                   >
-                    <MenuItem value={USE_DEFAULT}>Default ({NOTIFICATION_MODE_LABELS[draft.defaultMode]})</MenuItem>
+                    <MenuItem value={USE_DEFAULT}>
+                      {t('settings.notifications.useDefault', { mode: t(`common.notificationModes.${draft.defaultMode}`) })}
+                    </MenuItem>
                     {NOTIFICATION_MODES.map((m) => (
                       <MenuItem key={m} value={m}>
-                        {NOTIFICATION_MODE_LABELS[m]}
+                        {t(`common.notificationModes.${m}`)}
                       </MenuItem>
                     ))}
                   </TextField>
@@ -211,7 +205,7 @@ function NotificationsForm({ saved, repos }: { saved: NotificationSettings; repo
       <Box sx={{ px: { xs: 2, sm: 2.5 }, py: 2, borderTop: 1, borderColor: 'divider', bgcolor: 'background.subtle' }}>
         {update.error ? (
           <Alert severity="error" sx={{ mb: 1.5 }}>
-            {errorMessage(update.error, 'Could not save the settings.')}
+            {errorMessage(update.error, t('settings.notifications.saveFailed'))}
           </Alert>
         ) : null}
         <Stack direction="row" useFlexGap sx={{ alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
@@ -221,18 +215,18 @@ function NotificationsForm({ saved, repos }: { saved: NotificationSettings; repo
             disabled={!dirty || update.isPending}
             startIcon={update.isPending ? <CircularProgress size={16} color="inherit" /> : null}
           >
-            Save notification settings
+            {t('settings.notifications.save')}
           </Button>
           {dirty ? (
             <Button onClick={() => setDraft(saved)} disabled={update.isPending}>
-              Discard changes
+              {t('settings.notifications.discard')}
             </Button>
           ) : null}
           <Typography variant="body2" color="text.secondary" role="status" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
             {dirty ? (
               <>
                 <Box component="span" aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'lamp.main' }} />
-                Unsaved changes
+                {t('settings.notifications.unsaved')}
               </>
             ) : (
               ''
@@ -245,30 +239,34 @@ function NotificationsForm({ saved, repos }: { saved: NotificationSettings; repo
 }
 
 export function NotificationsSection() {
+  const { t } = useTranslation();
   const settings = useNotificationSettings();
   const repos = useRepos();
 
   return (
     <SettingsSection
       id="notifications"
-      title="Notifications"
+      title={t('settings.sections.notifications')}
       icon={<NotificationsNoneOutlinedIcon />}
       disablePadding
-      description="When Kasper emails you about scans and newly found vulnerabilities or end-of-life dates."
+      description={t('settings.notifications.description')}
     >
+      <Box sx={{ p: { xs: 2, sm: 2.5 }, borderBottom: 1, borderColor: 'divider' }}>
+        <MailLanguageSetting />
+      </Box>
       {settings.isPending || repos.isPending ? (
-        <Stack spacing={1.25} sx={{ p: { xs: 2, sm: 2.5 } }} role="status" aria-label="Loading notification settings">
+        <Stack spacing={1.25} sx={{ p: { xs: 2, sm: 2.5 } }} role="status" aria-label={t('settings.notifications.loading')}>
           <Skeleton variant="text" width={200} />
           <Skeleton variant="rounded" height={72} />
           <Skeleton variant="rounded" height={72} />
         </Stack>
       ) : settings.isError ? (
         <Box sx={{ p: 2 }}>
-          <QueryError error={settings.error} what="notification settings" onRetry={() => void settings.refetch()} />
+          <QueryError error={settings.error} what={t('settings.notifications.what')} onRetry={() => void settings.refetch()} />
         </Box>
       ) : repos.isError ? (
         <Box sx={{ p: 2 }}>
-          <QueryError error={repos.error} what="repositories" onRetry={() => void repos.refetch()} />
+          <QueryError error={repos.error} what={t('settings.notifications.whatRepos')} onRetry={() => void repos.refetch()} />
         </Box>
       ) : (
         <NotificationsForm saved={settings.data} repos={repos.data} />

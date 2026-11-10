@@ -4,6 +4,7 @@ import type {
   CreatedApiToken,
   HookInfo,
   Id,
+  MailLanguage,
   NotificationSettings,
   RepoDetail,
   RepoSummary,
@@ -43,6 +44,7 @@ export const meApi = {
   get: (signal?: AbortSignal) => request<User>('GET', '/api/me', { signal }),
   addEmail: (email: string) => request<void>('POST', '/api/me/emails', { body: { email } }),
   removeEmail: (email: string) => request<void>('DELETE', `/api/me/emails/${encodeURIComponent(email)}`),
+  updateMailLanguage: (mailLanguage: MailLanguage) => request<User>('PUT', '/api/me/mail-language', { body: { mailLanguage } }),
 };
 
 export const tokensApi = {

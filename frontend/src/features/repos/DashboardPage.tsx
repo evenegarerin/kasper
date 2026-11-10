@@ -29,6 +29,7 @@ import { StatCard } from '../../components/StatCard';
 import { ToneIcon } from '../../components/ToneBadge';
 import { fonts } from '../../theme/theme';
 import { enter } from './motion';
+import { Trans, useTranslation } from 'react-i18next';
 
 /** Column layout shared by the list header and rows (md and up). Below md, rows stack. */
 const ROW_COLUMNS = {
@@ -36,27 +37,25 @@ const ROW_COLUMNS = {
 } as const;
 
 function NoRepos() {
+  const { t } = useTranslation();
   return (
     <EmptyState
       icon={<SourceOutlinedIcon />}
-      title="No repositories yet"
+      title={t('repos.dashboard.empty.title')}
       description={
-        <>
-          Repositories appear here after the first push with the Kasper hook installed. Create a token, configure git,
-          and add the hook to{' '}
-          <Box component="code" sx={{ fontFamily: fonts.mono, fontSize: '0.9em' }}>
-            .git/hooks/pre-push
-          </Box>
-          .
-        </>
+        <Trans
+          i18nKey="repos.dashboard.empty.body"
+          values={{ file: '.git/hooks/pre-push' }}
+          components={{ code: <Box component="code" sx={{ fontFamily: fonts.mono, fontSize: '0.9em' }} /> }}
+        />
       }
       actions={
         <>
           <Button component={RouterLink} to="/app/settings" variant="contained" startIcon={<KeyOutlinedIcon />}>
-            Create a token
+            {t('repos.dashboard.empty.createToken')}
           </Button>
           <Button component={RouterLink} to="/#setup" variant="outlined" startIcon={<MenuBookOutlinedIcon />}>
-            Show setup steps
+            {t('repos.dashboard.empty.setup')}
           </Button>
         </>
       }
@@ -65,30 +64,31 @@ function NoRepos() {
 }
 
 function Stats({ repos }: { repos: RepoSummary[] }) {
+  const { t } = useTranslation();
   const withFindings = repos.filter((r) => r.findings.vulnerable > 0 || r.findings.eol > 0).length;
   const vulnerable = repos.reduce((sum, r) => sum + r.findings.vulnerable, 0);
   const eol = repos.reduce((sum, r) => sum + r.findings.eol, 0);
   const branches = repos.reduce((sum, r) => sum + r.branchCount, 0);
-  const of = `of ${repos.length} ${repos.length === 1 ? 'repository' : 'repositories'}`;
+  const of = t('repos.dashboard.stats.ofRepos', { count: repos.length });
 
   return (
     <Box
       component="ul"
-      aria-label="Summary"
+      aria-label={t('repos.dashboard.stats.label')}
       sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 2, gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' } }}
     >
       {[
         <StatCard
           key="repos"
-          label="Repositories"
+          label={t('repos.dashboard.stats.repos')}
           value={repos.length}
-          hint={`${branches} ${branches === 1 ? 'branch' : 'branches'} watched`}
+          hint={t('repos.dashboard.stats.branchesWatched', { count: branches })}
           icon={<FolderCopyOutlinedIcon />}
           tone="lamp"
         />,
         <StatCard
           key="with"
-          label="With findings"
+          label={t('repos.dashboard.stats.withFindings')}
           value={withFindings}
           hint={of}
           icon={withFindings > 0 ? <ReportGmailerrorredOutlinedIcon /> : <ToneIcon tone="ok" />}
@@ -96,17 +96,17 @@ function Stats({ repos }: { repos: RepoSummary[] }) {
         />,
         <StatCard
           key="vuln"
-          label="Vulnerable"
+          label={t('repos.dashboard.stats.vulnerable')}
           value={vulnerable}
-          hint="technologies, all branches"
+          hint={t('repos.dashboard.stats.allBranches')}
           icon={<BugReportOutlinedIcon />}
           tone={vulnerable > 0 ? 'critical' : 'neutral'}
         />,
         <StatCard
           key="eol"
-          label="End of life"
+          label={t('repos.dashboard.stats.endOfLife')}
           value={eol}
-          hint="technologies, all branches"
+          hint={t('repos.dashboard.stats.allBranches')}
           icon={<ToneIcon tone="eol" />}
           tone={eol > 0 ? 'eol' : 'neutral'}
         />,
@@ -136,6 +136,7 @@ function MetaItem({ icon, children, label }: { icon: ReactNode; children: ReactN
 }
 
 function RepoRow({ repo, index }: { repo: RepoSummary; index: number }) {
+  const { t } = useTranslation();
   const to = `/app/repos/${encodeURIComponent(String(repo.id))}`;
   return (
     <Box
@@ -202,7 +203,7 @@ function RepoRow({ repo, index }: { repo: RepoSummary; index: number }) {
         sx={{ gridArea: 'meta', display: { xs: 'flex', md: 'contents' }, gap: 2, flexWrap: 'wrap', minWidth: 0, pl: { xs: 6.5, md: 0 } }}
       >
         <Box sx={{ gridArea: { md: 'branch' }, minWidth: 0 }}>
-          <MetaItem icon={<CallSplitOutlinedIcon />} label="Default branch">
+          <MetaItem icon={<CallSplitOutlinedIcon />} label={t('repos.dashboard.list.defaultBranch')}>
             <Box component="span" sx={{ fontFamily: fonts.mono, fontSize: 13, color: 'text.primary' }}>
               {repo.defaultBranch ?? '—'}
             </Box>
@@ -210,11 +211,11 @@ function RepoRow({ repo, index }: { repo: RepoSummary; index: number }) {
         </Box>
         <Box sx={{ gridArea: { md: 'count' }, minWidth: 0 }}>
           <MetaItem icon={null}>
-            {repo.branchCount} {repo.branchCount === 1 ? 'branch' : 'branches'}
+            {t('repos.dashboard.list.branchCount', { count: repo.branchCount })}
           </MetaItem>
         </Box>
         <Box sx={{ gridArea: { md: 'scan' }, minWidth: 0, position: 'relative', zIndex: 1, width: 'fit-content' }}>
-          <Tooltip title={`Last scan ${formatDateTime(repo.lastScanAt)}`}>
+          <Tooltip title={t('repos.dashboard.list.lastScanAt', { date: formatDateTime(repo.lastScanAt) })}>
             <span>
               <MetaItem icon={<ScheduleOutlinedIcon />}>{formatRelative(repo.lastScanAt)}</MetaItem>
             </span>
@@ -236,6 +237,7 @@ function RepoRow({ repo, index }: { repo: RepoSummary; index: number }) {
 }
 
 function RepoList({ repos }: { repos: RepoSummary[] }) {
+  const { t } = useTranslation();
   return (
     <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
       <Box
@@ -252,14 +254,14 @@ function RepoList({ repos }: { repos: RepoSummary[] }) {
           '& > span': { fontSize: '0.8125rem', fontWeight: 650, color: 'text.secondary', whiteSpace: 'nowrap' },
         }}
       >
-        <span>Repository</span>
-        <span>Default branch</span>
-        <span>Branches</span>
-        <span>Last scan</span>
-        <span>Findings</span>
+        <span>{t('repos.dashboard.list.repository')}</span>
+        <span>{t('repos.dashboard.list.defaultBranch')}</span>
+        <span>{t('repos.dashboard.list.branches')}</span>
+        <span>{t('repos.dashboard.list.lastScan')}</span>
+        <span>{t('repos.dashboard.list.findings')}</span>
         <span />
       </Box>
-      <Box component="ul" aria-label="Repositories" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+      <Box component="ul" aria-label={t('repos.dashboard.list.label')} sx={{ listStyle: 'none', m: 0, p: 0 }}>
         {repos.map((repo, i) => (
           <RepoRow key={repo.id} repo={repo} index={i} />
         ))}
@@ -269,27 +271,28 @@ function RepoList({ repos }: { repos: RepoSummary[] }) {
 }
 
 export default function DashboardPage() {
+  const { t } = useTranslation();
   const repos = useRepos();
 
   return (
     <Stack spacing={3}>
       <PageHeader
-        title="Repositories"
-        subtitle="Every repository you’ve pushed with the Kasper hook installed."
+        title={t('repos.dashboard.title')}
+        subtitle={t('repos.dashboard.subtitle')}
         actions={
           <Button component={RouterLink} to="/#setup" variant="outlined" startIcon={<MenuBookOutlinedIcon />}>
-            Setup guide
+            {t('repos.dashboard.setupGuide')}
           </Button>
         }
       />
 
       {repos.isPending ? (
         <>
-          <CardsSkeleton count={4} label="Loading summary" />
-          <TableSkeleton rows={3} columns={5} label="Loading repositories" />
+          <CardsSkeleton count={4} label={t('repos.dashboard.loadingSummary')} />
+          <TableSkeleton rows={3} columns={5} label={t('repos.dashboard.loadingRepos')} />
         </>
       ) : repos.isError ? (
-        <QueryError error={repos.error} what="repositories" onRetry={() => void repos.refetch()} />
+        <QueryError error={repos.error} what={t('repos.dashboard.what')} onRetry={() => void repos.refetch()} />
       ) : repos.data.length === 0 ? (
         <NoRepos />
       ) : (

@@ -45,6 +45,8 @@ import { NodeDetailsDrawer } from './NodeDetailsDrawer';
 import { selectBranch } from './selectBranch';
 import { TechnologyTable } from './TechnologyTable';
 import { highestSeverity, type TableFilters } from './technology';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 
 type View = 'table' | 'tree';
 type Confirm = 'branch' | 'repo' | null;
@@ -90,6 +92,7 @@ function RemoveDialogs({
   setConfirm: (c: Confirm) => void;
   onBranchRemoved: () => void;
 }) {
+  const { t } = useTranslation();
   const deleteBranch = useDeleteBranch(repo.id);
   const deleteRepo = useDeleteRepo();
   const navigate = useNavigate();
@@ -105,8 +108,8 @@ function RemoveDialogs({
     <>
       <ConfirmDialog
         open={confirm === 'branch'}
-        title={`Remove branch ${branch?.name ?? ''}?`}
-        confirmLabel="Remove branch"
+        title={t('repos.detail.removeBranch.title', { name: branch?.name ?? '' })}
+        confirmLabel={t('repos.detail.removeBranch.confirm')}
         pending={deleteBranch.isPending}
         error={deleteBranch.error ? errorMessage(deleteBranch.error) : null}
         onClose={close}
@@ -115,34 +118,32 @@ function RemoveDialogs({
           deleteBranch.mutate(branch.id, {
             onSuccess: () => {
               setConfirm(null);
-              notify(`Removed branch ${branch.name}. Kasper no longer watches it.`);
+              notify(t('repos.detail.removeBranch.done', { name: branch.name }));
               onBranchRemoved();
             },
           });
         }}
       >
-        Kasper deletes this branch’s technology list and stops sending alerts for it. The next push from this branch
-        adds it again.
+        {t('repos.detail.removeBranch.body')}
       </ConfirmDialog>
 
       <ConfirmDialog
         open={confirm === 'repo'}
-        title={`Remove ${repo.displayName}?`}
-        confirmLabel="Remove repository"
+        title={t('repos.detail.removeRepo.title', { name: repo.displayName })}
+        confirmLabel={t('repos.detail.removeRepo.confirm')}
         pending={deleteRepo.isPending}
         error={deleteRepo.error ? errorMessage(deleteRepo.error) : null}
         onClose={close}
         onConfirm={() =>
           deleteRepo.mutate(repo.id, {
             onSuccess: () => {
-              notify(`Removed ${repo.displayName}.`);
+              notify(t('repos.detail.removeRepo.done', { name: repo.displayName }));
               navigate('/app', { replace: true });
             },
           })
         }
       >
-        All {repo.branches.length} {repo.branches.length === 1 ? 'branch' : 'branches'} and their technology lists are
-        deleted, and alerts stop. If the hook is still installed, the next push adds the repository again.
+        {t('repos.detail.removeRepo.body', { count: repo.branches.length })}
       </ConfirmDialog>
     </>
   );
@@ -174,6 +175,7 @@ function BranchBar({
   onBranchChange: (branchId: string) => void;
   onRemoveBranch: () => void;
 }) {
+  const { t } = useTranslation();
   const commit = branch.lastCommit;
   return (
     <Paper
@@ -187,10 +189,10 @@ function BranchBar({
       }}
     >
       <FormControl size="small" sx={{ flex: { xs: '1 1 100%', sm: '0 1 300px' }, minWidth: 0 }}>
-        <InputLabel id="branch-select-label">Branch</InputLabel>
+        <InputLabel id="branch-select-label">{t('repos.detail.branch.label')}</InputLabel>
         <Select
           labelId="branch-select-label"
-          label="Branch"
+          label={t('repos.detail.branch.label')}
           value={String(branch.id)}
           onChange={(e) => onBranchChange(e.target.value)}
           startAdornment={<CallSplitOutlinedIcon aria-hidden sx={{ fontSize: 18, color: 'text.secondary', mr: 1 }} />}
@@ -212,7 +214,7 @@ function BranchBar({
                 {b.name === repo.defaultBranch ? <DefaultTag /> : null}
               </Box>
               <Typography component="span" variant="caption" color="text.secondary">
-                {formatRelative(b.lastScanAt, 'never')}
+                {formatRelative(b.lastScanAt, t('common.time.neverLower'))}
               </Typography>
             </MenuItem>
           ))}
@@ -220,13 +222,13 @@ function BranchBar({
       </FormControl>
 
       <Stack direction="row" useFlexGap sx={{ flex: '1 1 auto', flexWrap: 'wrap', gap: { xs: 1, sm: 3 }, columnGap: 3, minWidth: 0 }}>
-        <MetaItem icon={<CommitOutlinedIcon />} label="Last commit" title={commit ?? undefined}>
+        <MetaItem icon={<CommitOutlinedIcon />} label={t('repos.detail.branch.lastCommit')} title={commit ?? undefined}>
           <Box component="code" sx={{ fontFamily: fonts.mono, fontSize: 13, fontWeight: 500 }}>
             {commit ? commit.slice(0, 12) : '—'}
           </Box>
         </MetaItem>
-        <MetaItem icon={<ScheduleOutlinedIcon />} label="Scanned" title={formatDateTime(branch.lastScanAt)}>
-          {formatRelative(branch.lastScanAt, 'never')}
+        <MetaItem icon={<ScheduleOutlinedIcon />} label={t('repos.detail.branch.scanned')} title={formatDateTime(branch.lastScanAt)}>
+          {formatRelative(branch.lastScanAt, t('common.time.neverLower'))}
         </MetaItem>
       </Stack>
 
@@ -237,13 +239,14 @@ function BranchBar({
         onClick={onRemoveBranch}
         sx={{ ml: { sm: 'auto' }, flex: { xs: '1 1 100%', sm: '0 0 auto' } }}
       >
-        Remove branch
+        {t('repos.detail.branch.remove')}
       </Button>
     </Paper>
   );
 }
 
 function DefaultTag() {
+  const { t } = useTranslation();
   return (
     <Box
       component="span"
@@ -260,12 +263,13 @@ function DefaultTag() {
         whiteSpace: 'nowrap',
       }}
     >
-      default
+      {t('repos.detail.branch.default')}
     </Box>
   );
 }
 
 function BranchStats({ branch, graph }: { branch: Branch; graph: TechnologyGraph | undefined }) {
+  const { t } = useTranslation();
   const loading = graph === undefined;
   const nodes = graph?.nodes ?? [];
   const advisories = nodes.flatMap((n) => n.advisories);
@@ -277,37 +281,37 @@ function BranchStats({ branch, graph }: { branch: Branch; graph: TechnologyGraph
   const cards = [
     <StatCard
       key="tech"
-      label="Technologies"
+      label={t('repos.detail.stats.technologies')}
       value={nodes.length}
       loading={loading}
-      hint={loading ? undefined : `${direct} direct`}
+      hint={loading ? undefined : t('repos.detail.stats.direct', { n: direct })}
       icon={<Inventory2OutlinedIcon />}
     />,
     <StatCard
       key="vuln"
-      label="Vulnerable"
+      label={t('repos.detail.stats.vulnerable')}
       value={vulnerable}
-      hint={loading || advisories.length === 0 ? undefined : `${advisories.length} ${advisories.length === 1 ? 'advisory' : 'advisories'}`}
+      hint={loading || advisories.length === 0 ? undefined : t('common.findings.advisory', { count: advisories.length })}
       icon={<BugReportOutlinedIcon />}
       tone={vulnerable > 0 ? (highestTone === 'unrated' ? 'critical' : highestTone) : 'neutral'}
     />,
     <StatCard
       key="highest"
-      label="Highest severity"
+      label={t('repos.detail.stats.highest')}
       value={advisories.length === 0 ? '—' : severityLabel(highest)}
       loading={loading}
-      hint={loading ? undefined : advisories.length === 0 ? 'no advisories' : 'across all advisories'}
+      hint={loading ? undefined : advisories.length === 0 ? t('repos.detail.stats.noAdvisories') : t('repos.detail.stats.acrossAll')}
       icon={<ToneIcon tone={advisories.length === 0 ? 'ok' : highestTone} />}
       tone={advisories.length === 0 ? 'neutral' : highestTone}
       valueKind="word"
     />,
-    <StatCard key="eol" label="End of life" value={eol} icon={<ToneIcon tone="eol" />} tone={eol > 0 ? 'eol' : 'neutral'} />,
+    <StatCard key="eol" label={t('repos.detail.stats.endOfLife')} value={eol} icon={<ToneIcon tone="eol" />} tone={eol > 0 ? 'eol' : 'neutral'} />,
   ];
 
   return (
     <Box
       component="ul"
-      aria-label="Branch summary"
+      aria-label={t('repos.detail.stats.label')}
       sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 2, gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' } }}
     >
       {cards.map((card, i) => (
@@ -320,6 +324,7 @@ function BranchStats({ branch, graph }: { branch: Branch; graph: TechnologyGraph
 }
 
 function BranchContent({ repo, branch }: { repo: RepoDetail; branch: Branch }) {
+  const { t } = useTranslation();
   const { view, nodeId, filters, patch } = useDetailParams();
   const technologies = useTechnologies(repo.id, branch.id);
 
@@ -329,9 +334,9 @@ function BranchContent({ repo, branch }: { repo: RepoDetail; branch: Branch }) {
 
       <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
         <Box sx={{ borderBottom: 1, borderColor: 'divider', px: { xs: 2, sm: 2.5 } }}>
-          <Tabs value={view} onChange={(_e, v: View) => patch({ view: v === 'table' ? null : v })} aria-label="Technology views">
+          <Tabs value={view} onChange={(_e, v: View) => patch({ view: v === 'table' ? null : v })} aria-label={t('repos.detail.tabs.label')}>
             <Tab
-              label="Technologies"
+              label={t('repos.detail.tabs.table')}
               value="table"
               id="tab-table"
               aria-controls="panel-table"
@@ -340,7 +345,7 @@ function BranchContent({ repo, branch }: { repo: RepoDetail; branch: Branch }) {
               sx={{ gap: 0.5 }}
             />
             <Tab
-              label="Dependency tree"
+              label={t('repos.detail.tabs.tree')}
               value="tree"
               id="tab-tree"
               aria-controls="panel-tree"
@@ -353,10 +358,10 @@ function BranchContent({ repo, branch }: { repo: RepoDetail; branch: Branch }) {
 
         <Box role="tabpanel" id={`panel-${view}`} aria-labelledby={`tab-${view}`}>
           {technologies.isPending ? (
-            <TableSkeleton rows={6} columns={4} label="Loading technologies" bare />
+            <TableSkeleton rows={6} columns={4} label={t('repos.detail.loadingTechnologies')} bare />
           ) : technologies.isError ? (
             <Box sx={{ p: 2 }}>
-              <QueryError error={technologies.error} what="technologies" onRetry={() => void technologies.refetch()} />
+              <QueryError error={technologies.error} what={t('repos.detail.whatTechnologies')} onRetry={() => void technologies.refetch()} />
             </Box>
           ) : view === 'table' ? (
             <TechnologyTable
@@ -392,10 +397,10 @@ function BranchContent({ repo, branch }: { repo: RepoDetail; branch: Branch }) {
   );
 }
 
-const breadcrumbsFor = (current?: string) => (
-  <Breadcrumbs aria-label="Breadcrumb">
+const breadcrumbsFor = (t: TFunction, current?: string) => (
+  <Breadcrumbs aria-label={t('repos.detail.breadcrumb')}>
     <Link component={RouterLink} to="/app" color="text.secondary" underline="hover">
-      Repositories
+      {t('repos.detail.repositories')}
     </Link>
     {current ? (
       <Typography color="text.primary" sx={{ fontSize: 'inherit', maxWidth: { xs: 220, sm: 480 } }} noWrap>
@@ -406,6 +411,7 @@ const breadcrumbsFor = (current?: string) => (
 );
 
 export default function RepoDetailPage() {
+  const { t } = useTranslation();
   const { repoId = '' } = useParams();
   const repo = useRepo(repoId);
   const { params, patch } = useDetailParams();
@@ -413,15 +419,15 @@ export default function RepoDetailPage() {
 
   if (repo.isPending) {
     return (
-      <Stack spacing={3} role="status" aria-label="Loading repository">
+      <Stack spacing={3} role="status" aria-label={t('repos.detail.loading')}>
         <Box>
           <Skeleton variant="text" width={160} sx={{ fontSize: 14 }} />
           <Skeleton variant="text" width={320} sx={{ fontSize: 34 }} />
           <Skeleton variant="text" width={280} sx={{ fontSize: 14 }} />
         </Box>
         <Skeleton variant="rounded" height={72} />
-        <CardsSkeleton count={4} label="Loading branch summary" />
-        <TableSkeleton rows={6} columns={4} label="Loading technologies" />
+        <CardsSkeleton count={4} label={t('repos.detail.loadingBranchSummary')} />
+        <TableSkeleton rows={6} columns={4} label={t('repos.detail.loadingTechnologies')} />
       </Stack>
     );
   }
@@ -430,18 +436,18 @@ export default function RepoDetailPage() {
     if (isApiError(repo.error, 404)) {
       return (
         <PageHeader
-          breadcrumbs={breadcrumbsFor()}
-          title="Repository not found"
-          subtitle="It may have been removed."
+          breadcrumbs={breadcrumbsFor(t)}
+          title={t('repos.detail.notFound.title')}
+          subtitle={t('repos.detail.notFound.body')}
           actions={
             <Button component={RouterLink} to="/app" variant="contained" startIcon={<ArrowBackIcon />}>
-              Back to repositories
+              {t('repos.detail.notFound.back')}
             </Button>
           }
         />
       );
     }
-    return <QueryError error={repo.error} what="the repository" onRetry={() => void repo.refetch()} />;
+    return <QueryError error={repo.error} what={t('repos.detail.what')} onRetry={() => void repo.refetch()} />;
   }
 
   const data = repo.data;
@@ -451,20 +457,20 @@ export default function RepoDetailPage() {
   return (
     <Stack spacing={3}>
       <PageHeader
-        breadcrumbs={breadcrumbsFor(data.displayName)}
-        eyebrow="Repository"
+        breadcrumbs={breadcrumbsFor(t, data.displayName)}
+        eyebrow={t('repos.detail.eyebrow')}
         title={data.displayName}
         subtitle={
           <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, maxWidth: '100%', minWidth: 0 }}>
             <Box component="span" sx={{ fontFamily: fonts.mono, fontSize: 13, minWidth: 0 }}>
               <BreakableUrl url={data.remoteUrl} />
             </Box>
-            <CopyButton text={data.remoteUrl} label="Copy remote URL" />
+            <CopyButton text={data.remoteUrl} label={t('repos.detail.copyRemote')} />
           </Box>
         }
         actions={
           <Button color="error" startIcon={<DeleteOutlineIcon />} onClick={() => setConfirm('repo')}>
-            Remove repository
+            {t('repos.detail.removeRepoAction')}
           </Button>
         }
       />
@@ -481,8 +487,7 @@ export default function RepoDetailPage() {
         </>
       ) : (
         <Alert severity="info">
-          No branches left for this repository. Push from a branch with the hook installed to scan it again, or remove the
-          repository.
+          {t('repos.detail.noBranches')}
         </Alert>
       )}
 

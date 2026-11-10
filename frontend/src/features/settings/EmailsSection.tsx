@@ -23,8 +23,10 @@ import { IconTile } from '../../components/IconTile';
 import { useNotify } from '../../components/notifyContext';
 import { ToneBadge } from '../../components/ToneBadge';
 import { SettingsSection } from './SettingsSection';
+import { useTranslation } from 'react-i18next';
 
 export function EmailsSection({ user }: { user: User }) {
+  const { t } = useTranslation();
   const [email, setEmail] = useState('');
   const [toRemove, setToRemove] = useState<string | null>(null);
   const add = useAddEmail();
@@ -37,7 +39,7 @@ export function EmailsSection({ user }: { user: User }) {
     if (!value) return;
     add.mutate(value, {
       onSuccess: () => {
-        notify(`We sent a verification link to ${value}.`);
+        notify(t('settings.emails.sent', { email: value }));
         setEmail('');
       },
     });
@@ -46,12 +48,12 @@ export function EmailsSection({ user }: { user: User }) {
   return (
     <SettingsSection
       id="emails"
-      title="Email addresses"
+      title={t('settings.sections.emails')}
       icon={<MailOutlinedIcon />}
-      description="Pushes are matched to your account by git config user.email, which must be verified here."
+      description={t('settings.emails.description', { key: 'git config user.email' })}
       disablePadding
     >
-      <List aria-label="Email addresses" disablePadding>
+      <List aria-label={t('settings.emails.listLabel')} disablePadding>
         {user.emails.map((e, i) => {
           const primary = e.email === user.email;
           return (
@@ -61,8 +63,8 @@ export function EmailsSection({ user }: { user: User }) {
               sx={{ px: { xs: 2, sm: 2.5 }, py: 1.5, alignItems: 'flex-start' }}
               secondaryAction={
                 primary ? undefined : (
-                  <Tooltip title={`Remove ${e.email}`}>
-                    <IconButton edge="end" aria-label={`Remove ${e.email}`} onClick={() => setToRemove(e.email)} sx={{ '&:hover': { color: 'error.main' } }}>
+                  <Tooltip title={t('settings.emails.remove', { email: e.email })}>
+                    <IconButton edge="end" aria-label={t('settings.emails.remove', { email: e.email })} onClick={() => setToRemove(e.email)} sx={{ '&:hover': { color: 'error.main' } }}>
                       <DeleteOutlineIcon />
                     </IconButton>
                   </Tooltip>
@@ -78,16 +80,16 @@ export function EmailsSection({ user }: { user: User }) {
                 secondary={
                   <Stack component="span" direction="row" useFlexGap sx={{ mt: 0.75, gap: 0.75, flexWrap: 'wrap' }}>
                     {e.verified ? (
-                      <ToneBadge tone="ok" label="Verified" icon={<VerifiedOutlinedIcon aria-hidden sx={{ fontSize: 14, ml: -0.25 }} />} />
+                      <ToneBadge tone="ok" label={t('settings.emails.verified')} icon={<VerifiedOutlinedIcon aria-hidden sx={{ fontSize: 14, ml: -0.25 }} />} />
                     ) : (
                       <ToneBadge
                         tone="moderate"
-                        label="Not verified: check your inbox"
+                        label={t('settings.emails.notVerified')}
                         icon={<MarkEmailUnreadOutlinedIcon aria-hidden sx={{ fontSize: 14, ml: -0.25 }} />}
                         sx={{ whiteSpace: 'normal', height: 'auto', minHeight: 22, py: 0.25 }}
                       />
                     )}
-                    {primary ? <ToneBadge tone="unrated" emphasis="outline" icon={false} label="Primary" /> : null}
+                    {primary ? <ToneBadge tone="unrated" emphasis="outline" icon={false} label={t('settings.emails.primary')} /> : null}
                   </Stack>
                 }
                 slotProps={{ primary: { sx: { fontWeight: 650, wordBreak: 'break-all' } }, secondary: { component: 'span' } }}
@@ -100,7 +102,7 @@ export function EmailsSection({ user }: { user: User }) {
       <Box sx={{ px: { xs: 2, sm: 2.5 }, py: 2, borderTop: 1, borderColor: 'divider', bgcolor: 'background.subtle' }}>
         <Stack component="form" direction={{ xs: 'column', sm: 'row' }} spacing={1.5} onSubmit={onSubmit} noValidate sx={{ maxWidth: 560 }}>
           <TextField
-            label="Add an email address"
+            label={t('settings.emails.add')}
             type="email"
             size="small"
             autoComplete="email"
@@ -109,23 +111,23 @@ export function EmailsSection({ user }: { user: User }) {
             sx={{ '& .MuiInputBase-root': { bgcolor: 'background.paper' } }}
           />
           <Button type="submit" variant="outlined" startIcon={<AddIcon />} disabled={add.isPending || !email.trim()} sx={{ flexShrink: 0 }}>
-            Add address
+            {t('settings.emails.addSubmit')}
           </Button>
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          We’ll email a verification link to the new address.
+          {t('settings.emails.addHelp')}
         </Typography>
         {add.error ? (
           <Alert severity="error" sx={{ mt: 1.5, maxWidth: 560 }}>
-            {errorMessage(add.error, 'Could not add this address.')}
+            {errorMessage(add.error, t('settings.emails.addFailed'))}
           </Alert>
         ) : null}
       </Box>
 
       <ConfirmDialog
         open={toRemove !== null}
-        title={`Remove ${toRemove ?? ''}?`}
-        confirmLabel="Remove address"
+        title={t('settings.emails.removeTitle', { email: toRemove ?? '' })}
+        confirmLabel={t('settings.emails.removeConfirm')}
         pending={remove.isPending}
         error={remove.error ? errorMessage(remove.error) : null}
         onClose={() => {
@@ -136,13 +138,13 @@ export function EmailsSection({ user }: { user: User }) {
           if (!toRemove) return;
           remove.mutate(toRemove, {
             onSuccess: () => {
-              notify(`Removed ${toRemove}.`);
+              notify(t('settings.emails.removed', { email: toRemove }));
               setToRemove(null);
             },
           });
         }}
       >
-        Pushes made with this address as git user.email will no longer be accepted for your account.
+        {t('settings.emails.removeBody', { key: 'git user.email' })}
       </ConfirmDialog>
     </SettingsSection>
   );

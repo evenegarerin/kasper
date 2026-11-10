@@ -4,6 +4,7 @@ import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import CheckIcon from '@mui/icons-material/Check';
+import { useTranslation } from 'react-i18next';
 
 interface CopyButtonProps {
   text: string;
@@ -23,7 +24,9 @@ async function writeClipboard(text: string): Promise<boolean> {
   }
 }
 
-export function CopyButton({ text, label = 'Copy to clipboard', variant = 'icon', disabled = false }: CopyButtonProps) {
+export function CopyButton({ text, label: labelProp, variant = 'icon', disabled = false }: CopyButtonProps) {
+  const { t } = useTranslation();
+  const label = labelProp ?? t('common.copy.toClipboard');
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   const handleClick = async () => {
@@ -32,7 +35,7 @@ export function CopyButton({ text, label = 'Copy to clipboard', variant = 'icon'
     window.setTimeout(() => setState('idle'), 2000);
   };
 
-  const status = state === 'copied' ? 'Copied' : state === 'failed' ? 'Copy failed, select the text instead' : label;
+  const status = state === 'copied' ? t('common.copy.copied') : state === 'failed' ? t('common.copy.failed') : label;
 
   if (variant === 'button') {
     return (
@@ -44,7 +47,7 @@ export function CopyButton({ text, label = 'Copy to clipboard', variant = 'icon'
         startIcon={state === 'copied' ? <CheckIcon /> : <ContentCopyIcon />}
         aria-label={label}
       >
-        <span aria-live="polite">{state === 'copied' ? 'Copied' : 'Copy'}</span>
+        <span aria-live="polite">{state === 'copied' ? t('common.copy.copied') : t('common.copy.copy')}</span>
       </Button>
     );
   }

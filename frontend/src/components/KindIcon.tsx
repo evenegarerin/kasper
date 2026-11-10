@@ -4,6 +4,7 @@ import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import MemoryOutlinedIcon from '@mui/icons-material/MemoryOutlined';
 import ViewInArOutlinedIcon from '@mui/icons-material/ViewInArOutlined';
 import { kindLabel } from '../features/repos/technology';
+import { useTranslation } from 'react-i18next';
 
 export interface KindIconProps extends Omit<SvgIconProps, 'titleAccess'> {
   /** Technology kind: package | container-image | runtime, or any unknown string. */
@@ -14,6 +15,7 @@ export interface KindIconProps extends Omit<SvgIconProps, 'titleAccess'> {
 
 /** Package = box, container image = cube, runtime = chip, unknown = shapes. */
 export function KindIcon({ kind, labelled = false, ...props }: KindIconProps) {
+  useTranslation();
   const a11y = labelled ? { titleAccess: kindLabel(kind) } : { 'aria-hidden': true as const };
   switch (kind) {
     case 'package':

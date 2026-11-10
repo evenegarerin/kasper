@@ -16,21 +16,23 @@ import { useScrollSpy } from '../../components/useScrollSpy';
 import { EmailsSection } from './EmailsSection';
 import { NotificationsSection } from './NotificationsSection';
 import { TokensSection } from './TokensSection';
+import { useTranslation } from 'react-i18next';
 
 /** Matches `scrollMarginTop` in SettingsSection: the sticky app header plus breathing room. */
 const SECTION_OFFSET = 84;
 
 const SECTIONS = [
-  { id: 'tokens', label: 'API tokens', icon: <KeyOutlinedIcon /> },
-  { id: 'emails', label: 'Email addresses', icon: <MailOutlinedIcon /> },
-  { id: 'notifications', label: 'Notifications', icon: <NotificationsNoneOutlinedIcon /> },
-];
+  { id: 'tokens', icon: <KeyOutlinedIcon /> },
+  { id: 'emails', icon: <MailOutlinedIcon /> },
+  { id: 'notifications', icon: <NotificationsNoneOutlinedIcon /> },
+] as const;
 const SECTION_IDS = SECTIONS.map((s) => s.id);
 
 /** In-page section links, shown as a sticky column next to the sections at lg+. The section in view is highlighted. */
 function SectionNav({ active }: { active?: string }) {
+  const { t } = useTranslation();
   return (
-    <Box component="nav" aria-label="Settings sections" sx={{ display: { xs: 'none', lg: 'block' }, position: 'sticky', top: 88, alignSelf: 'start' }}>
+    <Box component="nav" aria-label={t('settings.page.nav')} sx={{ display: { xs: 'none', lg: 'block' }, position: 'sticky', top: 88, alignSelf: 'start' }}>
       <List disablePadding dense>
         {SECTIONS.map((s) => (
           <ListItemButton
@@ -48,7 +50,7 @@ function SectionNav({ active }: { active?: string }) {
             }}
           >
             <ListItemIcon sx={{ minWidth: 32, color: 'inherit', '& svg': { fontSize: 18 } }}>{s.icon}</ListItemIcon>
-            <ListItemText primary={s.label} slotProps={{ primary: { sx: { fontWeight: 600, fontSize: 14.5 } } }} />
+            <ListItemText primary={t(`settings.sections.${s.id}`)} slotProps={{ primary: { sx: { fontWeight: 600, fontSize: 14.5 } } }} />
           </ListItemButton>
         ))}
       </List>
@@ -57,13 +59,14 @@ function SectionNav({ active }: { active?: string }) {
 }
 
 export default function SettingsPage() {
+  const { t } = useTranslation();
   const me = useMe();
   const navVisible = useMediaQuery((theme: Theme) => theme.breakpoints.up('lg'));
   // The emails section mounts once /me has loaded, so observe again then.
   const active = useScrollSpy(SECTION_IDS, { offset: SECTION_OFFSET, enabled: navVisible, refreshKey: Boolean(me.data) });
   return (
     <Stack spacing={3}>
-      <PageHeader title="Settings" subtitle="Tokens for the pre-push hook, the addresses your pushes come from, and when Kasper emails you." />
+      <PageHeader title={t('settings.page.title')} subtitle={t('settings.page.subtitle')} />
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: '220px minmax(0, 1fr)' }, gap: { xs: 3, lg: 4 } }}>
         <SectionNav active={active} />
         <Stack spacing={3} sx={{ minWidth: 0 }}>
@@ -71,7 +74,7 @@ export default function SettingsPage() {
           {me.data ? (
             <EmailsSection user={me.data} />
           ) : me.isPending ? (
-            <CardsSkeleton count={1} variant="section" label="Loading email addresses" />
+            <CardsSkeleton count={1} variant="section" label={t('settings.page.loadingEmails')} />
           ) : null}
           <NotificationsSection />
         </Stack>

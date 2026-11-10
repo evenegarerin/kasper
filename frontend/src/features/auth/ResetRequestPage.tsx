@@ -12,8 +12,10 @@ import MarkEmailReadOutlinedIcon from '@mui/icons-material/MarkEmailReadOutlined
 import { authApi } from '../../api/endpoints';
 import { errorMessage } from '../../components/errors';
 import { AuthLayout } from './AuthLayout';
+import { Trans, useTranslation } from 'react-i18next';
 
 export function ResetRequestPage() {
+  const { t } = useTranslation();
   const [email, setEmail] = useState('');
   const request = useMutation({ mutationFn: () => authApi.requestPasswordReset(email.trim()) });
 
@@ -24,14 +26,13 @@ export function ResetRequestPage() {
 
   if (request.isSuccess) {
     return (
-      <AuthLayout title="Check your inbox" icon={<MarkEmailReadOutlinedIcon />} iconTone="ok">
+      <AuthLayout title={t('auth.resetRequest.sentTitle')} icon={<MarkEmailReadOutlinedIcon />} iconTone="ok">
         <Stack spacing={3}>
           <Alert severity="success">
-            If <strong>{email.trim()}</strong> belongs to an account, we sent a link to reset the password. It expires
-            soon, so use it today.
+            <Trans i18nKey="auth.resetRequest.sent" values={{ email: email.trim() }} components={{ strong: <strong /> }} />
           </Alert>
           <Button component={RouterLink} to="/login" variant="outlined" size="large">
-            Back to log in
+            {t('auth.resetRequest.backToLogin')}
           </Button>
         </Stack>
       </AuthLayout>
@@ -39,11 +40,11 @@ export function ResetRequestPage() {
   }
 
   return (
-    <AuthLayout title="Reset your password" icon={<LockResetRoundedIcon />} subtitle="We’ll email you a link to choose a new one.">
+    <AuthLayout title={t('auth.resetRequest.title')} icon={<LockResetRoundedIcon />} subtitle={t('auth.resetRequest.subtitle')}>
       <Stack component="form" spacing={2.25} onSubmit={onSubmit} noValidate>
         {request.error ? <Alert severity="error">{errorMessage(request.error)}</Alert> : null}
         <TextField
-          label="Email"
+          label={t('auth.fields.email')}
           type="email"
           autoComplete="email"
           value={email}
@@ -58,10 +59,10 @@ export function ResetRequestPage() {
           disabled={request.isPending || !email.trim()}
           startIcon={request.isPending ? <CircularProgress size={18} color="inherit" /> : null}
         >
-          Send reset link
+          {t('auth.resetRequest.submit')}
         </Button>
         <Link component={RouterLink} to="/login" variant="body2" sx={{ alignSelf: 'center', pt: 0.5, fontWeight: 600 }}>
-          Back to log in
+          {t('auth.resetRequest.backToLogin')}
         </Link>
       </Stack>
     </AuthLayout>

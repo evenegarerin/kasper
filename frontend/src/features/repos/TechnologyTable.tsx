@@ -31,6 +31,7 @@ import { KindIcon } from '../../components/KindIcon';
 import { fonts } from '../../theme/theme';
 import { TechnologyStatus } from './StatusCell';
 import { filterTechnologies, hasFindings, kindLabel, type TableFilters } from './technology';
+import { useTranslation } from 'react-i18next';
 
 interface TechnologyTableProps {
   nodes: readonly TechnologyNode[];
@@ -46,21 +47,23 @@ const hideXs = { display: { xs: 'none', sm: 'table-cell' } } as const;
 const hideBelowMd = { display: { xs: 'none', md: 'table-cell' } } as const;
 
 function DependencyType({ direct }: { direct: boolean }) {
+  const { t } = useTranslation();
   return direct ? (
     <Box
       component="span"
       sx={{ fontSize: 12, fontWeight: 650, px: 0.75, lineHeight: '20px', borderRadius: 1, border: 1, borderColor: 'dividerStrong', whiteSpace: 'nowrap' }}
     >
-      Direct
+      {t('repos.table.direct')}
     </Box>
   ) : (
     <Typography variant="body2" component="span" color="text.secondary">
-      Transitive
+      {t('repos.table.transitive')}
     </Typography>
   );
 }
 
 export function TechnologyTable({ nodes, filters, onFiltersChange, onSelect }: TechnologyTableProps) {
+  const { t } = useTranslation();
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(ROWS_PER_PAGE[0]);
 
@@ -85,8 +88,8 @@ export function TechnologyTable({ nodes, filters, onFiltersChange, onSelect }: T
         sx={{ alignItems: { md: 'center' }, px: { xs: 2, sm: 2.5 }, py: 2, borderBottom: 1, borderColor: 'divider' }}
       >
         <TextField
-          label="Search"
-          placeholder="Name, version, ecosystem or purl"
+          label={t('repos.table.search')}
+          placeholder={t('repos.table.searchPlaceholder')}
           size="small"
           type="search"
           value={filters.query}
@@ -105,17 +108,17 @@ export function TechnologyTable({ nodes, filters, onFiltersChange, onSelect }: T
         <Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', columnGap: 2, rowGap: 1 }}>
           <FormControl size="small" sx={{ minWidth: 170, flex: { xs: '1 1 170px', md: '0 0 auto' } }}>
             <InputLabel id="kind-filter-label" shrink>
-              Kind
+              {t('repos.table.kind')}
             </InputLabel>
             <Select
               labelId="kind-filter-label"
-              label="Kind"
+              label={t('repos.table.kind')}
               notched
               displayEmpty
               value={filters.kind}
               onChange={(e) => update({ kind: e.target.value })}
             >
-              <MenuItem value="">All kinds</MenuItem>
+              <MenuItem value="">{t('repos.table.allKinds')}</MenuItem>
               {kinds.map((kind) => (
                 <MenuItem key={kind} value={kind}>
                   <KindIcon kind={kind} sx={{ fontSize: 18, color: 'text.secondary', mr: 0.5 }} />
@@ -126,23 +129,25 @@ export function TechnologyTable({ nodes, filters, onFiltersChange, onSelect }: T
           </FormControl>
           <FormControlLabel
             control={<Switch checked={filters.onlyFindings} onChange={(e) => update({ onlyFindings: e.target.checked })} />}
-            label="Only with findings"
+            label={t('repos.table.onlyFindings')}
             sx={{ mr: 0, flexShrink: 0, '& .MuiFormControlLabel-label': { whiteSpace: 'nowrap' } }}
           />
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ ml: { md: 'auto' }, whiteSpace: 'nowrap' }} role="status">
-          {rows.length === nodes.length ? `${nodes.length} technologies` : `${rows.length} of ${nodes.length} technologies`}
+          {rows.length === nodes.length
+            ? t('repos.table.count', { count: nodes.length })
+            : t('repos.table.countFiltered', { shown: rows.length, count: nodes.length })}
         </Typography>
       </Stack>
 
       <TableContainer sx={{ position: 'relative' }}>
-        <Table aria-label="Technologies" sx={{ tableLayout: { xs: 'fixed', sm: 'auto' } }}>
+        <Table aria-label={t('repos.table.label')} sx={{ tableLayout: { xs: 'fixed', sm: 'auto' } }}>
           <TableHead>
             <TableRow>
-              <TableCell sx={{ pl: { xs: 2, sm: 2.5 } }}>Technology</TableCell>
-              <TableCell sx={hideXs}>Version</TableCell>
-              <TableCell sx={hideBelowMd}>Dependency</TableCell>
-              <TableCell sx={{ width: { xs: 120, sm: 'auto' }, pl: { xs: 1, sm: 2 }, pr: { xs: 2, sm: 2.5 } }}>Status</TableCell>
+              <TableCell sx={{ pl: { xs: 2, sm: 2.5 } }}>{t('repos.table.technology')}</TableCell>
+              <TableCell sx={hideXs}>{t('repos.table.version')}</TableCell>
+              <TableCell sx={hideBelowMd}>{t('repos.table.dependency')}</TableCell>
+              <TableCell sx={{ width: { xs: 120, sm: 'auto' }, pl: { xs: 1, sm: 2 }, pr: { xs: 2, sm: 2.5 } }}>{t('repos.table.status')}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -153,12 +158,12 @@ export function TechnologyTable({ nodes, filters, onFiltersChange, onSelect }: T
                     variant="plain"
                     align="center"
                     icon={filtered ? <SearchOffIcon /> : <Inventory2OutlinedIcon />}
-                    title={filtered ? 'No technologies match these filters.' : 'This branch has no technologies recorded.'}
-                    description={filtered ? 'Try another search term or kind.' : 'The next push from this branch sends a fresh scan.'}
+                    title={filtered ? t('repos.table.noMatchTitle') : t('repos.table.emptyTitle')}
+                    description={filtered ? t('repos.table.noMatchBody') : t('repos.table.emptyBody')}
                     actions={
                       filtered ? (
                         <Button variant="outlined" onClick={() => update({ kind: '', onlyFindings: false, query: '' })}>
-                          Clear filters
+                          {t('repos.table.clearFilters')}
                         </Button>
                       ) : undefined
                     }

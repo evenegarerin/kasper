@@ -1,13 +1,15 @@
 import { isApiError } from '../api/client';
+import { i18n } from '../i18n';
 
 /** Human-readable message for an unexpected API failure. */
-export function errorMessage(err: unknown, fallback = 'Something went wrong. Try again.'): string {
+export function errorMessage(err: unknown, fallback?: string): string {
+  const otherwise = fallback ?? i18n.t('common.errors.generic');
   if (isApiError(err)) {
-    if (err.status === 429) return 'Too many attempts. Wait a minute and try again.';
-    if (err.status >= 500) return 'Kasper is having trouble right now. Try again in a moment.';
+    if (err.status === 429) return i18n.t('common.errors.tooManyAttempts');
+    if (err.status >= 500) return i18n.t('common.errors.server');
     if (err.message && err.message !== err.code) return err.message;
-    return fallback;
+    return otherwise;
   }
-  if (err instanceof TypeError) return 'Could not reach Kasper. Check your connection.';
-  return fallback;
+  if (err instanceof TypeError) return i18n.t('common.errors.network');
+  return otherwise;
 }

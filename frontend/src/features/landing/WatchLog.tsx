@@ -10,6 +10,8 @@ import UploadRoundedIcon from '@mui/icons-material/UploadRounded';
 import { EolBadge, SeverityBadge } from '../../components/SeverityBadge';
 import { visuallyHidden } from '../../components/a11y';
 import { fonts, radius, tokens } from '../../theme/theme';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 
 const arrive = keyframes`
   from { opacity: 0; transform: translateY(10px); }
@@ -23,6 +25,7 @@ const pulse = keyframes`
 `;
 
 interface Entry {
+  key: string;
   day: string;
   title: string;
   detail: string;
@@ -31,36 +34,41 @@ interface Entry {
 }
 
 /** An illustrative timeline for one example repository. Not real data. */
-const ENTRIES: Entry[] = [
-  { day: 'Day 0', title: 'git push origin main', detail: 'Hook passes its hash check, sends the dependency list', tone: 'push' },
-  {
-    day: 'Day 0',
-    title: 'Report in your inbox',
-    detail: '2 advisories, nothing end-of-life',
-    tone: 'mail',
-    badges: (
-      <>
-        <SeverityBadge severity="MODERATE" />
-        <SeverityBadge severity="LOW" />
-      </>
-    ),
-  },
-  { day: '', title: 'No pushes since', detail: 'Your technology list stays on file and keeps being checked', tone: 'quiet' },
-  {
-    day: 'Day 97',
-    title: 'next 13 reached end of life',
-    detail: 'Direct dependency in package-lock.json',
-    tone: 'alert',
-    badges: <EolBadge />,
-  },
-  {
-    day: 'Day 214',
-    title: 'New advisory: lodash 4.17.20',
-    detail: 'Transitive, via a package you never chose',
-    tone: 'alert',
-    badges: <SeverityBadge severity="HIGH" />,
-  },
-];
+function entries(t: TFunction): Entry[] {
+  return [
+    { key: 'push', day: t('landing.watchLog.day', { day: 0 }), title: 'git push origin main', detail: t('landing.watchLog.push.detail'), tone: 'push' },
+    {
+      key: 'report',
+      day: t('landing.watchLog.day', { day: 0 }),
+      title: t('landing.watchLog.report.title'),
+      detail: t('landing.watchLog.report.detail'),
+      tone: 'mail',
+      badges: (
+        <>
+          <SeverityBadge severity="MODERATE" />
+          <SeverityBadge severity="LOW" />
+        </>
+      ),
+    },
+    { key: 'quiet', day: '', title: t('landing.watchLog.quiet.title'), detail: t('landing.watchLog.quiet.detail'), tone: 'quiet' },
+    {
+      key: 'eol',
+      day: t('landing.watchLog.day', { day: 97 }),
+      title: t('landing.watchLog.eol.title', { name: 'next 13' }),
+      detail: t('landing.watchLog.eol.detail', { file: 'package-lock.json' }),
+      tone: 'alert',
+      badges: <EolBadge />,
+    },
+    {
+      key: 'advisory',
+      day: t('landing.watchLog.day', { day: 214 }),
+      title: t('landing.watchLog.advisory.title', { name: 'lodash 4.17.20' }),
+      detail: t('landing.watchLog.advisory.detail'),
+      tone: 'alert',
+      badges: <SeverityBadge severity="HIGH" />,
+    },
+  ];
+}
 
 const ICONS: Record<Entry['tone'], ReactNode> = {
   push: <UploadRoundedIcon />,
@@ -74,11 +82,13 @@ const ICONS: Record<Entry['tone'], ReactNode> = {
  * to this subtree, so the severity badges and text tokens use their dark-surface values in both modes.
  */
 export function WatchLog() {
+  const { t } = useTranslation();
+  const timeline = entries(t);
   return (
     <Box
       component="figure"
       data-mui-color-scheme="dark"
-      aria-label="Example: what Kasper sends you over time for one repository"
+      aria-label={t('landing.watchLog.label')}
       sx={{
         m: 0,
         position: 'relative',
@@ -117,7 +127,7 @@ export function WatchLog() {
             }}
           />
           <Typography component="figcaption" sx={{ fontWeight: 680, fontSize: 15 }}>
-            Watch log
+            {t('landing.watchLog.caption')}
           </Typography>
         </Stack>
         <Typography
@@ -128,14 +138,14 @@ export function WatchLog() {
       </Stack>
 
       <Box component="ol" sx={{ listStyle: 'none', m: 0, px: { xs: 2, sm: 3 }, pt: 2, pb: 1.5, position: 'relative' }}>
-        {ENTRIES.map((entry, i) => {
+        {timeline.map((entry, i) => {
           const alert = entry.tone === 'alert';
           const quiet = entry.tone === 'quiet';
-          const last = i === ENTRIES.length - 1;
+          const last = i === timeline.length - 1;
           return (
             <Box
               component="li"
-              key={`${entry.day}-${entry.title}`}
+              key={entry.key}
               sx={{
                 display: 'grid',
                 gridTemplateColumns: { xs: '52px 32px 1fr', sm: '60px 34px 1fr' },
@@ -168,7 +178,7 @@ export function WatchLog() {
                       left: '50%',
                       borderLeft: 1,
                       borderColor: 'divider',
-                      borderLeftStyle: ENTRIES[i + 1]?.tone === 'quiet' || quiet ? 'dashed' : 'solid',
+                      borderLeftStyle: timeline[i + 1]?.tone === 'quiet' || quiet ? 'dashed' : 'solid',
                     }}
                   />
                 )}
@@ -205,7 +215,7 @@ export function WatchLog() {
                 >
                   {alert ? (
                     <Box component="span" sx={visuallyHidden}>
-                      Alert email:{' '}
+                      {t('landing.watchLog.alertPrefix')}{' '}
                     </Box>
                   ) : null}
                   {entry.title}
@@ -220,7 +230,7 @@ export function WatchLog() {
       <Typography
         sx={{ px: { xs: 2.5, sm: 3 }, py: 1.25, borderTop: 1, borderColor: 'divider', fontSize: 12, color: 'text.secondary' }}
       >
-        Illustration for an example repository, not real data.
+        {t('landing.watchLog.footer')}
       </Typography>
     </Box>
   );

@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
+import { changeLanguage, DEFAULT_LANGUAGE } from '../i18n';
 import { resetMockBackend, server } from './server';
 
 // Lazy route chunks and MUI transitions make the first render of a page slower than the 1s default.
@@ -42,9 +43,10 @@ beforeEach(() => {
   clearCookies();
   vi.spyOn(console, 'info').mockImplementation(() => undefined);
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   server.resetHandlers();
+  await changeLanguage(DEFAULT_LANGUAGE);
   localStorage.clear();
 });
 afterAll(() => server.close());

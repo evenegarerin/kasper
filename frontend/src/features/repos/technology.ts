@@ -1,17 +1,23 @@
 import type { TechnologyNode } from '../../api/types';
 import { highestSeverity, severityRank } from '../../components/severity';
+import { i18n } from '../../i18n';
 
 // Severity helpers moved to components/severity; re-exported for existing callers.
 export { highestSeverity, severityRank };
 
-export const KIND_LABELS: Record<string, string> = {
-  package: 'Package',
-  'container-image': 'Container image',
-  runtime: 'Runtime',
-};
+const KIND_KEYS = {
+  package: 'package',
+  'container-image': 'containerImage',
+  runtime: 'runtime',
+} as const;
+
+function isKnownKind(kind: string): kind is keyof typeof KIND_KEYS {
+  return Object.hasOwn(KIND_KEYS, kind);
+}
 
 export function kindLabel(kind: string): string {
-  return KIND_LABELS[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1).replace(/[-_]/g, ' ');
+  if (isKnownKind(kind)) return i18n.t(`common.kinds.${KIND_KEYS[kind]}`);
+  return kind.charAt(0).toUpperCase() + kind.slice(1).replace(/[-_]/g, ' ');
 }
 
 export function isVulnerable(node: TechnologyNode): boolean {

@@ -17,8 +17,10 @@ import { useHookInfo } from '../../api/queries';
 import { fonts, radius, tokens } from '../../theme/theme';
 import { HEADER_HEIGHT } from './landingStyles';
 import { visuallyHidden } from '../../components/a11y';
+import { Trans, useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 
-function Cmd({ children }: { children: ReactNode }) {
+function Cmd({ children }: { children?: ReactNode }) {
   return (
     <Box
       component="code"
@@ -40,52 +42,38 @@ function Cmd({ children }: { children: ReactNode }) {
   );
 }
 
-const STEPS: Array<{ title: string; body: ReactNode }> = [
-  {
-    title: 'Create an account',
-    body: (
-      <>
-        <Link component={RouterLink} to="/register">
-          Register
-        </Link>{' '}
-        and open the verification link we email you.
-      </>
-    ),
-  },
-  {
-    title: 'Create a token',
-    body: (
-      <>
-        In <strong>Settings → API tokens</strong>, create one per machine. It’s shown once, so copy it right away.
-      </>
-    ),
-  },
-  {
-    title: 'Give git the token',
-    body: (
-      <>
-        Run <Cmd>git config --global kasper.token &lt;token&gt;</Cmd>
-      </>
-    ),
-  },
-  {
-    title: 'Check your commit email',
-    body: (
-      <>
-        <Cmd>git config user.email</Cmd> must be a verified address in your account. Add more addresses in Settings.
-      </>
-    ),
-  },
-  {
-    title: 'Install the hook',
-    body: (
-      <>
-        Paste the snippet into <Cmd>.git/hooks/pre-push</Cmd> (start a new file with <Cmd>#!/usr/bin/env bash</Cmd>, then run{' '}
-        <Cmd>chmod +x .git/hooks/pre-push</Cmd>)
-      </>
-    ),
-  },
-];
+const STEPS = ['account', 'token', 'git', 'email', 'hook'] as const;
+
+type StepKey = (typeof STEPS)[number];
+
+const HOOK_FILE = '.git/hooks/pre-push';
+
+function StepBody({ step }: { step: StepKey }) {
+  switch (step) {
+    case 'account':
+      return <Trans i18nKey="landing.setup.steps.account.body" components={{ anchor: <Link component={RouterLink} to="/register" /> }} />;
+    case 'token':
+      return <Trans i18nKey="landing.setup.steps.token.body" components={{ strong: <strong /> }} />;
+    case 'git':
+      return (
+        <Trans
+          i18nKey="landing.setup.steps.git.body"
+          values={{ command: 'git config --global kasper.token <token>' }}
+          components={{ cmd: <Cmd /> }}
+        />
+      );
+    case 'email':
+      return <Trans i18nKey="landing.setup.steps.email.body" values={{ command: 'git config user.email' }} components={{ cmd: <Cmd /> }} />;
+    case 'hook':
+      return (
+        <Trans
+          i18nKey="landing.setup.steps.hook.body"
+          values={{ file: HOOK_FILE, shebang: '#!/usr/bin/env bash', chmod: `chmod +x ${HOOK_FILE}` }}
+          components={{ cmd: <Cmd /> }}
+        />
+      );
+  }
+}
 
 /** A footnote under the hash block, referenced by a superscript marker in the snippet. */
 function SnippetNote({ n, children }: { n: number; children: ReactNode }) {
@@ -116,17 +104,30 @@ function SnippetNote({ n, children }: { n: number; children: ReactNode }) {
 }
 
 /** Footnote markers after the snippet's `url=` and `expected_hash=` lines, linking to the notes. */
-function snippetMarkers(code: string): Record<number, ReactNode> {
+function snippetMarkers(code: string, t: TFunction): Record<number, ReactNode> {
   const lines = code.split('\n');
   const markers: Record<number, ReactNode> = {};
   (['url=', 'expected_hash='] as const).forEach((prefix, i) => {
     const index = lines.findIndex((line) => line.trimStart().startsWith(prefix));
     if (index >= 0) {
       const n = i + 1;
-      markers[index] = <CodeLineMarker label={String(n)} href={`#fn-hook-${n}`} ariaLabel={`Footnote ${n}`} />;
+      markers[index] = <CodeLineMarker label={String(n)} href={`#fn-hook-${n}`} ariaLabel={t('landing.setup.snippet.footnote', { n })} />;
     }
   });
   return markers;
+}
+
+function HookScriptLink({ url, children }: { url: string; children?: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <Link href={url} target="_blank" rel="noopener noreferrer">
+      {children}
+      <Box component="span" sx={visuallyHidden}>
+        {' '}
+        {t('landing.setup.snippet.footnote1Hint')}
+      </Box>
+    </Link>
+  );
 }
 
 /** Line count of {@link hookSnippet}, so the loading placeholder has the same height. */
@@ -137,6 +138,7 @@ const SNIPPET_LINES = 27;
  * release there is no snippet at all: copying one with a wrong hash would block every push.
  */
 function HookSnippet() {
+  const { t } = useTranslation();
   const hook = useHookInfo();
 
   if (hook.isError) {
@@ -148,20 +150,18 @@ function HookSnippet() {
         action={
           unavailable ? undefined : (
             <Button color="inherit" size="small" onClick={() => void hook.refetch()} disabled={hook.isFetching}>
-              Try again
+              {t('common.actions.tryAgain')}
             </Button>
           )
         }
       >
-        <AlertTitle>{unavailable ? 'The hook snippet isn’t available right now' : 'Couldn’t load the hook snippet'}</AlertTitle>
+        <AlertTitle>{unavailable ? t('landing.setup.snippet.unavailableTitle') : t('landing.setup.snippet.failedTitle')}</AlertTitle>
         {import.meta.env.DEV && unavailable ? (
-          <>
-            This dev environment has no released hook yet. Run <Cmd>just hook-release</Cmd>, then reload the page.
-          </>
+          <Trans i18nKey="landing.setup.snippet.devUnavailable" values={{ command: 'just hook-release' }} components={{ cmd: <Cmd /> }} />
         ) : unavailable ? (
-          'The hook release isn’t available right now. Please check back later.'
+          t('landing.setup.snippet.unavailable')
         ) : (
-          'Check your connection and try again.'
+          t('landing.setup.snippet.failed')
         )}
       </Alert>
     );
@@ -175,11 +175,11 @@ function HookSnippet() {
         <CodeBlock
           code={code}
           language="bash"
-          lineMarkers={snippetMarkers(code)}
+          lineMarkers={snippetMarkers(code, t)}
           loading={!info}
           loadingLines={SNIPPET_LINES}
-          title=".git/hooks/pre-push"
-          copyLabel="Copy hook snippet"
+          title={HOOK_FILE}
+          copyLabel={t('landing.setup.snippet.copy')}
         />
       </Box>
       <Stack spacing={1.5}>
@@ -191,7 +191,7 @@ function HookSnippet() {
           <FingerprintRoundedIcon aria-hidden="true" sx={{ color: 'text.secondary', fontSize: 20 }} />
           <Box sx={{ minWidth: 0, flex: 1 }}>
             <Typography variant="eyebrow" component="p" sx={{ color: 'text.secondary', fontSize: 11 }}>
-              Pinned SHA-256
+              {t('landing.setup.snippet.pinned')}
             </Typography>
             {info ? (
               <Typography sx={{ fontFamily: fonts.mono, fontSize: 12.5, overflowWrap: 'anywhere' }}>{info.sha256}</Typography>
@@ -199,30 +199,25 @@ function HookSnippet() {
               <Typography sx={{ fontSize: 12.5 }}>
                 <Skeleton variant="text" width="90%" aria-hidden="true" />
                 <Box component="span" sx={visuallyHidden}>
-                  Loading…
+                  {t('common.loading')}
                 </Box>
               </Typography>
             )}
           </Box>
         </Stack>
         {/* Inset so the footnote numbers line up under the fingerprint icon in the hash block. */}
-        <Box component="ol" aria-label="Footnotes" sx={{ listStyle: 'none', m: 0, p: 0, pl: '22px', pr: 2, display: 'grid', gap: 0.75 }}>
+        <Box component="ol" aria-label={t('landing.setup.snippet.footnotes')} sx={{ listStyle: 'none', m: 0, p: 0, pl: '22px', pr: 2, display: 'grid', gap: 0.75 }}>
           <SnippetNote n={1}>
-            Check out exactly what the script does{' '}
             {info ? (
-              <Link href={info.url} target="_blank" rel="noopener noreferrer">
-                here
-                <Box component="span" sx={visuallyHidden}>
-                  {' '}
-                  (the hook script, opens in a new tab)
-                </Box>
-              </Link>
+              <Trans
+                i18nKey="landing.setup.snippet.footnote1"
+                components={{ anchor: <HookScriptLink url={info.url} /> }}
+              />
             ) : (
-              'here'
+              t('landing.setup.snippet.footnote1Loading')
             )}
-            .
           </SnippetNote>
-          <SnippetNote n={2}>Pinned against a hash, so nobody can change what runs on your computer.</SnippetNote>
+          <SnippetNote n={2}>{t('landing.setup.snippet.footnote2')}</SnippetNote>
         </Box>
       </Stack>
     </>
@@ -230,6 +225,7 @@ function HookSnippet() {
 }
 
 export function SetupSection() {
+  const { t } = useTranslation();
   return (
     <Box
       component="section"
@@ -248,14 +244,13 @@ export function SetupSection() {
         >
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="eyebrow" sx={{ color: 'text.secondary', display: 'block', mb: 1.5 }}>
-              Setup
+              {t('landing.setup.eyebrow')}
             </Typography>
             <Typography id="setup-title" variant="display2" sx={{ mb: 2.5, textWrap: 'balance' }}>
-              Five minutes, once per repository
+              {t('landing.setup.title')}
             </Typography>
             <Typography color="text.secondary" sx={{ fontSize: { xs: 17, md: 18 }, mb: 5, maxWidth: 460 }}>
-              No CI changes, no app to install. Git runs the hook before every push. It needs only bash, git, curl
-              and standard Unix tools, so it works on Linux, macOS and Git Bash on Windows.
+              {t('landing.setup.lead')}
             </Typography>
             <Box component="ol" sx={{ listStyle: 'none', p: 0, m: 0 }}>
               {STEPS.map((step, i) => {
@@ -263,7 +258,7 @@ export function SetupSection() {
                 return (
                   <Box
                     component="li"
-                    key={step.title}
+                    key={step}
                     sx={{ display: 'grid', gridTemplateColumns: '36px 1fr', columnGap: 2, position: 'relative' }}
                   >
                     {last ? null : (
@@ -294,12 +289,12 @@ export function SetupSection() {
                     <Box sx={{ pb: last ? 0 : 3, pt: 0.75, minWidth: 0 }}>
                       <Typography variant="h6" component="h3" sx={{ mb: 0.5 }}>
                         <Box component="span" sx={visuallyHidden}>
-                          Step {i + 1}:{' '}
+                          {t('landing.setup.stepPrefix', { n: i + 1 })}{' '}
                         </Box>
-                        {step.title}
+                        {t(`landing.setup.steps.${step}.title`)}
                       </Typography>
                       <Typography color="text.secondary" sx={{ lineHeight: 1.7 }}>
-                        {step.body}
+                        <StepBody step={step} />
                       </Typography>
                     </Box>
                   </Box>

@@ -1,4 +1,5 @@
 import type { Advisory, KnownSeverity } from '../api/types';
+import { i18n } from '../i18n';
 import type { ToneName } from '../theme/theme';
 
 /** Known severities, highest first. */
@@ -50,7 +51,7 @@ export function severityTone(severity: string | null | undefined): ToneName {
 /** Sentence-case label: "Critical", "High", "Moderate", "Low", "Unrated". Unknown values are shown as given. */
 export function severityLabel(severity: string | null | undefined): string {
   const known = normalizeSeverity(severity);
-  if (known) return known.charAt(0) + known.slice(1).toLowerCase();
-  if (!severity) return 'Unrated';
+  if (known) return i18n.t(`common.severity.${known}`);
+  if (!severity) return i18n.t('common.severity.unrated');
   return severity.charAt(0).toUpperCase() + severity.slice(1).toLowerCase();
 }

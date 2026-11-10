@@ -15,12 +15,14 @@ import { errorMessage } from '../../components/errors';
 import { config } from '../../config';
 import { AuthLayout } from './AuthLayout';
 import { PasswordField } from './PasswordField';
+import { Trans, useTranslation } from 'react-i18next';
 
 function safeRedirect(from: unknown): string {
   return typeof from === 'string' && from.startsWith('/app') ? from : '/app';
 }
 
 export function LoginPage() {
+  const { t } = useTranslation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const navigate = useNavigate();
@@ -46,20 +48,23 @@ export function LoginPage() {
   const notVerified = isApiError(err, 403) && err.code === 'email_not_verified';
 
   return (
-    <AuthLayout title="Log in" subtitle="See your repositories and what Kasper found in them.">
+    <AuthLayout title={t('auth.login.title')} subtitle={t('auth.login.subtitle')}>
       <Stack component="form" spacing={2.25} onSubmit={onSubmit} noValidate>
         {notVerified ? (
           <Alert severity="info" role="alert">
-            <strong>Verify your email first.</strong> We sent a link to {email.trim() || 'your address'} when you
-            registered. Open it, then log in again. Check your spam folder if you can’t find it.
+            <Trans
+              i18nKey="auth.login.notVerified"
+              values={{ email: email.trim() || t('auth.login.yourAddress') }}
+              components={{ strong: <strong /> }}
+            />
           </Alert>
         ) : err ? (
           <Alert severity="error" role="alert">
-            {isApiError(err, 401) ? 'Email or password is wrong.' : errorMessage(err)}
+            {isApiError(err, 401) ? t('auth.login.wrongCredentials') : errorMessage(err)}
           </Alert>
         ) : null}
         <TextField
-          label="Email"
+          label={t('auth.fields.email')}
           type="email"
           autoComplete="email"
           value={email}
@@ -68,7 +73,7 @@ export function LoginPage() {
           autoFocus
         />
         <PasswordField
-          label="Password"
+          label={t('auth.fields.password')}
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -76,7 +81,7 @@ export function LoginPage() {
         />
         <Stack direction="row" sx={{ justifyContent: 'flex-end', mt: '8px !important' }}>
           <Link component={RouterLink} to="/reset-password" variant="body2" sx={{ fontWeight: 600 }}>
-            Forgot your password?
+            {t('auth.login.forgot')}
           </Link>
         </Stack>
         <Button
@@ -86,19 +91,22 @@ export function LoginPage() {
           disabled={login.isPending || !email || !password}
           startIcon={login.isPending ? <CircularProgress size={18} color="inherit" /> : null}
         >
-          {login.isPending ? 'Logging in…' : 'Log in'}
+          {login.isPending ? t('auth.login.submitting') : t('auth.login.submit')}
         </Button>
         <Typography variant="body2" color="text.secondary" sx={{ pt: 2.5, mt: 0.5, borderTop: 1, borderColor: 'divider', textAlign: 'center' }}>
-          New to Kasper?{' '}
+          {t('auth.login.newHere')}{' '}
           <Link component={RouterLink} to="/register" sx={{ fontWeight: 600 }}>
-            Create an account
+            {t('auth.login.register')}
           </Link>
         </Typography>
         {/* Literal DEV guard so production builds drop the demo credentials. */}
         {import.meta.env.DEV && config.useMocks ? (
           <Alert severity="warning" variant="outlined">
-            Mock mode. Use <code>demo@kasper.dev</code> / <code>correct horse battery</code>, or{' '}
-            <code>unverified@kasper.dev</code> with the same password to see the verification hint.
+            <Trans
+              i18nKey="auth.login.mockHint"
+              values={{ email: 'demo@kasper.dev', password: 'correct horse battery', unverified: 'unverified@kasper.dev' }}
+              components={{ code: <code /> }}
+            />
           </Alert>
         ) : null}
       </Stack>

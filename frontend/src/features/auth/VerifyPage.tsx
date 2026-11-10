@@ -13,12 +13,14 @@ import { isApiError } from '../../api/client';
 import { authApi } from '../../api/endpoints';
 import { errorMessage } from '../../components/errors';
 import { AuthLayout } from './AuthLayout';
+import { useTranslation } from 'react-i18next';
 
 /**
  * Verifies the token from the email link on mount. A query (not an effect + mutation) is
  * used so React Strict Mode and re-renders never send the one-time token twice.
  */
 export function VerifyPage() {
+  const { t } = useTranslation();
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
 
@@ -33,18 +35,18 @@ export function VerifyPage() {
 
   if (!token) {
     return (
-      <AuthLayout title="Verification link incomplete" icon={<LinkOffRoundedIcon />} iconTone="critical">
-        <Alert severity="error">This link has no token. Open the link from the email again, or copy the full address.</Alert>
+      <AuthLayout title={t('auth.verify.incompleteTitle')} icon={<LinkOffRoundedIcon />} iconTone="critical">
+        <Alert severity="error">{t('auth.verify.incomplete')}</Alert>
       </AuthLayout>
     );
   }
 
   if (verify.isPending) {
     return (
-      <AuthLayout title="Verifying your email" icon={<MarkEmailUnreadOutlinedIcon />}>
+      <AuthLayout title={t('auth.verify.pendingTitle')} icon={<MarkEmailUnreadOutlinedIcon />}>
         <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }} role="status">
           <CircularProgress size={24} />
-          <Typography>One moment…</Typography>
+          <Typography>{t('auth.verify.pending')}</Typography>
         </Stack>
       </AuthLayout>
     );
@@ -53,13 +55,13 @@ export function VerifyPage() {
   if (verify.isError) {
     const invalid = isApiError(verify.error, 400);
     return (
-      <AuthLayout title="We couldn’t verify this link" icon={<ErrorOutlineRoundedIcon />} iconTone="critical">
+      <AuthLayout title={t('auth.verify.failedTitle')} icon={<ErrorOutlineRoundedIcon />} iconTone="critical">
         <Stack spacing={3}>
           <Alert severity="error">
-            {invalid ? 'The link is invalid or has expired. It may already have been used.' : errorMessage(verify.error)}
+            {invalid ? t('auth.verify.invalid') : errorMessage(verify.error)}
           </Alert>
           <Button component={RouterLink} to="/login" variant="contained" size="large">
-            Go to log in
+            {t('auth.verify.goToLogin')}
           </Button>
         </Stack>
       </AuthLayout>
@@ -67,11 +69,11 @@ export function VerifyPage() {
   }
 
   return (
-    <AuthLayout title="Email verified" icon={<VerifiedRoundedIcon />} iconTone="ok">
+    <AuthLayout title={t('auth.verify.doneTitle')} icon={<VerifiedRoundedIcon />} iconTone="ok">
       <Stack spacing={3}>
-        <Alert severity="success">Your address is verified. Pushes from it will now be scanned.</Alert>
+        <Alert severity="success">{t('auth.verify.done')}</Alert>
         <Button component={RouterLink} to="/login" variant="contained" size="large">
-          Log in
+          {t('auth.verify.login')}
         </Button>
       </Stack>
     </AuthLayout>

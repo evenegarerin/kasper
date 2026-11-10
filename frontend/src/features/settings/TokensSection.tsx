@@ -37,9 +37,11 @@ import { gitConfigTokenCommand } from '../../config';
 import { fonts } from '../../theme/theme';
 import { SettingsSection } from './SettingsSection';
 import { visuallyHidden } from '../../components/a11y';
+import { useTranslation } from 'react-i18next';
 
 /** Two-step dialog: name the token, then show the secret exactly once. */
 export function CreateTokenDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useTranslation();
   const titleId = useId();
   const [name, setName] = useState('');
   const [created, setCreated] = useState<CreatedApiToken | null>(null);
@@ -66,10 +68,10 @@ export function CreateTokenDialog({ open, onClose }: { open: boolean; onClose: (
     >
       {created ? (
         <>
-          <DialogTitle id={titleId}>Token “{created.name}” created</DialogTitle>
+          <DialogTitle id={titleId}>{t('settings.tokens.dialog.createdTitle', { name: created.name })}</DialogTitle>
           <DialogContent>
             <Stack spacing={2.5}>
-              <Alert severity="warning">Copy it now. You won’t be able to see this token again.</Alert>
+              <Alert severity="warning">{t('settings.tokens.dialog.copyNow')}</Alert>
               <Box component="section" aria-labelledby={`${titleId}-token`}>
                 <Box sx={{ border: 1, borderColor: 'dividerStrong', borderRadius: 2.5, overflow: 'hidden', boxShadow: 1 }}>
                   <Stack
@@ -79,14 +81,14 @@ export function CreateTokenDialog({ open, onClose }: { open: boolean; onClose: (
                     <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
                       <KeyOutlinedIcon aria-hidden sx={{ fontSize: 18, color: 'text.secondary' }} />
                       <Typography id={`${titleId}-token`} variant="subtitle2" component="h3">
-                        Token
+                        {t('settings.tokens.dialog.token')}
                       </Typography>
                     </Stack>
-                    <CopyButton text={created.token} label="Copy token" variant="button" />
+                    <CopyButton text={created.token} label={t('settings.tokens.dialog.copyToken')} variant="button" />
                   </Stack>
                   <Box
                     component="code"
-                    aria-label="New token"
+                    aria-label={t('settings.tokens.dialog.newToken')}
                     sx={{
                       display: 'block',
                       px: 2,
@@ -109,24 +111,24 @@ export function CreateTokenDialog({ open, onClose }: { open: boolean; onClose: (
               </Box>
               <Box>
                 <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>
-                  Configure git on this machine
+                  {t('settings.tokens.dialog.configureGit')}
                 </Typography>
-                <CodeBlock code={gitConfigTokenCommand(created.token)} copyLabel="Copy git config command" />
+                <CodeBlock code={gitConfigTokenCommand(created.token)} copyLabel={t('settings.tokens.dialog.copyGit')} />
               </Box>
             </Stack>
           </DialogContent>
           <DialogActions>
             <Button variant="contained" onClick={handleClose}>
-              I’ve copied it
+              {t('settings.tokens.dialog.done')}
             </Button>
           </DialogActions>
         </>
       ) : (
         <Box component="form" onSubmit={onSubmit} noValidate>
-          <DialogTitle id={titleId}>Create an API token</DialogTitle>
+          <DialogTitle id={titleId}>{t('settings.tokens.dialog.title')}</DialogTitle>
           <DialogContent>
             <Typography color="text.secondary" sx={{ mb: 2 }}>
-              The hook uses this token to send scans. Create one per machine so you can revoke them separately.
+              {t('settings.tokens.dialog.intro')}
             </Typography>
             {create.error ? (
               <Alert severity="error" sx={{ mb: 2 }}>
@@ -134,8 +136,8 @@ export function CreateTokenDialog({ open, onClose }: { open: boolean; onClose: (
               </Alert>
             ) : null}
             <TextField
-              label="Name"
-              placeholder="e.g. Work laptop"
+              label={t('settings.tokens.dialog.name')}
+              placeholder={t('settings.tokens.dialog.namePlaceholder')}
               value={name}
               onChange={(e) => setName(e.target.value)}
               slotProps={{ htmlInput: { maxLength: 100 } }}
@@ -146,7 +148,7 @@ export function CreateTokenDialog({ open, onClose }: { open: boolean; onClose: (
           </DialogContent>
           <DialogActions>
             <Button onClick={handleClose} disabled={create.isPending}>
-              Cancel
+              {t('common.actions.cancel')}
             </Button>
             <Button
               type="submit"
@@ -154,7 +156,7 @@ export function CreateTokenDialog({ open, onClose }: { open: boolean; onClose: (
               disabled={create.isPending || !name.trim()}
               startIcon={create.isPending ? <CircularProgress size={16} color="inherit" /> : null}
             >
-              Create token
+              {t('settings.tokens.dialog.submit')}
             </Button>
           </DialogActions>
         </Box>
@@ -164,6 +166,7 @@ export function CreateTokenDialog({ open, onClose }: { open: boolean; onClose: (
 }
 
 export function TokensSection() {
+  const { t } = useTranslation();
   const tokens = useTokens();
   const remove = useDeleteToken();
   const notify = useNotify();
@@ -173,73 +176,73 @@ export function TokensSection() {
   return (
     <SettingsSection
       id="tokens"
-      title="API tokens"
+      title={t('settings.sections.tokens')}
       icon={<KeyOutlinedIcon />}
-      description="The pre-push hook authenticates with a token from git config (kasper.token)."
+      description={t('settings.tokens.description', { key: 'kasper.token' })}
       disablePadding
       action={
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateOpen(true)}>
-          Create token
+          {t('settings.tokens.create')}
         </Button>
       }
     >
       {tokens.isPending ? (
-        <TableSkeleton rows={3} columns={3} label="Loading tokens" bare />
+        <TableSkeleton rows={3} columns={3} label={t('settings.tokens.loading')} bare />
       ) : tokens.isError ? (
         <Box sx={{ p: 2 }}>
-          <QueryError error={tokens.error} what="tokens" onRetry={() => void tokens.refetch()} />
+          <QueryError error={tokens.error} what={t('settings.tokens.what')} onRetry={() => void tokens.refetch()} />
         </Box>
       ) : tokens.data.length === 0 ? (
         <EmptyState
           variant="plain"
           icon={<KeyOutlinedIcon />}
-          title="No tokens yet"
+          title={t('settings.tokens.emptyTitle')}
           titleComponent="h3"
-          description="Create one to connect the hook. Use one token per machine so you can revoke them separately."
+          description={t('settings.tokens.emptyBody')}
         />
       ) : (
         <TableContainer sx={{ position: 'relative' }}>
-          <Table aria-label="API tokens">
+          <Table aria-label={t('settings.tokens.tableLabel')}>
             <TableHead>
               <TableRow>
-                <TableCell sx={{ pl: { xs: 2, sm: 2.5 } }}>Name</TableCell>
-                <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>Created</TableCell>
-                <TableCell>Last used</TableCell>
+                <TableCell sx={{ pl: { xs: 2, sm: 2.5 } }}>{t('settings.tokens.name')}</TableCell>
+                <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{t('settings.tokens.created')}</TableCell>
+                <TableCell>{t('settings.tokens.lastUsed')}</TableCell>
                 <TableCell align="right" sx={{ pr: { xs: 1, sm: 1.5 } }}>
                   <Box component="span" sx={visuallyHidden}>
-                    Actions
+                    {t('settings.tokens.actions')}
                   </Box>
                 </TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
-              {tokens.data.map((t) => (
-                <TableRow key={t.id} hover>
+              {tokens.data.map((token) => (
+                <TableRow key={token.id} hover>
                   <TableCell sx={{ pl: { xs: 2, sm: 2.5 } }}>
                     <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
                       <IconTile size={32} iconSize={18} sx={{ display: { xs: 'none', sm: 'inline-grid' } }}>
                         <KeyOutlinedIcon />
                       </IconTile>
                       <Typography variant="body2" component="span" sx={{ fontWeight: 650, wordBreak: 'break-word' }}>
-                        {t.name}
+                        {token.name}
                       </Typography>
                     </Stack>
                   </TableCell>
                   <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' }, color: 'text.secondary', whiteSpace: 'nowrap' }}>
-                    {formatDate(t.createdAt)}
+                    {formatDate(token.createdAt)}
                   </TableCell>
-                  <TableCell title={formatDateTime(t.lastUsedAt, '')} sx={{ whiteSpace: 'nowrap' }}>
-                    {t.lastUsedAt ? (
-                      formatRelative(t.lastUsedAt, 'Never')
+                  <TableCell title={formatDateTime(token.lastUsedAt, '')} sx={{ whiteSpace: 'nowrap' }}>
+                    {token.lastUsedAt ? (
+                      formatRelative(token.lastUsedAt, t('common.time.never'))
                     ) : (
                       <Typography variant="body2" component="span" color="text.secondary" sx={{ fontStyle: 'italic' }}>
-                        Never
+                        {t('common.time.never')}
                       </Typography>
                     )}
                   </TableCell>
                   <TableCell align="right" sx={{ pr: { xs: 1, sm: 1.5 } }}>
-                    <Tooltip title={`Delete ${t.name}`}>
-                      <IconButton aria-label={`Delete token ${t.name}`} onClick={() => setToDelete(t)} sx={{ '&:hover': { color: 'error.main' } }}>
+                    <Tooltip title={t('settings.tokens.deleteTooltip', { name: token.name })}>
+                      <IconButton aria-label={t('settings.tokens.deleteLabel', { name: token.name })} onClick={() => setToDelete(token)} sx={{ '&:hover': { color: 'error.main' } }}>
                         <DeleteOutlineIcon />
                       </IconButton>
                     </Tooltip>
@@ -255,8 +258,8 @@ export function TokensSection() {
 
       <ConfirmDialog
         open={toDelete !== null}
-        title={`Delete token “${toDelete?.name ?? ''}”?`}
-        confirmLabel="Delete token"
+        title={t('settings.tokens.deleteTitle', { name: toDelete?.name ?? '' })}
+        confirmLabel={t('settings.tokens.deleteConfirm')}
         pending={remove.isPending}
         error={remove.error ? errorMessage(remove.error) : null}
         onClose={() => {
@@ -267,13 +270,13 @@ export function TokensSection() {
           if (!toDelete) return;
           remove.mutate(toDelete.id, {
             onSuccess: () => {
-              notify(`Deleted token ${toDelete.name}.`);
+              notify(t('settings.tokens.deleted', { name: toDelete.name }));
               setToDelete(null);
             },
           });
         }}
       >
-        Pushes from machines using this token will be blocked until they’re configured with a new one.
+        {t('settings.tokens.deleteBody')}
       </ConfirmDialog>
     </SettingsSection>
   );

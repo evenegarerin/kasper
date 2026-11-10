@@ -21,12 +21,14 @@ import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import LogoutIcon from '@mui/icons-material/Logout';
 import MenuIcon from '@mui/icons-material/Menu';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
+import { useTranslation } from 'react-i18next';
 import { isApiError, refreshCsrf } from '../../api/client';
 import { authApi } from '../../api/endpoints';
 import { useMe } from '../../api/queries';
 import { QueryError } from '../../components/QueryState';
 import { Wordmark } from '../../components/Wordmark';
 import { visuallyHidden } from '../../components/a11y';
+import { LanguageSwitcher } from '../../i18n/LanguageSwitcher';
 import { ColorModeToggle } from '../../theme/ColorModeToggle';
 import { PAGE_MAX_WIDTH } from '../../theme/theme';
 
@@ -36,7 +38,7 @@ const PAGE_PX = { xs: 2, sm: 3, md: 4 } as const;
 
 interface NavItem {
   to: string;
-  label: string;
+  labelKey: 'repositories' | 'settings';
   icon: ReactNode;
   isActive: (pathname: string) => boolean;
 }
@@ -44,21 +46,22 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   {
     to: '/app',
-    label: 'Repositories',
+    labelKey: 'repositories',
     icon: <FolderCopyOutlinedIcon fontSize="small" />,
     isActive: (p) => p === '/app' || p === '/app/' || p.startsWith('/app/repos'),
   },
   {
     to: '/app/settings',
-    label: 'Settings',
+    labelKey: 'settings',
     icon: <SettingsOutlinedIcon fontSize="small" />,
     isActive: (p) => p.startsWith('/app/settings'),
   },
 ];
 
 function DesktopNav({ pathname }: { pathname: string }) {
+  const { t } = useTranslation();
   return (
-    <Stack component="nav" aria-label="Main" direction="row" spacing={0.5} sx={{ display: { xs: 'none', sm: 'flex' }, alignSelf: 'stretch' }}>
+    <Stack component="nav" aria-label={t('app.nav.main')} direction="row" spacing={0.5} sx={{ display: { xs: 'none', sm: 'flex' }, alignSelf: 'stretch' }}>
       {NAV_ITEMS.map((item) => {
         const active = item.isActive(pathname);
         return (
@@ -90,7 +93,7 @@ function DesktopNav({ pathname }: { pathname: string }) {
               },
             }}
           >
-            {item.label}
+            {t(`app.nav.${item.labelKey}`)}
           </Button>
         );
       })}
@@ -99,11 +102,12 @@ function DesktopNav({ pathname }: { pathname: string }) {
 }
 
 function MobileNav({ pathname }: { pathname: string }) {
+  const { t } = useTranslation();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   return (
-    <Box component="nav" aria-label="Main" sx={{ display: { xs: 'block', sm: 'none' }, ml: -1 }}>
+    <Box component="nav" aria-label={t('app.nav.main')} sx={{ display: { xs: 'block', sm: 'none' }, ml: -1 }}>
       <IconButton
-        aria-label="Open navigation"
+        aria-label={t('app.nav.open')}
         aria-controls={anchor ? 'main-nav-menu' : undefined}
         aria-haspopup="true"
         aria-expanded={anchor ? 'true' : undefined}
@@ -133,7 +137,7 @@ function MobileNav({ pathname }: { pathname: string }) {
               sx={{ minHeight: 44 }}
             >
               <ListItemIcon>{item.icon}</ListItemIcon>
-              {item.label}
+              {t(`app.nav.${item.labelKey}`)}
             </MenuItem>
           );
         })}
@@ -143,6 +147,7 @@ function MobileNav({ pathname }: { pathname: string }) {
 }
 
 function UserMenu({ email }: { email: string }) {
+  const { t } = useTranslation();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [pending, setPending] = useState(false);
   const queryClient = useQueryClient();
@@ -178,7 +183,7 @@ function UserMenu({ email }: { email: string }) {
   return (
     <>
       <Button
-        aria-label="Account menu"
+        aria-label={t('app.account.menu')}
         aria-controls={anchor ? 'account-menu' : undefined}
         aria-haspopup="true"
         aria-expanded={anchor ? 'true' : undefined}
@@ -210,7 +215,7 @@ function UserMenu({ email }: { email: string }) {
           {avatar(36)}
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-              Signed in as
+              {t('app.account.signedInAs')}
             </Typography>
             <Typography variant="body2" noWrap title={email} sx={{ fontWeight: 620 }}>
               {email}
@@ -222,13 +227,13 @@ function UserMenu({ email }: { email: string }) {
           <ListItemIcon>
             <SettingsOutlinedIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText>Settings</ListItemText>
+          <ListItemText>{t('app.account.settings')}</ListItemText>
         </MenuItem>
         <MenuItem onClick={logout} disabled={pending}>
           <ListItemIcon>
             <LogoutIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText>Log out</ListItemText>
+          <ListItemText>{t('app.account.logout')}</ListItemText>
         </MenuItem>
       </Menu>
     </>
@@ -237,11 +242,12 @@ function UserMenu({ email }: { email: string }) {
 
 /** Shell for the logged-in app. Redirects to /login when `GET /api/me` answers 401. */
 export function AppLayout() {
+  const { t } = useTranslation();
   const me = useMe();
   const location = useLocation();
 
   if (me.isPending) {
-    return <LinearProgress aria-label="Loading your account" />;
+    return <LinearProgress aria-label={t('app.loadingAccount')} />;
   }
   if (me.isError) {
     if (isApiError(me.error, 401)) {
@@ -249,7 +255,7 @@ export function AppLayout() {
     }
     return (
       <Container maxWidth="sm" sx={{ py: 8 }}>
-        <QueryError error={me.error} what="your account" onRetry={() => void me.refetch()} />
+        <QueryError error={me.error} what={t('app.yourAccount')} onRetry={() => void me.refetch()} />
       </Container>
     );
   }
@@ -277,7 +283,7 @@ export function AppLayout() {
           },
         }}
       >
-        Skip to content
+        {t('app.skipToContent')}
       </Link>
       <AppBar
         position="sticky"
@@ -314,14 +320,15 @@ export function AppLayout() {
           <Box
             component={RouterLink}
             to="/app"
-            aria-label="Kasper, repositories"
+            aria-label={t('app.home')}
             sx={{ color: 'text.primary', textDecoration: 'none', display: 'inline-flex', mr: { sm: 1 }, borderRadius: 1 }}
           >
             <Wordmark size={20} />
           </Box>
           <DesktopNav pathname={location.pathname} />
           <Box sx={{ flexGrow: 1 }} />
-          <Box sx={{ color: 'text.secondary' }}>
+          <Box sx={{ color: 'text.secondary', display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <LanguageSwitcher />
             <ColorModeToggle />
           </Box>
           <UserMenu email={me.data.email} />
@@ -344,7 +351,7 @@ export function AppLayout() {
           '&:focus': { outline: 'none' },
         }}
       >
-        <Suspense fallback={<LinearProgress aria-label="Loading page" />}>
+        <Suspense fallback={<LinearProgress aria-label={t('app.loadingPage')} />}>
           <Outlet />
         </Suspense>
       </Box>

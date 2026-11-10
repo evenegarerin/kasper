@@ -14,8 +14,10 @@ import { authApi } from '../../api/endpoints';
 import { errorMessage } from '../../components/errors';
 import { AuthLayout } from './AuthLayout';
 import { MIN_PASSWORD_LENGTH, PasswordField } from './PasswordField';
+import { Trans, useTranslation } from 'react-i18next';
 
 export function RegisterPage() {
+  const { t } = useTranslation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [touched, setTouched] = useState(false);
@@ -34,17 +36,16 @@ export function RegisterPage() {
 
   if (register.isSuccess) {
     return (
-      <AuthLayout title="Check your inbox" icon={<MarkEmailReadOutlinedIcon />} iconTone="ok">
+      <AuthLayout title={t('auth.register.sentTitle')} icon={<MarkEmailReadOutlinedIcon />} iconTone="ok">
         <Stack spacing={3}>
           <Typography>
-            We sent a verification link to <strong>{email.trim()}</strong>. Open it to activate your account, then log
-            in.
+            <Trans i18nKey="auth.register.sent" values={{ email: email.trim() }} components={{ strong: <strong /> }} />
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Nothing arrived after a few minutes? Check your spam folder, or register again with the correct address.
+            {t('auth.register.sentHelp')}
           </Typography>
           <Button component={RouterLink} to="/login" variant="contained" size="large">
-            Go to log in
+            {t('auth.register.goToLogin')}
           </Button>
         </Stack>
       </AuthLayout>
@@ -53,27 +54,27 @@ export function RegisterPage() {
 
   const err = register.error;
   return (
-    <AuthLayout title="Create your account" subtitle="You’ll verify your email address next.">
+    <AuthLayout title={t('auth.register.title')} subtitle={t('auth.register.subtitle')}>
       <Stack component="form" spacing={2.25} onSubmit={onSubmit} noValidate>
         {err ? (
           <Alert severity="error" role="alert">
             {isApiError(err, 400) && err.code === 'validation_failed'
-              ? 'Check your email address and use a password with at least 12 characters.'
+              ? t('auth.register.validationFailed', { min: MIN_PASSWORD_LENGTH })
               : errorMessage(err)}
           </Alert>
         ) : null}
         <TextField
-          label="Email"
+          label={t('auth.fields.email')}
           type="email"
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          helperText="Use the address you commit with (git config user.email)."
+          helperText={t('auth.register.emailHelp', { command: 'git config user.email' })}
           required
           autoFocus
         />
         <PasswordField
-          label="Password"
+          label={t('auth.fields.password')}
           autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -81,8 +82,8 @@ export function RegisterPage() {
           error={showPasswordError}
           helperText={
             showPasswordError
-              ? `Use at least ${MIN_PASSWORD_LENGTH} characters (${password.length} so far).`
-              : `At least ${MIN_PASSWORD_LENGTH} characters. A few random words work well.`
+              ? t('auth.register.passwordTooShort', { min: MIN_PASSWORD_LENGTH, length: password.length })
+              : t('auth.register.passwordHelp', { min: MIN_PASSWORD_LENGTH })
           }
           required
         />
@@ -93,12 +94,12 @@ export function RegisterPage() {
           disabled={register.isPending}
           startIcon={register.isPending ? <CircularProgress size={18} color="inherit" /> : null}
         >
-          {register.isPending ? 'Creating account…' : 'Create account'}
+          {register.isPending ? t('auth.register.submitting') : t('auth.register.submit')}
         </Button>
         <Typography variant="body2" color="text.secondary" sx={{ pt: 2.5, mt: 0.5, borderTop: 1, borderColor: 'divider', textAlign: 'center' }}>
-          Already have an account?{' '}
+          {t('auth.register.haveAccount')}{' '}
           <Link component={RouterLink} to="/login" sx={{ fontWeight: 600 }}>
-            Log in
+            {t('auth.register.login')}
           </Link>
         </Typography>
       </Stack>

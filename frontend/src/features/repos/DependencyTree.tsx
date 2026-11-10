@@ -16,6 +16,7 @@ import { EolBadge, SeverityBadge } from '../../components/SeverityBadge';
 import { fonts } from '../../theme/theme';
 import { buildDependencyTree, collectKeys, type DependencyTreeItem } from './dependencyTree';
 import { highestSeverity, isEol, isVulnerable } from './technology';
+import { useTranslation } from 'react-i18next';
 
 interface DependencyTreeProps {
   graph: TechnologyGraph;
@@ -32,6 +33,7 @@ function RefNote({ children }: { children: string }) {
 }
 
 function NodeLabel({ node, refType }: { node: TechnologyNode; refType: DependencyTreeItem['ref'] }) {
+  const { t } = useTranslation();
   const vulnerable = isVulnerable(node);
   const eol = isEol(node);
   return (
@@ -47,8 +49,8 @@ function NodeLabel({ node, refType }: { node: TechnologyNode; refType: Dependenc
       </Typography>
       {vulnerable ? <SeverityBadge severity={highestSeverity(node.advisories)} count={node.advisories.length} /> : null}
       {eol ? <EolBadge /> : null}
-      {refType === 'cycle' ? <RefNote>circular dependency</RefNote> : null}
-      {refType === 'repeat' ? <RefNote>dependencies shown above</RefNote> : null}
+      {refType === 'cycle' ? <RefNote>{t('repos.tree.cycle')}</RefNote> : null}
+      {refType === 'repeat' ? <RefNote>{t('repos.tree.repeat')}</RefNote> : null}
     </Stack>
   );
 }
@@ -74,6 +76,7 @@ function findKeyMap(items: readonly DependencyTreeItem[], map = new Map<string, 
 }
 
 export function DependencyTree({ graph, selectedNodeId, onSelect }: DependencyTreeProps) {
+  const { t } = useTranslation();
   const roots = useMemo(() => buildDependencyTree(graph.nodes, graph.edges), [graph]);
   const byId = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph]);
   const keyToNode = useMemo(() => findKeyMap(roots), [roots]);
@@ -89,8 +92,8 @@ export function DependencyTree({ graph, selectedNodeId, onSelect }: DependencyTr
         variant="plain"
         align="center"
         icon={<Inventory2OutlinedIcon />}
-        title="This branch has no technologies recorded."
-        description="The next push from this branch sends a fresh scan."
+        title={t('repos.table.emptyTitle')}
+        description={t('repos.table.emptyBody')}
       />
     );
   }
@@ -103,20 +106,20 @@ export function DependencyTree({ graph, selectedNodeId, onSelect }: DependencyTr
         sx={{ alignItems: { sm: 'center' }, px: { xs: 2, sm: 2.5 }, py: 1.5, borderBottom: 1, borderColor: 'divider' }}
       >
         <Typography variant="body2" color="text.secondary" sx={{ flexGrow: 1, maxWidth: 720 }}>
-          Top level: direct dependencies and anything nothing else depends on. Use the arrow keys to move through the tree.
+          {t('repos.tree.help')}
         </Typography>
         <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
           <Button size="small" variant="outlined" startIcon={<UnfoldMoreIcon />} onClick={() => setExpanded(collectKeys(roots, Infinity))}>
-            Expand all
+            {t('repos.tree.expandAll')}
           </Button>
           <Button size="small" variant="outlined" startIcon={<UnfoldLessIcon />} onClick={() => setExpanded([])}>
-            Collapse all
+            {t('repos.tree.collapseAll')}
           </Button>
         </Stack>
       </Stack>
       <Box sx={{ px: { xs: 0.5, sm: 1.5 }, py: 1.5, overflowX: 'auto' }}>
         <SimpleTreeView
-          aria-label="Dependency tree"
+          aria-label={t('repos.tree.label')}
           expandedItems={expanded}
           onExpandedItemsChange={(_e, ids) => setExpanded(ids)}
           selectedItems={effectiveSelected}

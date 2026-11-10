@@ -4,24 +4,26 @@ import Button from '@mui/material/Button';
 import Container from '@mui/material/Container';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
+import { useTranslation } from 'react-i18next';
 
 export function RouteError() {
+  const { t } = useTranslation();
   const error = useRouteError();
   const detail = error instanceof Error ? error.message : null;
   return (
     <Container maxWidth="sm" sx={{ py: 12 }}>
       <Stack spacing={3}>
         <Typography variant="h3" component="h1">
-          This page crashed
+          {t('app.crashed.title')}
         </Typography>
-        <Typography color="text.secondary">Reload the page. If it keeps happening, let us know what you clicked.</Typography>
+        <Typography color="text.secondary">{t('app.crashed.body')}</Typography>
         {detail ? <Alert severity="error">{detail}</Alert> : null}
         <Stack direction="row" spacing={2}>
           <Button variant="contained" onClick={() => window.location.reload()}>
-            Reload
+            {t('app.crashed.reload')}
           </Button>
           <Button component={RouterLink} to="/">
-            Home
+            {t('app.crashed.home')}
           </Button>
         </Stack>
       </Stack>

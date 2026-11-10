@@ -2,6 +2,7 @@ import type {
   Advisory,
   ApiToken,
   EolInfo,
+  MailLanguage,
   NotificationSettings,
   RepoDetail,
   TechnologyEdge,
@@ -20,6 +21,7 @@ export interface MockUser {
   password: string;
   emails: Array<{ email: string; verified: boolean }>;
   createdAt: string;
+  mailLanguage?: MailLanguage;
 }
 
 export interface MockToken extends ApiToken {
@@ -305,6 +307,7 @@ export function createSeedState(): MockState {
           { email: 'jo.personal@example.org', verified: false },
         ],
         createdAt: days(180),
+        mailLanguage: 'en',
       },
       {
         id: 2,
@@ -312,6 +315,7 @@ export function createSeedState(): MockState {
         password: DEMO_PASSWORD,
         emails: [{ email: UNVERIFIED_EMAIL, verified: false }],
         createdAt: days(1),
+        mailLanguage: 'en',
       },
     ],
     sessionUserId: null,

@@ -24,11 +24,16 @@ export interface UserEmail {
   verified: boolean;
 }
 
+export type MailLanguage = 'en' | 'de';
+
+export const MAIL_LANGUAGES: readonly MailLanguage[] = ['en', 'de'];
+
 export interface User {
   id: Id;
   email: string;
   emails: UserEmail[];
   createdAt: string;
+  mailLanguage: MailLanguage;
 }
 
 export interface ApiToken {
@@ -123,13 +128,6 @@ export interface TechnologyGraph {
 export type NotificationMode = 'EVERY_SCAN' | 'FINDINGS_ONLY' | 'DAILY_DIGEST' | 'OFF';
 
 export const NOTIFICATION_MODES: readonly NotificationMode[] = ['EVERY_SCAN', 'FINDINGS_ONLY', 'DAILY_DIGEST', 'OFF'];
-
-export const NOTIFICATION_MODE_LABELS: Record<NotificationMode, string> = {
-  EVERY_SCAN: 'Every push',
-  FINDINGS_ONLY: 'Only when there are findings',
-  DAILY_DIGEST: 'Daily digest',
-  OFF: 'Off',
-};
 
 export const DEFAULT_NOTIFICATION_MODE: NotificationMode = 'FINDINGS_ONLY';
 

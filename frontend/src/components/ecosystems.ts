@@ -1,3 +1,5 @@
+import { i18n } from '../i18n';
+
 /**
  * Ecosystem marks for EcosystemBadge: a monogram on a muted hue, never a brand logo.
  * Every hue carries white monogram text at 5.2:1 or better.
@@ -46,6 +48,6 @@ export function ecosystemMark(ecosystem: string): EcosystemMark {
   const key = ecosystem.trim().toLowerCase();
   const mark = MARKS[ALIASES[key] ?? key];
   if (mark) return mark;
-  const label = ecosystem.trim() || 'Unknown';
+  const label = ecosystem.trim() || i18n.t('common.unknown');
   return { label, monogram: label.charAt(0).toUpperCase(), hue: NEUTRAL_HUE };
 }

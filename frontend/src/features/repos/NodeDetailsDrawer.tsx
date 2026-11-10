@@ -22,6 +22,7 @@ import { ToneBadge, ToneIcon } from '../../components/ToneBadge';
 import { fonts } from '../../theme/theme';
 import { enter } from './motion';
 import { highestSeverity, isEol, isVulnerable, kindLabel } from './technology';
+import { useTranslation } from 'react-i18next';
 
 interface NodeDetailsDrawerProps {
   graph: TechnologyGraph | undefined;
@@ -63,6 +64,7 @@ function SectionTitle({ id, children, count }: { id: string; children: string; c
 }
 
 function AdvisoryCard({ advisory, index }: { advisory: Advisory; index: number }) {
+  const { t } = useTranslation();
   const tone = severityTone(advisory.severity);
   return (
     <Box
@@ -92,7 +94,7 @@ function AdvisoryCard({ advisory, index }: { advisory: Advisory; index: number }
             sx={{ fontFamily: fonts.mono, fontSize: 13, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 0.5, wordBreak: 'break-all' }}
           >
             {advisory.id}
-            <OpenInNewIcon sx={{ fontSize: 14 }} aria-label="(opens in a new tab)" />
+            <OpenInNewIcon sx={{ fontSize: 14 }} aria-label={t('repos.drawer.opensInNewTab')} />
           </Link>
         ) : (
           <Typography component="span" sx={{ fontFamily: fonts.mono, fontSize: 13, fontWeight: 600, wordBreak: 'break-all' }}>
@@ -109,6 +111,7 @@ function AdvisoryCard({ advisory, index }: { advisory: Advisory; index: number }
 }
 
 function RelatedList({ title, nodes, onSelect }: { title: string; nodes: TechnologyNode[]; onSelect: (id: number) => void }) {
+  const { t } = useTranslation();
   if (nodes.length === 0) return null;
   return (
     <Box>
@@ -162,7 +165,7 @@ function RelatedList({ title, nodes, onSelect }: { title: string; nodes: Technol
                 </Typography>
                 {vulnerable || eol ? (
                   <Box component="span" sx={visuallyHidden}>
-                    {[vulnerable ? 'has advisories' : null, eol ? 'end of life' : null].filter(Boolean).join(', ')}
+                    {[vulnerable ? t('repos.drawer.hasAdvisories') : null, eol ? t('repos.drawer.isEol') : null].filter(Boolean).join(', ')}
                   </Box>
                 ) : null}
                 <ChevronRightIcon className="related-chevron" aria-hidden sx={{ ml: 'auto', fontSize: 18, color: 'text.secondary', transition: 'transform 120ms ease-out' }} />
@@ -188,6 +191,7 @@ function Details({
   onSelect: (id: number) => void;
   titleId: string;
 }) {
+  const { t } = useTranslation();
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const parents = graph.edges
     .filter((e) => e.child === node.id && e.parent !== node.id)
@@ -237,7 +241,7 @@ function Details({
               {node.version}
             </Typography>
           </Box>
-          <IconButton aria-label="Close details" onClick={onClose} sx={{ mt: -0.5, mr: -1 }}>
+          <IconButton aria-label={t('repos.drawer.close')} onClick={onClose} sx={{ mt: -0.5, mr: -1 }}>
             <CloseIcon />
           </IconButton>
         </Stack>
@@ -246,12 +250,12 @@ function Details({
             <ToneBadge
               tone={highestTone === 'unrated' ? 'critical' : highestTone}
               size="md"
-              label={`${advisories.length} ${advisories.length === 1 ? 'advisory' : 'advisories'}`}
+              label={t('common.findings.advisory', { count: advisories.length })}
             />
           ) : null}
           {isEol(node) ? <EolBadge size="md" /> : null}
           {advisories.length === 0 && !isEol(node) ? <OkBadge size="md" /> : null}
-          <ToneBadge tone="unrated" size="md" icon={false} emphasis="outline" label={node.direct ? 'Direct dependency' : 'Transitive dependency'} />
+          <ToneBadge tone="unrated" size="md" icon={false} emphasis="outline" label={node.direct ? t('repos.drawer.directDependency') : t('repos.drawer.transitiveDependency')} />
         </Stack>
       </Box>
 
@@ -259,7 +263,7 @@ function Details({
         {node.purl ? (
           <Box>
             <Typography variant="eyebrow" color="text.secondary" component="p" sx={{ mb: 0.75 }}>
-              Package URL
+              {t('repos.drawer.packageUrl')}
             </Typography>
             <Stack
               direction="row"
@@ -268,20 +272,20 @@ function Details({
               <Box component="code" sx={{ fontFamily: fonts.mono, fontSize: 12.5, overflowWrap: 'anywhere', flexGrow: 1 }}>
                 <BreakableText text={node.purl} />
               </Box>
-              <CopyButton text={node.purl} label="Copy package URL" />
+              <CopyButton text={node.purl} label={t('repos.drawer.copyPackageUrl')} />
             </Stack>
           </Box>
         ) : null}
 
         <Box component="section" aria-labelledby={`${titleId}-adv`}>
           <SectionTitle id={`${titleId}-adv`} count={advisories.length}>
-            Advisories
+            {t('repos.drawer.advisories')}
           </SectionTitle>
           {advisories.length === 0 ? (
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', color: 'text.secondary' }}>
               <ToneIcon tone="ok" sx={{ fontSize: 18, color: 'tone.ok.fg' }} />
               <Typography variant="body2" color="text.secondary">
-                No known advisories for this version.
+                {t('repos.drawer.noAdvisories')}
               </Typography>
             </Stack>
           ) : (
@@ -294,7 +298,7 @@ function Details({
         </Box>
 
         <Box component="section" aria-labelledby={`${titleId}-eol`}>
-          <SectionTitle id={`${titleId}-eol`}>End of life</SectionTitle>
+          <SectionTitle id={`${titleId}-eol`}>{t('repos.drawer.endOfLife')}</SectionTitle>
           {eol ? (
             <Box
               sx={{
@@ -306,31 +310,36 @@ function Details({
               }}
             >
               {eol.isEol ? (
-                <EolBadge label={`End of life${eol.eolDate ? ` since ${formatDate(eol.eolDate)}` : ''}`} emphasis="solid" />
+                <EolBadge
+                  label={eol.eolDate ? t('repos.drawer.eolSince', { date: formatDate(eol.eolDate) }) : t('repos.drawer.endOfLife')}
+                  emphasis="solid"
+                />
               ) : (
-                <OkBadge label="Supported" />
+                <OkBadge label={t('repos.drawer.supported')} />
               )}
               <Box component="dl" sx={{ m: 0, mt: 1.5 }}>
-                <Field label="Product">{eol.product}</Field>
-                <Field label="Release cycle">
+                <Field label={t('repos.drawer.product')}>{eol.product}</Field>
+                <Field label={t('repos.drawer.cycle')}>
                   <Box component="span" sx={{ fontFamily: fonts.mono, fontSize: 13 }}>
                     {eol.cycle}
                   </Box>
                 </Field>
-                <Field label={eol.isEol ? 'Ended' : 'Supported until'}>{formatDate(eol.eolDate, 'No date announced')}</Field>
+                <Field label={eol.isEol ? t('repos.drawer.ended') : t('repos.drawer.supportedUntil')}>
+                  {formatDate(eol.eolDate, t('repos.drawer.noDate'))}
+                </Field>
               </Box>
             </Box>
           ) : (
             <Typography variant="body2" color="text.secondary">
-              No lifecycle data for this technology.
+              {t('repos.drawer.noLifecycle')}
             </Typography>
           )}
         </Box>
 
         {parents.length > 0 || children.length > 0 ? (
           <Stack spacing={2.5} sx={{ pt: 0.5 }}>
-            <RelatedList title="Required by" nodes={parents} onSelect={onSelect} />
-            <RelatedList title="Depends on" nodes={children} onSelect={onSelect} />
+            <RelatedList title={t('repos.drawer.requiredBy')} nodes={parents} onSelect={onSelect} />
+            <RelatedList title={t('repos.drawer.dependsOn')} nodes={children} onSelect={onSelect} />
           </Stack>
         ) : null}
       </Stack>

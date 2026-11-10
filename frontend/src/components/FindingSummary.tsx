@@ -5,6 +5,7 @@ import type { FindingCounts } from '../api/types';
 import { OkBadge } from './SeverityBadge';
 import { severityLabel, severityTone } from './severity';
 import { ToneBadge, type BadgeSize } from './ToneBadge';
+import { useTranslation } from 'react-i18next';
 
 export interface FindingSummaryProps {
   findings: FindingCounts;
@@ -22,6 +23,7 @@ export interface FindingSummaryProps {
  * "No findings" badge. Vulnerable comes first: it's the more urgent finding.
  */
 export function FindingSummary({ findings, highestSeverity, size = 'sm', sx }: FindingSummaryProps) {
+  const { t } = useTranslation();
   if (findings.vulnerable === 0 && findings.eol === 0) {
     return <OkBadge size={size} sx={sx} />;
   }
@@ -34,10 +36,14 @@ export function FindingSummary({ findings, highestSeverity, size = 'sm', sx }: F
           tone={vulnTone === 'unrated' ? 'critical' : vulnTone}
           size={size}
           icon={<BugReportOutlinedIcon aria-hidden sx={{ fontSize: iconSize, ml: -0.25 }} />}
-          label={`${findings.vulnerable} vulnerable${highestSeverity ? `, highest ${severityLabel(highestSeverity).toLowerCase()}` : ''}`}
+          label={
+            highestSeverity
+              ? t('common.findings.vulnerableHighest', { n: findings.vulnerable, severity: severityLabel(highestSeverity).toLowerCase() })
+              : t('common.findings.vulnerable', { n: findings.vulnerable })
+          }
         />
       ) : null}
-      {findings.eol > 0 ? <ToneBadge tone="eol" size={size} label={`${findings.eol} end of life`} /> : null}
+      {findings.eol > 0 ? <ToneBadge tone="eol" size={size} label={t('common.findings.eolCount', { n: findings.eol })} /> : null}
     </Stack>
   );
 }

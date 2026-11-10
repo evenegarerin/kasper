@@ -12,6 +12,8 @@ import { EolBadge, SeverityBadge } from '../../components/SeverityBadge';
 import { Wordmark } from '../../components/Wordmark';
 import { ColorModeToggle } from '../../theme/ColorModeToggle';
 import { fonts, radius, tokens, type ToneName } from '../../theme/theme';
+import { useTranslation } from 'react-i18next';
+import { LanguageSwitcher } from '../../i18n/LanguageSwitcher';
 
 interface AuthLayoutProps {
   title: string;
@@ -32,6 +34,7 @@ const panelGrid = {
 
 /** Illustrative alert email; decorative, so hidden from assistive tech. */
 function SampleAlert() {
+  const { t } = useTranslation();
   const row = (purl: string, detail: string, badge: ReactNode) => (
     <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 2, py: 1.25, borderTop: 1, borderColor: 'divider' }}>
       <Box sx={{ minWidth: 0 }}>
@@ -64,18 +67,19 @@ function SampleAlert() {
           <NotificationsActiveRoundedIcon sx={{ fontSize: 16 }} />
         </Box>
         <Box sx={{ minWidth: 0 }}>
-          <Typography sx={{ fontSize: 13.5, fontWeight: 650, lineHeight: 1.3 }}>Kasper alert · acme/storefront-web</Typography>
-          <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>Day 214 · no pushes since day 0</Typography>
+          <Typography sx={{ fontSize: 13.5, fontWeight: 650, lineHeight: 1.3 }}>{t('auth.layout.sampleTitle', { repo: 'acme/storefront-web' })}</Typography>
+          <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{t('auth.layout.sampleWhen')}</Typography>
         </Box>
       </Stack>
-      {row('pkg:npm/next@13.4.19', 'next 13: reached end of life', <EolBadge />)}
-      {row('pkg:npm/lodash@4.17.20', 'New advisory, transitive', <SeverityBadge severity="HIGH" />)}
+      {row('pkg:npm/next@13.4.19', t('auth.layout.sampleEol', { name: 'next 13' }), <EolBadge />)}
+      {row('pkg:npm/lodash@4.17.20', t('auth.layout.sampleAdvisory'), <SeverityBadge severity="HIGH" />)}
     </Box>
   );
 }
 
 /** Split layout: an ink brand panel with the promise, and the form in a card on the working side. */
 export function AuthLayout({ title, subtitle, icon, iconTone = 'unrated', children }: AuthLayoutProps) {
+  const { t } = useTranslation();
   return (
     <Box sx={{ minHeight: '100dvh', display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(360px, 5fr) 7fr' } }}>
       <Box
@@ -107,15 +111,15 @@ export function AuthLayout({ title, subtitle, icon, iconTone = 'unrated', childr
             background: 'radial-gradient(closest-side, rgb(255 201 60 / 0.10), rgb(255 201 60 / 0.03) 60%, transparent)',
           }}
         />
-        <Box component={RouterLink} to="/" sx={{ position: 'relative', color: 'inherit', textDecoration: 'none', alignSelf: 'flex-start' }} aria-label="Kasper home">
+        <Box component={RouterLink} to="/" sx={{ position: 'relative', color: 'inherit', textDecoration: 'none', alignSelf: 'flex-start' }} aria-label={t('auth.layout.home')}>
           <Wordmark />
         </Box>
         <Box sx={{ position: 'relative' }}>
           <Typography variant="eyebrow" component="p" sx={{ color: 'lamp.main', mb: 1.5 }}>
-            Dependency watch
+            {t('auth.layout.eyebrow')}
           </Typography>
           <Typography sx={{ fontSize: { md: 32, lg: 38 }, fontWeight: 740, letterSpacing: '-0.03em', lineHeight: 1.05, maxWidth: 420, textWrap: 'balance' }}>
-            Your last push was months ago. Kasper is still watching.
+            {t('auth.layout.promise')}
           </Typography>
           <SampleAlert />
         </Box>
@@ -123,13 +127,13 @@ export function AuthLayout({ title, subtitle, icon, iconTone = 'unrated', childr
           <Stack component="li" direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
             <LockOutlinedIcon aria-hidden="true" sx={{ fontSize: 18, color: 'lamp.main' }} />
             <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-              Only dependency metadata leaves your machine. Never source code.
+              {t('auth.layout.metadata')}
             </Typography>
           </Stack>
           <Stack component="li" direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
             <FingerprintRoundedIcon aria-hidden="true" sx={{ fontSize: 18, color: 'lamp.main' }} />
             <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-              The hook is pinned by its SHA-256 hash.
+              {t('auth.layout.pinned')}
             </Typography>
           </Stack>
         </Stack>
@@ -158,10 +162,11 @@ export function AuthLayout({ title, subtitle, icon, iconTone = 'unrated', childr
         })}
       >
         <Stack direction="row" sx={{ position: 'relative', justifyContent: 'space-between', alignItems: 'center', px: { xs: 2, sm: 4 }, py: 2 }}>
-          <Box component={RouterLink} to="/" sx={{ color: 'text.primary', textDecoration: 'none', display: { md: 'none' } }} aria-label="Kasper home">
+          <Box component={RouterLink} to="/" sx={{ color: 'text.primary', textDecoration: 'none', display: { md: 'none' } }} aria-label={t('auth.layout.home')}>
             <Wordmark size={20} />
           </Box>
-          <Box sx={{ ml: 'auto' }}>
+          <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <LanguageSwitcher />
             <ColorModeToggle />
           </Box>
         </Stack>

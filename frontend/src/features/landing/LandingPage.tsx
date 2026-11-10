@@ -21,14 +21,17 @@ import { IconTile } from '../../components/IconTile';
 import { KindIcon } from '../../components/KindIcon';
 import { EolBadge, OkBadge, SeverityBadge } from '../../components/SeverityBadge';
 import { Wordmark } from '../../components/Wordmark';
+import { LanguageSwitcher } from '../../i18n/LanguageSwitcher';
 import { ColorModeToggle } from '../../theme/ColorModeToggle';
 import { fonts, radius, tokens } from '../../theme/theme';
 import { SectionIntro } from './landingParts';
 import { gridBackdrop, HEADER_HEIGHT, riseIn } from './landingStyles';
 import { SetupSection } from './SetupSection';
 import { WatchLog } from './WatchLog';
+import { useTranslation } from 'react-i18next';
 
 function Header() {
+  const { t } = useTranslation();
   return (
     <Box
       component="header"
@@ -44,30 +47,33 @@ function Header() {
     >
       <Container maxWidth="lg" sx={{ height: '100%' }}>
         <Stack direction="row" sx={{ height: '100%', alignItems: 'center', gap: { xs: 1, sm: 3 } }}>
-          <Box component={RouterLink} to="/" aria-label="Kasper home" sx={{ color: 'text.primary', textDecoration: 'none', display: 'inline-flex' }}>
+          <Box component={RouterLink} to="/" aria-label={t('landing.header.home')} sx={{ color: 'text.primary', textDecoration: 'none', display: 'inline-flex' }}>
             <Wordmark />
           </Box>
-          <Stack component="nav" aria-label="Page sections" direction="row" spacing={3} sx={{ display: { xs: 'none', md: 'flex' }, ml: 3 }}>
+          <Stack component="nav" aria-label={t('landing.header.sections')} direction="row" spacing={3} sx={{ display: { xs: 'none', md: 'flex' }, ml: 3 }}>
             <Link href="#how" color="text.secondary" underline="hover">
-              How it works
+              {t('landing.header.how')}
             </Link>
             <Link href="#privacy" color="text.secondary" underline="hover">
-              What’s sent
+              {t('landing.header.sent')}
             </Link>
             <Link href="#watch" color="text.secondary" underline="hover">
-              What’s watched
+              {t('landing.header.watched')}
             </Link>
             <Link href="#setup" color="text.secondary" underline="hover">
-              Setup
+              {t('landing.header.setup')}
             </Link>
           </Stack>
           <Box sx={{ flexGrow: 1 }} />
-          <ColorModeToggle />
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5 }}>
+            <LanguageSwitcher />
+            <ColorModeToggle />
+          </Stack>
           <Button component={RouterLink} to="/login" color="inherit" sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>
-            Log in
+            {t('landing.header.login')}
           </Button>
           <Button component={RouterLink} to="/register" variant="contained">
-            Create account
+            {t('landing.header.register')}
           </Button>
         </Stack>
       </Container>
@@ -75,13 +81,14 @@ function Header() {
   );
 }
 
-const TRUST: Array<{ icon: ReactNode; label: string }> = [
-  { icon: <LockOutlinedIcon />, label: 'Metadata only, never source code' },
-  { icon: <FingerprintRoundedIcon />, label: 'Hook pinned by SHA-256' },
-  { icon: <MarkEmailUnreadOutlinedIcon />, label: 'Alerts by email' },
+const TRUST: Array<{ icon: ReactNode; key: 'metadata' | 'pinned' | 'email' }> = [
+  { icon: <LockOutlinedIcon />, key: 'metadata' },
+  { icon: <FingerprintRoundedIcon />, key: 'pinned' },
+  { icon: <MarkEmailUnreadOutlinedIcon />, key: 'email' },
 ];
 
 function Hero() {
+  const { t } = useTranslation();
   return (
     <Box
       component="section"
@@ -140,13 +147,13 @@ function Hero() {
             >
               <Box aria-hidden="true" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'lamp.main', boxShadow: '0 0 0 3px rgb(255 201 60 / 0.25)' }} />
               <Typography variant="eyebrow" component="span" sx={{ color: 'text.secondary', letterSpacing: '0.06em' }}>
-                A pre-push hook that keeps watching
+                {t('landing.hero.eyebrow')}
               </Typography>
             </Stack>
             <Typography id="hero-title" variant="display1" sx={{ mb: 3, textWrap: 'balance', ...riseIn(60) }}>
-              Push once.
+              {t('landing.hero.line1')}
               <br />
-              Get warned for{' '}
+              {t('landing.hero.line2')}{' '}
               <Box
                 component="span"
                 sx={{
@@ -162,14 +169,13 @@ function Hero() {
                   boxDecorationBreak: 'clone',
                 }}
               >
-                ever.
+                {t('landing.hero.highlight')}
               </Box>
             </Typography>
             <Typography
               sx={{ fontSize: { xs: 18, md: 20 }, lineHeight: 1.55, color: 'text.secondary', maxWidth: 540, mb: 4, textWrap: 'pretty', ...riseIn(120) }}
             >
-              A git pre-push hook sends Kasper the dependencies of your npm, Go, Python and Maven projects. When any of
-              them turns vulnerable or reaches end-of-life, you get an email, even if you never push again.
+              {t('landing.hero.lead')}
             </Typography>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' }, mb: 4.5, ...riseIn(180) }}>
               <Button
@@ -180,10 +186,10 @@ function Hero() {
                 endIcon={<ArrowForwardRoundedIcon />}
                 sx={{ px: 3, minHeight: 50, fontSize: 17 }}
               >
-                Create account
+                {t('landing.hero.cta')}
               </Button>
               <Button href="#setup" size="large" variant="outlined" color="inherit" sx={{ minHeight: 50, fontSize: 17, px: 3 }}>
-                See the hook
+                {t('landing.hero.seeHook')}
               </Button>
             </Stack>
             <Stack
@@ -194,12 +200,12 @@ function Hero() {
               {TRUST.map((item) => (
                 <Stack
                   component="li"
-                  key={item.label}
+                  key={item.key}
                   direction="row"
                   sx={{ alignItems: 'center', gap: 0.75, color: 'text.secondary', fontSize: 13.5, '& svg': { fontSize: 18, color: 'text.primary' } }}
                 >
                   {item.icon}
-                  {item.label}
+                  {t(`landing.trust.${item.key}`)}
                 </Stack>
               ))}
             </Stack>
@@ -213,43 +219,23 @@ function Hero() {
   );
 }
 
-const HOW: Array<{ icon: ReactNode; when: string; title: string; body: string; accent?: boolean }> = [
-  {
-    icon: <UploadRoundedIcon />,
-    when: 'On git push',
-    title: 'The hook runs',
-    body: 'Git calls the pre-push hook. It downloads the Kasper script and runs it only if its SHA-256 matches the pinned hash.',
-  },
-  {
-    icon: <AccountTreeOutlinedIcon />,
-    when: 'On your machine',
-    title: 'Your stack is mapped',
-    body: 'The script reads the dependency files in the pushed commit and builds a graph of your packages. Code stays local.',
-  },
-  {
-    icon: <Inventory2OutlinedIcon />,
-    when: 'On file',
-    title: 'Kasper keeps the list',
-    body: 'Each branch’s technology list is stored and checked against new advisories and end-of-life dates.',
-  },
-  {
-    icon: <NotificationsActiveRoundedIcon />,
-    when: 'Months later',
-    title: 'You hear about it',
-    body: 'A new advisory or an end-of-life date lands in your inbox, even if nobody has pushed since.',
-    accent: true,
-  },
+const HOW: Array<{ icon: ReactNode; key: 'push' | 'map' | 'file' | 'later'; accent?: boolean }> = [
+  { icon: <UploadRoundedIcon />, key: 'push' },
+  { icon: <AccountTreeOutlinedIcon />, key: 'map' },
+  { icon: <Inventory2OutlinedIcon />, key: 'file' },
+  { icon: <NotificationsActiveRoundedIcon />, key: 'later', accent: true },
 ];
 
 function HowSection() {
+  const { t } = useTranslation();
   return (
     <Box component="section" id="how" aria-labelledby="how-title" sx={{ py: { xs: 9, md: 13 }, scrollMarginTop: HEADER_HEIGHT }}>
       <Container maxWidth="lg">
         <SectionIntro
           id="how-title"
-          eyebrow="How it works"
-          title="One hook at push time. A lamp that stays lit."
-          lead="You set it up once. After that, Kasper does the remembering."
+          eyebrow={t('landing.how.eyebrow')}
+          title={t('landing.how.title')}
+          lead={t('landing.how.lead')}
         />
         <Box
           component="ol"
@@ -265,7 +251,7 @@ function HowSection() {
           {HOW.map((step, i) => (
             <Paper
               component="li"
-              key={step.title}
+              key={step.key}
               variant="outlined"
               sx={{
                 position: 'relative',
@@ -288,12 +274,12 @@ function HowSection() {
               </Stack>
               <Box sx={{ minWidth: 0 }}>
                 <Typography variant="eyebrow" sx={{ color: 'text.secondary' }}>
-                  {step.when}
+                  {t(`landing.how.steps.${step.key}.when`)}
                 </Typography>
                 <Typography variant="h6" component="h3" sx={{ fontSize: 19, mt: 0.5, mb: 1 }}>
-                  {step.title}
+                  {t(`landing.how.steps.${step.key}.title`)}
                 </Typography>
-                <Typography sx={{ color: 'text.secondary', fontSize: 15, lineHeight: 1.6 }}>{step.body}</Typography>
+                <Typography sx={{ color: 'text.secondary', fontSize: 15, lineHeight: 1.6 }}>{t(`landing.how.steps.${step.key}.body`)}</Typography>
               </Box>
             </Paper>
           ))}
@@ -315,20 +301,15 @@ const SENT_EXAMPLE = `{
   "edges": [ ["next", "postcss"] ]
 }`;
 
-const PRIVACY_POINTS: Array<{ icon: ReactNode; title: string; body: string }> = [
-  {
-    icon: <ComputerOutlinedIcon />,
-    title: 'The script runs on your machine',
-    body: 'It reads the dependency files in the commit you push (package-lock.json, go.mod, requirements.txt, pom.xml) and sends only what they list: package names and versions, the Go version, and how packages depend on each other. Your source code never leaves the machine.',
-  },
-  {
-    icon: <FingerprintRoundedIcon />,
-    title: 'Pinned by its SHA-256 hash',
-    body: 'If what we serve ever changes, your push stops instead of running something you didn’t approve.',
-  },
+const PRIVACY_POINTS: Array<{ icon: ReactNode; key: 'local' | 'pinned' }> = [
+  { icon: <ComputerOutlinedIcon />, key: 'local' },
+  { icon: <FingerprintRoundedIcon />, key: 'pinned' },
 ];
 
+const DEPENDENCY_FILES = 'package-lock.json, go.mod, requirements.txt, pom.xml';
+
 function PrivacySection() {
+  const { t } = useTranslation();
   return (
     <Box
       component="section"
@@ -342,22 +323,24 @@ function PrivacySection() {
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: { xs: 6, md: 10 }, alignItems: 'center' }}>
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="eyebrow" sx={{ color: 'lamp.main', display: 'block', mb: 1.5 }}>
-              What’s sent
+              {t('landing.privacy.eyebrow')}
             </Typography>
             <Typography id="privacy-title" variant="display2" sx={{ mb: 4, textWrap: 'balance' }}>
-              Kasper reads your dependency list, not your code.
+              {t('landing.privacy.title')}
             </Typography>
             <Stack component="ul" spacing={3} sx={{ listStyle: 'none', p: 0, m: 0 }}>
               {PRIVACY_POINTS.map((p) => (
-                <Stack component="li" key={p.title} direction="row" spacing={2}>
+                <Stack component="li" key={p.key} direction="row" spacing={2}>
                   <IconTile size={40} iconSize={20} sx={{ bgcolor: 'background.raised', color: 'lamp.main' }}>
                     {p.icon}
                   </IconTile>
                   <Box>
                     <Typography variant="h6" component="h3" sx={{ mb: 0.5 }}>
-                      {p.title}
+                      {t(`landing.privacy.${p.key}.title`)}
                     </Typography>
-                    <Typography sx={{ fontSize: 16, lineHeight: 1.65, color: 'text.secondary', maxWidth: 500 }}>{p.body}</Typography>
+                    <Typography sx={{ fontSize: 16, lineHeight: 1.65, color: 'text.secondary', maxWidth: 500 }}>
+                      {t(`landing.privacy.${p.key}.body`, { files: DEPENDENCY_FILES })}
+                    </Typography>
                   </Box>
                 </Stack>
               ))}
@@ -381,14 +364,14 @@ function PrivacySection() {
               sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 2, px: 2, minHeight: 40, borderBottom: 1, borderColor: 'divider' }}
             >
               <Typography component="figcaption" sx={{ fontFamily: fonts.mono, fontSize: 12.5, color: 'text.secondary' }}>
-                Illustration of what a push sends (shortened)
+                {t('landing.privacy.caption')}
               </Typography>
               <Typography sx={{ fontFamily: fonts.mono, fontSize: 12, color: 'lamp.main', whiteSpace: 'nowrap' }}>JSON</Typography>
             </Stack>
             <Box
               component="pre"
               tabIndex={0}
-              aria-label="Example of the data a push sends"
+              aria-label={t('landing.privacy.exampleLabel')}
               sx={{
                 m: 0,
                 p: { xs: 2, sm: 3 },
@@ -409,31 +392,23 @@ function PrivacySection() {
   );
 }
 
-const WATCHED: Array<{ kind: string; label: string; ecosystems: string[]; examples?: string; note: string }> = [
-  {
-    kind: 'package',
-    label: 'Packages',
-    ecosystems: ['npm', 'go', 'pypi', 'maven'],
-    note: 'The full tree from package-lock.json: the dependency you never chose is usually the one with the advisory. Plus the modules in go.mod, pinned packages in requirements.txt and direct dependencies in pom.xml.',
-  },
-  {
-    kind: 'runtime',
-    label: 'Go version',
-    ecosystems: ['go'],
-    examples: 'go 1.22 in go.mod',
-    note: 'End-of-life dates matter as much as advisories: no more security fixes after them.',
-  },
+const WATCHED: Array<{ kind: 'package' | 'runtime'; key: 'packages' | 'runtime'; ecosystems: string[]; hasExample?: boolean }> = [
+  { kind: 'package', key: 'packages', ecosystems: ['npm', 'go', 'pypi', 'maven'] },
+  { kind: 'runtime', key: 'runtime', ecosystems: ['go'], hasExample: true },
 ];
 
+const WATCHED_FILES = { npmLock: 'package-lock.json', goMod: 'go.mod', requirements: 'requirements.txt', pom: 'pom.xml' };
+
 function WatchedSection() {
+  const { t } = useTranslation();
   return (
     <Box component="section" id="watch" aria-labelledby="watch-title" sx={{ py: { xs: 9, md: 13 }, scrollMarginTop: HEADER_HEIGHT }}>
       <Container maxWidth="lg">
         <SectionIntro
           id="watch-title"
-          eyebrow="What’s watched"
-          title="What your build stands on"
-          lead="Kasper keeps each branch’s technology list and checks it against new advisories and end-of-life dates. Today the hook reads npm, Go, Python and Maven projects, with more project types to follow. You choose how often to hear about it: every push, only on findings, a daily digest, or not at all."
+          eyebrow={t('landing.watched.eyebrow')}
+          title={t('landing.watched.title')}
+          lead={t('landing.watched.lead')}
         />
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: `repeat(${WATCHED.length}, 1fr)` }, gap: { xs: 2, md: 2.5 } }}>
           {WATCHED.map((item) => (
@@ -443,17 +418,19 @@ function WatchedSection() {
                   <KindIcon kind={item.kind} />
                 </IconTile>
                 <Typography variant="h5" component="h3">
-                  {item.label}
+                  {t(`landing.watched.${item.key}.label`)}
                 </Typography>
               </Stack>
-              <Typography sx={{ fontSize: 15.5, lineHeight: 1.6, color: 'text.secondary', flexGrow: 1 }}>{item.note}</Typography>
+              <Typography sx={{ fontSize: 15.5, lineHeight: 1.6, color: 'text.secondary', flexGrow: 1 }}>
+                {t(`landing.watched.${item.key}.note`, WATCHED_FILES)}
+              </Typography>
               <Stack direction="row" sx={{ gap: 1.5, flexWrap: 'wrap', alignItems: 'center', pt: 2, borderTop: 1, borderColor: 'divider' }}>
                 {item.ecosystems.map((e) => (
                   <EcosystemBadge key={e} ecosystem={e} />
                 ))}
-                {item.examples ? (
+                {item.hasExample ? (
                   <Typography component="code" sx={{ fontFamily: fonts.mono, fontSize: 12.5, color: 'text.secondary' }}>
-                    {item.examples}
+                    {t('landing.watched.runtime.example', { directive: 'go 1.22', file: 'go.mod' })}
                   </Typography>
                 ) : null}
               </Stack>
@@ -475,10 +452,10 @@ function WatchedSection() {
         >
           <Box sx={{ flexShrink: 0, maxWidth: { md: 300 } }}>
             <Typography variant="h6" component="h3">
-              Findings, labelled plainly
+              {t('landing.watched.findingsTitle')}
             </Typography>
             <Typography sx={{ fontSize: 14.5, color: 'text.secondary', mt: 0.5 }}>
-              Advisories carry their severity. End of life has its own label, because it’s about time, not severity.
+              {t('landing.watched.findingsBody')}
             </Typography>
           </Box>
           <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
@@ -496,6 +473,7 @@ function WatchedSection() {
 }
 
 function FinalCta() {
+  const { t } = useTranslation();
   return (
     <Box component="section" aria-labelledby="cta-title" sx={{ position: 'relative', overflow: 'hidden', bgcolor: 'lamp.main', color: tokens.ink, py: { xs: 8, md: 11 } }}>
       <Box
@@ -514,10 +492,10 @@ function FinalCta() {
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={4} sx={{ alignItems: { md: 'center' }, justifyContent: 'space-between' }}>
           <Box>
             <Typography id="cta-title" variant="display2" sx={{ maxWidth: 720, textWrap: 'balance' }}>
-              Set it up today. Hear from Kasper when it matters.
+              {t('landing.cta.title')}
             </Typography>
             <Typography sx={{ mt: 2, fontSize: 17, color: tokens.inkSoft, maxWidth: 560 }}>
-              Five minutes per repository. No CI changes, no app to install.
+              {t('landing.cta.lead')}
             </Typography>
           </Box>
           <Button
@@ -538,7 +516,7 @@ function FinalCta() {
               '&.Mui-focusVisible': { outlineColor: tokens.ink },
             }}
           >
-            Create account
+            {t('landing.cta.button')}
           </Button>
         </Stack>
       </Container>
@@ -547,6 +525,7 @@ function FinalCta() {
 }
 
 function Footer() {
+  const { t } = useTranslation();
   return (
     <Box component="footer" sx={{ py: 5, borderTop: 1, borderColor: 'divider' }}>
       <Container maxWidth="lg">
@@ -554,17 +533,17 @@ function Footer() {
           <Wordmark size={18} />
           <Stack direction="row" sx={{ columnGap: 3, rowGap: 1, flexWrap: 'wrap' }}>
             <Link component={RouterLink} to="/login" color="text.secondary" underline="hover">
-              Log in
+              {t('landing.footer.login')}
             </Link>
             <Link component={RouterLink} to="/register" color="text.secondary" underline="hover">
-              Create account
+              {t('landing.footer.register')}
             </Link>
             <Link href="#setup" color="text.secondary" underline="hover">
-              Setup
+              {t('landing.footer.setup')}
             </Link>
           </Stack>
           <Typography variant="body2" color="text.secondary">
-            © {new Date().getFullYear()} Progeek
+            {t('landing.footer.copyright', { year: new Date().getFullYear() })}
           </Typography>
         </Stack>
       </Container>

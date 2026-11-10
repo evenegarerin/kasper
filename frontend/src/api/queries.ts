@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isApiError } from './client';
 import { getHookInfo, meApi, notificationsApi, reposApi, tokensApi } from './endpoints';
-import type { Id, NotificationSettings } from './types';
+import type { Id, MailLanguage, NotificationSettings } from './types';
 
 export const queryKeys = {
   me: ['me'] as const,
@@ -84,6 +84,14 @@ export function useRemoveEmail() {
   return useMutation({
     mutationFn: (email: string) => meApi.removeEmail(email),
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.me }),
+  });
+}
+
+export function useUpdateMailLanguage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (mailLanguage: MailLanguage) => meApi.updateMailLanguage(mailLanguage),
+    onSuccess: (user) => qc.setQueryData(queryKeys.me, user),
   });
 }
 
