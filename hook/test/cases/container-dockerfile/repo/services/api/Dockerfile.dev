@@ -1,0 +1,2 @@
+FROM eclipse-temurin:21-jre
+FROM localhost:5000/dev-tools

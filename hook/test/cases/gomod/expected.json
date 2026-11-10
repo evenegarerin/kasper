@@ -8,5 +8,5 @@
 {"id":"pkg:golang/golang.org/x/net@v0.24.0","kind":"package","ecosystem":"Go","name":"golang.org/x/net","version":"v0.24.0","purl":"pkg:golang/golang.org/x/net@v0.24.0","direct":false,"source":"go.mod"},
 {"id":"pkg:golang/golang.org/x/sys@v0.18.0","kind":"package","ecosystem":"Go","name":"golang.org/x/sys","version":"v0.18.0","purl":"pkg:golang/golang.org/x/sys@v0.18.0","direct":true,"source":"go.mod"},
 {"id":"pkg:golang/golang.org/x/text@v0.14.0","kind":"package","ecosystem":"Go","name":"golang.org/x/text","version":"v0.14.0","purl":"pkg:golang/golang.org/x/text@v0.14.0","direct":false,"source":"go.mod"},
-{"id":"runtime:go@1.22.1","kind":"runtime","ecosystem":"runtime","name":"go","version":"1.22.1","source":"go.mod"}
+{"id":"runtime:go@1.22.3","kind":"runtime","ecosystem":"runtime","name":"go","version":"1.22.3","source":"go.mod"}
 ]}

@@ -38,8 +38,8 @@
 #              installed package with its exact version, direct or
 #              transitive, and its dependencies (local workspace, link and
 #              file packages are not reported)
-#     Go       go.mod (modules, `// indirect`, replace directives, the `go`
-#              directive as runtime)
+#     Go       go.mod (modules, `// indirect`, replace directives, the
+#              `toolchain` line as runtime go, else the `go` directive)
 #     Python   requirements files (requirements*.txt, *-requirements.txt,
 #              *_requirements.txt, requirements/*.txt and the same as .in):
 #              exactly pinned `name==version` lines, `--hash` continuations,
@@ -84,6 +84,33 @@
 #              Kotlin plugins and the catalog's kotlin version as runtime
 #              kotlin, toolchains and source/targetCompatibility as runtime
 #              java, the wrapper's distribution as runtime gradle
+#     Docker   Dockerfile, Containerfile, Dockerfile.*, *.Dockerfile and
+#              *.dockerfile: the image of every FROM and COPY --from (build
+#              stages named with AS, scratch and stage numbers are not
+#              images), with ARG defaults declared before the first FROM
+#              substituted, heredoc bodies and comments skipped; compose
+#              files (docker-compose*.yml, compose*.yml, .yaml too): the
+#              image of every service, also through YAML anchors and merge
+#              keys, with ${VAR:-default} defaults (variables are never read
+#              from .env files or the environment); other YAML files are not
+#              read. Each image is a direct container image named without
+#              docker.io/ and library/ (other registries and ports are kept,
+#              lowercase) with its tag as version, latest without a tag, no
+#              version for a digest only or a tag from an unknown variable;
+#              a name from an unknown variable is left out
+#     Runtimes .nvmrc and .node-version (nodejs), .ruby-version,
+#              .java-version, .go-version, .terraform-version,
+#              .tool-versions (asdf), .sdkmanrc (SDKMAN!), mise.toml and
+#              .mise.toml [tools], rust-toolchain and rust-toolchain.toml
+#              (rust), and engines.node and volta.node of a package.json
+#              beside a JavaScript lockfile: the runtime named after its
+#              endoflife.date product (nodejs, python, ruby, go, java,
+#              terraform, deno, bun, elixir, erlang, php, rust, kotlin,
+#              dotnet, gradle, apache-maven) when the version is exact
+#              (digits and dots, a leading v dropped; Java distribution
+#              prefixes and build suffixes, ruby- and Elixir -otp-N are
+#              removed); aliases such as lts/*, stable or system and ranges
+#              are not reported, nor are later versions on a line
 #
 # What it sends: one JSON document per pushed branch (schema scan-v1: remote
 # URL without any user:password@ part, branch, commit, author email and the
@@ -131,7 +158,7 @@ readonly MAX_PAYLOAD_BYTES=5242880
 readonly UPLOAD_TIMEOUT_SECONDS=20
 readonly TAB=$'\t'
 
-ECOSYSTEMS="npm yarn pnpm bun gomod requirements pipenv python maven gradle"
+ECOSYSTEMS="npm yarn pnpm bun gomod requirements pipenv python maven gradle container runtime"
 
 WORK_DIR=""
 SELECTED_INPUT_FILES=()
@@ -148,6 +175,9 @@ PYTHON_SCAN_PROGRAM=""
 PIPENV_LOCKFILE_PROGRAM=""
 MAVEN_SCAN_PROGRAM=""
 GRADLE_SCAN_PROGRAM=""
+CONTAINER_SCAN_PROGRAM=""
+RUNTIME_SCAN_PROGRAM=""
+RUNTIME_PACKAGE_JSON_PROGRAM=""
 
 without_control_characters() {
     printf '%s' "$1" | tr -d '\001-\037\177'
@@ -2197,22 +2227,18 @@ gomod_scan_program() {
         next
     }
     if (field_count == 0) next
-    if (fields[1] == "go" && field_count == 2) {
-        technology_count++
-        technology_is_runtime[technology_count] = 1
-        technology_version[technology_count] = fields[2]
-    } else if (fields[1] == "require" || fields[1] == "replace") {
+    if (fields[1] == "go" && field_count == 2) go_directive_version = fields[2]
+    else if (fields[1] == "toolchain" && field_count == 2 && fields[2] ~ /^go[0-9]+(\.[0-9]+)*$/) toolchain_version = substr(fields[2], 3)
+    else if (fields[1] == "require" || fields[1] == "replace") {
         if (field_count == 2 && fields[2] == "(") current_block = fields[1]
         else if (fields[1] == "require") remember_requirement(2, field_count, comment)
         else remember_replacement(2, field_count)
     }
 }
 END {
+    if (toolchain_version != "") emit_node("runtime", "runtime", "go", toolchain_version, "", "")
+    else if (go_directive_version != "") emit_node("runtime", "runtime", "go", go_directive_version, "", "")
     for (position = 1; position <= technology_count; position++) {
-        if (technology_is_runtime[position]) {
-            emit_node("runtime", "runtime", "go", technology_version[position], "", "")
-            continue
-        }
         emit_resolved_module(technology_module[position], technology_version[position], technology_direct[position])
     }
 }
@@ -4456,6 +4482,805 @@ gradle_scan_all() {
     KASPER_SKIPPED_FILES="$2" run_graph_awk "" "$GRADLE_SCAN_PROGRAM" "$1"
 }
 
+container_detect() {
+    awk '
+        {
+            segment_count = split($0, segments, "/")
+            name = segments[segment_count]
+            if (name ~ /\.dockerignore$/) next
+            if (name ~ /^(Dockerfile|Containerfile)(\..+)?$/ || name ~ /.\.[Dd]ockerfile$/ || name ~ /^(docker-)?compose([.-][^\/]*)?\.ya?ml$/) print
+        }
+    '
+}
+
+image_reference_library() {
+    cat <<'AWK'
+BEGIN {
+    UNRESOLVED = sprintf("%c", 1)
+}
+function clear_variables(   name) {
+    for (name in variable_value) delete variable_value[name]
+}
+function expand_variables(text, style,   result, position, character, following, in_double_quotes, closing) {
+    result = ""
+    position = 1
+    in_double_quotes = 0
+    while (position <= length(text)) {
+        character = substr(text, position, 1)
+        if (style == "dockerfile" && character == DOCKERFILE_ESCAPE) {
+            following = substr(text, position + 1, 1)
+            if (!in_double_quotes || following == "\"" || following == "$" || following == DOCKERFILE_ESCAPE) result = result following
+            else result = result character following
+            position += 2
+        } else if (style == "dockerfile" && character == "\047" && !in_double_quotes) {
+            closing = index(substr(text, position + 1), "\047")
+            if (!closing) return result substr(text, position + 1)
+            result = result substr(text, position + 1, closing - 1)
+            position += closing + 1
+        } else if (style == "dockerfile" && character == "\"") {
+            in_double_quotes = !in_double_quotes
+            position++
+        } else if (character == "$") {
+            result = result expand_reference(text, position, style)
+            position = reference_end
+        } else {
+            result = result character
+            position++
+        }
+    }
+    return result
+}
+function expand_reference(text, start, style,   rest, name, depth, position, character, finish, body, is_set, value, operator, expanded) {
+    rest = substr(text, start + 1)
+    if (style == "compose" && substr(rest, 1, 1) == "$") {
+        reference_end = start + 2
+        return "$"
+    }
+    if (match(rest, /^[A-Za-z_][A-Za-z0-9_]*/)) {
+        name = substr(rest, 1, RLENGTH)
+        reference_end = start + 1 + RLENGTH
+        return (name in variable_value) ? variable_value[name] : UNRESOLVED
+    }
+    if (substr(rest, 1, 1) != "{") {
+        reference_end = start + 1
+        return "$"
+    }
+    depth = 1
+    for (position = 2; position <= length(rest); position++) {
+        character = substr(rest, position, 1)
+        if (character == "{") depth++
+        else if (character == "}") {
+            depth--
+            if (!depth) break
+        }
+    }
+    if (depth) {
+        reference_end = length(text) + 1
+        return UNRESOLVED
+    }
+    finish = start + 1 + position
+    body = substr(rest, 2, position - 2)
+    reference_end = finish
+    if (!match(body, /^[A-Za-z_][A-Za-z0-9_]*/)) return UNRESOLVED
+    name = substr(body, 1, RLENGTH)
+    body = substr(body, RLENGTH + 1)
+    is_set = (name in variable_value)
+    value = is_set ? variable_value[name] : ""
+    if (body == "") return is_set ? value : UNRESOLVED
+    if (!match(body, /^:?[-+?]/)) return UNRESOLVED
+    operator = substr(body, RLENGTH, 1)
+    if (RLENGTH == 2) is_set = is_set && value != ""
+    body = substr(body, RLENGTH + 1)
+    if (operator == "?") return is_set ? value : UNRESOLVED
+    if (operator == "-" && is_set) return value
+    if (operator == "+" && !is_set) return ""
+    expanded = expand_variables(body, style)
+    reference_end = finish
+    return expanded
+}
+function report_image_reference(reference,   at, digest, has_digest, slash_at, position, name, tag, version) {
+    if (reference == "") return
+    at = index(reference, "@")
+    has_digest = at > 0
+    digest = has_digest ? substr(reference, at + 1) : ""
+    if (has_digest) reference = substr(reference, 1, at - 1)
+    slash_at = 0
+    for (position = length(reference); position > 0; position--) {
+        if (substr(reference, position, 1) == "/") {
+            slash_at = position
+            break
+        }
+    }
+    name = reference
+    tag = ""
+    at = index(substr(reference, slash_at + 1), ":")
+    if (at) {
+        name = substr(reference, 1, slash_at + at - 1)
+        tag = substr(reference, slash_at + at + 1)
+        if (tag == "") return
+    }
+    if (index(name, UNRESOLVED)) return
+    name = tolower(name)
+    if (name !~ /^[a-z0-9]+([._-]+[a-z0-9]+)*(:[0-9]+)?(\/[a-z0-9]+([._-]+[a-z0-9]+)*)*$/) return
+    if (has_digest && !index(digest, UNRESOLVED) && digest !~ /^[a-z0-9]+([+._-][a-z0-9]+)*:[A-Za-z0-9=_-]+$/) return
+    if (index(tag, UNRESOLVED)) version = ""
+    else if (tag != "") {
+        if (tag !~ /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/ || length(tag) > 128) return
+        version = tag
+    } else version = has_digest ? "" : "latest"
+    sub(/^(docker\.io|index\.docker\.io|registry-1\.docker\.io)\//, "", name)
+    if (name ~ /^library\/[^\/]+$/) name = substr(name, 9)
+    if (name == "scratch") return
+    emit_node("container-image", "docker", name, version, "", "true")
+}
+AWK
+}
+
+container_scan_program() {
+    cat <<'AWK'
+BEGIN {
+    FS = "\t"
+    SKIPPED_FILES = ENVIRON["KASPER_SKIPPED_FILES"]
+}
+{
+    file_count++
+    file_path[file_count] = $1
+    file_data[file_count] = $2
+}
+END {
+    if (failed) exit 1
+    for (file = 1; file <= file_count; file++) {
+        SCAN_SOURCE = file_path[file]
+        file_name = file_path[file]
+        sub(/.*\//, "", file_name)
+        if (file_name ~ /^(docker-)?compose([.-][^\/]*)?\.ya?ml$/) read_compose_file(file)
+        else read_dockerfile(file)
+    }
+}
+function skip_file(file, message) {
+    print tsv_safe(file_path[file]) "\t" tsv_safe(message) > SKIPPED_FILES
+}
+function read_dockerfile(file,   line, status, instruction, continuing, reading_directives, trimmed, candidate, position, alias_name) {
+    clear_variables()
+    for (alias_name in stage_alias) delete stage_alias[alias_name]
+    DOCKERFILE_ESCAPE = "\\"
+    dockerfile_seen_from = 0
+    copy_source_count = 0
+    heredoc_count = 0
+    heredoc_next = 1
+    reading_directives = 1
+    continuing = 0
+    instruction = ""
+    while ((status = (getline line < file_data[file])) > 0) {
+        sub(/\r$/, "", line)
+        if (heredoc_next <= heredoc_count) {
+            candidate = line
+            if (heredoc_strips_tabs[heredoc_next]) sub(/^\t+/, "", candidate)
+            if (candidate == heredoc_word[heredoc_next]) heredoc_next++
+            continue
+        }
+        if (reading_directives) {
+            if (line ~ /^#[ \t]*[A-Za-z][A-Za-z0-9]*[ \t]*=/) {
+                read_parser_directive(line)
+                continue
+            }
+            reading_directives = 0
+        }
+        if (line ~ /^[ \t]*#/ || line ~ /^[ \t]*$/) continue
+        instruction = continuing ? instruction line : line
+        trimmed = instruction
+        sub(/[ \t]+$/, "", trimmed)
+        if (substr(trimmed, length(trimmed), 1) == DOCKERFILE_ESCAPE) {
+            instruction = substr(trimmed, 1, length(trimmed) - 1)
+            continuing = 1
+            continue
+        }
+        continuing = 0
+        read_dockerfile_instruction(instruction)
+    }
+    close(file_data[file])
+    if (status < 0) {
+        skip_file(file, "cannot read the file")
+        return
+    }
+    if (continuing) read_dockerfile_instruction(instruction)
+    for (position = 1; position <= copy_source_count; position++) {
+        if (!(tolower(copy_source[position]) in stage_alias)) report_image_reference(expand_variables(copy_source[position], "dockerfile"))
+    }
+}
+function read_parser_directive(line,   name, value) {
+    sub(/^#[ \t]*/, "", line)
+    name = line
+    sub(/[ \t]*=.*/, "", name)
+    value = line
+    sub(/^[^=]*=/, "", value)
+    value = trim(value)
+    if (tolower(name) == "escape" && (value == "`" || value == "\\")) DOCKERFILE_ESCAPE = value
+}
+function read_dockerfile_instruction(text,   keyword, rest) {
+    sub(/^[ \t]+/, "", text)
+    match(text, /^[^ \t]+/)
+    keyword = toupper(substr(text, 1, RLENGTH))
+    rest = substr(text, RLENGTH + 1)
+    if (keyword == "ARG" && !dockerfile_seen_from) read_global_arguments(rest)
+    else if (keyword == "FROM") read_from_instruction(rest)
+    else if (keyword == "COPY") read_copy_instruction(rest)
+    if (keyword == "RUN" || keyword == "COPY" || keyword == "ADD") remember_heredocs(rest)
+}
+function read_global_arguments(text,   word_count, position, word, equals_at) {
+    word_count = split_shell_words(text)
+    for (position = 1; position <= word_count; position++) {
+        word = shell_word[position]
+        equals_at = index(word, "=")
+        if (!equals_at) {
+            delete variable_value[word]
+            continue
+        }
+        variable_value[substr(word, 1, equals_at - 1)] = expand_variables(substr(word, equals_at + 1), "dockerfile")
+    }
+}
+function split_shell_words(text,   count, position, character, word, quote, in_word) {
+    count = 0
+    word = ""
+    quote = ""
+    in_word = 0
+    for (position = 1; position <= length(text); position++) {
+        character = substr(text, position, 1)
+        if (quote == "" && (character == " " || character == "\t")) {
+            if (in_word) shell_word[++count] = word
+            word = ""
+            in_word = 0
+            continue
+        }
+        in_word = 1
+        word = word character
+        if (character == DOCKERFILE_ESCAPE && quote != "\047" && position < length(text)) {
+            word = word substr(text, ++position, 1)
+            continue
+        }
+        if (quote == "" && (character == "\"" || character == "\047")) quote = character
+        else if (character == quote) quote = ""
+    }
+    if (in_word) shell_word[++count] = word
+    return count
+}
+function read_from_instruction(text,   words, word_count, first, argument_count, reference) {
+    dockerfile_seen_from = 1
+    word_count = split(text, words, " ")
+    first = 1
+    while (first <= word_count && substr(words[first], 1, 2) == "--") first++
+    argument_count = word_count - first + 1
+    if (argument_count != 1 && !(argument_count == 3 && toupper(words[first + 1]) == "AS")) return
+    reference = expand_variables(words[first], "dockerfile")
+    if (index(reference, UNRESOLVED) || !(tolower(reference) in stage_alias)) report_image_reference(reference)
+    if (argument_count == 3) stage_alias[tolower(words[first + 2])] = 1
+}
+function read_copy_instruction(text,   words, word_count, position, source) {
+    word_count = split(text, words, " ")
+    for (position = 1; position <= word_count && substr(words[position], 1, 2) == "--"; position++) {
+        if (substr(words[position], 1, 7) != "--from=") continue
+        source = substr(words[position], 8)
+        if (source == "" || index(source, "$") || source ~ /^[0-9]+$/) continue
+        copy_source[++copy_source_count] = source
+    }
+}
+function remember_heredocs(text,   words, word_count, position, word, strips_tabs) {
+    heredoc_count = 0
+    heredoc_next = 1
+    word_count = split(text, words, " ")
+    for (position = 1; position <= word_count; position++) {
+        word = words[position]
+        if (word !~ /^[0-9]*<<[^<]*$/) continue
+        sub(/^[0-9]*<</, "", word)
+        strips_tabs = substr(word, 1, 1) == "-"
+        if (strips_tabs) word = substr(word, 2)
+        gsub(/["\047]/, "", word)
+        if (word == "") continue
+        heredoc_word[++heredoc_count] = word
+        heredoc_strips_tabs[heredoc_count] = strips_tabs
+    }
+}
+function read_compose_file(file,   line, status, indent, content, skip_mode, skip_indent, flow_depth, quote_character, position, image) {
+    compose_depth = 0
+    compose_service_count = 0
+    skip_mode = ""
+    while ((status = (getline line < file_data[file])) > 0) {
+        sub(/\r$/, "", line)
+        match(line, /^ */)
+        indent = RLENGTH
+        content = substr(line, indent + 1)
+        if (skip_mode == "block") {
+            if (content == "" || indent > skip_indent) continue
+            skip_mode = ""
+        } else if (skip_mode == "flow") {
+            flow_depth += yaml_flow_depth_change(line)
+            if (flow_depth <= 0) skip_mode = ""
+            continue
+        } else if (skip_mode == "quote") {
+            if (yaml_closing_quote(line, 1, quote_character)) skip_mode = ""
+            continue
+        }
+        if (content == "" || content ~ /^#/ || substr(content, 1, 1) == "\t" || line ~ /^(---|\.\.\.)([ \t]|$)/ || line ~ /^%/) continue
+        read_compose_line(file, indent, content)
+        if (compose_value_kind == "block") {
+            skip_mode = "block"
+            skip_indent = compose_line_indent
+        } else if (compose_value_kind == "flow_open") {
+            skip_mode = "flow"
+            flow_depth = compose_flow_depth
+        } else if (compose_value_kind == "quote_open") {
+            skip_mode = "quote"
+            quote_character = compose_quote_character
+        }
+    }
+    close(file_data[file])
+    if (status < 0) {
+        skip_file(file, "cannot read the file")
+        return
+    }
+    for (position = 1; position <= compose_service_count; position++) {
+        image = compose_image_of(file, compose_service[position], 0)
+        if (image == "") continue
+        clear_variables()
+        report_image_reference(expand_variables(image, "compose"))
+    }
+}
+function read_compose_line(file, indent, content,   rest, parent_kind, parent_entity, kind, entity, key, anchor) {
+    compose_value_kind = ""
+    while (content ~ /^-([ \t]|$)/) {
+        pop_compose_entries(indent)
+        push_compose_entry(indent, "sequence", 0)
+        rest = substr(content, 2)
+        match(rest, /^[ \t]*/)
+        indent += 1 + RLENGTH
+        content = substr(rest, RLENGTH + 1)
+        if (content == "" || content ~ /^#/) return
+    }
+    compose_line_indent = indent
+    if (!split_yaml_key(content)) {
+        read_yaml_value(content)
+        return
+    }
+    key = yaml_key
+    read_yaml_value(yaml_value)
+    pop_compose_entries(indent)
+    parent_kind = compose_depth ? compose_kind[compose_depth] : "root"
+    parent_entity = compose_depth ? compose_entity[compose_depth] : 0
+    kind = "other"
+    entity = 0
+    if (parent_kind == "root" && key == "services") kind = "services"
+    else if (parent_kind == "services") {
+        kind = "service"
+        entity = ++compose_entity_count
+        compose_service[++compose_service_count] = entity
+    }
+    anchor = yaml_anchor
+    if (anchor != "" && (compose_value_kind == "empty" || compose_value_kind == "flow") && (kind == "other" || kind == "service")) {
+        if (!entity) {
+            entity = ++compose_entity_count
+            kind = "anchor"
+        }
+        compose_anchor_entity[file, anchor] = entity
+    }
+    if (anchor != "" && compose_value_kind == "scalar") compose_anchor_scalar[file, anchor] = yaml_scalar
+    if (parent_kind == "service" || parent_kind == "anchor") remember_compose_field(parent_entity, key)
+    if (kind == "service" && compose_value_kind == "alias") add_compose_merge(entity, yaml_alias)
+    if (entity && compose_value_kind == "flow" && substr(yaml_flow_text, 1, 1) == "{") read_compose_flow_mapping(entity, yaml_flow_text)
+    push_compose_entry(indent, kind, entity)
+}
+function pop_compose_entries(indent) {
+    while (compose_depth && compose_indent[compose_depth] >= indent) compose_depth--
+}
+function push_compose_entry(indent, kind, entity) {
+    compose_depth++
+    compose_indent[compose_depth] = indent
+    compose_kind[compose_depth] = kind
+    compose_entity[compose_depth] = entity
+}
+function remember_compose_field(entity, key,   alias_count, aliases, position) {
+    if (key == "image") {
+        if (compose_value_kind == "scalar" || compose_value_kind == "empty") compose_image[entity] = yaml_scalar
+        else if (compose_value_kind == "alias") compose_image_alias[entity] = yaml_alias
+    } else if (key == "<<") {
+        if (compose_value_kind == "alias") add_compose_merge(entity, yaml_alias)
+        else if (compose_value_kind == "flow" && substr(yaml_flow_text, 1, 1) == "[") {
+            alias_count = split(substr(yaml_flow_text, 2, length(yaml_flow_text) - 2), aliases, ",")
+            for (position = 1; position <= alias_count; position++) {
+                aliases[position] = trim(aliases[position])
+                if (aliases[position] ~ /^\*[^ \t]+$/) add_compose_merge(entity, substr(aliases[position], 2))
+            }
+        }
+    }
+}
+function add_compose_merge(entity, alias_name) {
+    compose_merge[entity, ++compose_merge_count[entity]] = alias_name
+}
+function read_compose_flow_mapping(entity, text,   inner, items, item_count, position, item) {
+    inner = substr(text, 2, length(text) - 2)
+    item_count = split_yaml_flow_items(inner, items)
+    for (position = 1; position <= item_count; position++) {
+        item = trim(items[position])
+        if (!split_yaml_key(item)) continue
+        read_yaml_value(yaml_value)
+        remember_compose_field(entity, yaml_key)
+    }
+}
+function split_yaml_flow_items(text, items,   count, position, character, depth, quote, start) {
+    count = 0
+    depth = 0
+    quote = ""
+    start = 1
+    for (position = 1; position <= length(text); position++) {
+        character = substr(text, position, 1)
+        if (quote != "") {
+            if (character == quote) quote = ""
+            else if (character == "\\" && quote == "\"") position++
+            continue
+        }
+        if (character == "\"" || character == "\047") quote = character
+        else if (character == "[" || character == "{") depth++
+        else if (character == "]" || character == "}") depth--
+        else if (character == "," && !depth) {
+            items[++count] = substr(text, start, position - start)
+            start = position + 1
+        }
+    }
+    items[++count] = substr(text, start)
+    return count
+}
+function compose_image_of(file, entity, depth,   position, alias_name, found) {
+    if (depth > 20) return ""
+    if (entity in compose_image) return compose_image[entity]
+    if (entity in compose_image_alias) {
+        alias_name = compose_image_alias[entity]
+        return ((file, alias_name) in compose_anchor_scalar) ? compose_anchor_scalar[file, alias_name] : ""
+    }
+    for (position = 1; position <= compose_merge_count[entity]; position++) {
+        alias_name = compose_merge[entity, position]
+        if (!((file, alias_name) in compose_anchor_entity)) continue
+        found = compose_image_of(file, compose_anchor_entity[file, alias_name], depth + 1)
+        if (found != "") return found
+    }
+    return ""
+}
+function split_yaml_key(text,   closing) {
+    yaml_key = ""
+    yaml_value = ""
+    if (substr(text, 1, 1) == "\"" || substr(text, 1, 1) == "\047") {
+        closing = yaml_closing_quote(text, 2, substr(text, 1, 1))
+        if (!closing || substr(text, closing + 1) !~ /^[ \t]*:([ \t]|$)/) return 0
+        yaml_key = yaml_unquote(substr(text, 1, closing))
+        yaml_value = substr(text, closing + 1)
+        sub(/^[ \t]*:/, "", yaml_value)
+    } else {
+        if (index("[]{}&*!|>%@`?#,", substr(text, 1, 1))) return 0
+        if (!match(text, /:([ \t]|$)/)) return 0
+        yaml_key = trim(substr(text, 1, RSTART - 1))
+        yaml_value = substr(text, RSTART + 1)
+    }
+    yaml_value = trim(yaml_value)
+    return 1
+}
+function yaml_closing_quote(text, from, quote,   position, character) {
+    for (position = from; position <= length(text); position++) {
+        character = substr(text, position, 1)
+        if (quote == "\"" && character == "\\") position++
+        else if (character == quote) {
+            if (quote == "\047" && substr(text, position + 1, 1) == "\047") position++
+            else return position
+        }
+    }
+    return 0
+}
+function yaml_unquote(text,   inner) {
+    inner = substr(text, 2, length(text) - 2)
+    if (substr(text, 1, 1) == "\"") return json_unescape(inner)
+    gsub(/\047\047/, "\047", inner)
+    return inner
+}
+function yaml_flow_depth_change(text,   change, position, character, quote) {
+    change = 0
+    quote = ""
+    for (position = 1; position <= length(text); position++) {
+        character = substr(text, position, 1)
+        if (quote != "") {
+            if (character == quote) quote = ""
+            else if (character == "\\" && quote == "\"") position++
+            continue
+        }
+        if (character == "#" && (position == 1 || substr(text, position - 1, 1) ~ /[ \t]/)) break
+        if (character == "\"" || character == "\047") quote = character
+        else if (character == "[" || character == "{") change++
+        else if (character == "]" || character == "}") change--
+    }
+    return change
+}
+function read_yaml_value(text,   closing, first) {
+    yaml_anchor = ""
+    yaml_alias = ""
+    yaml_scalar = ""
+    yaml_flow_text = ""
+    while (1) {
+        if (match(text, /^&[^ \t]+/)) {
+            yaml_anchor = substr(text, 2, RLENGTH - 1)
+            text = trim(substr(text, RLENGTH + 1))
+        } else if (match(text, /^![^ \t]*/)) text = trim(substr(text, RLENGTH + 1))
+        else break
+    }
+    first = substr(text, 1, 1)
+    if (text == "" || first == "#") compose_value_kind = "empty"
+    else if (first == "*") {
+        compose_value_kind = "alias"
+        match(text, /^\*[A-Za-z0-9_.-]+/)
+        yaml_alias = substr(text, 2, RLENGTH - 1)
+    } else if (first == "|" || first == ">") compose_value_kind = "block"
+    else if (first == "[" || first == "{") {
+        compose_flow_depth = yaml_flow_depth_change(text)
+        compose_value_kind = compose_flow_depth > 0 ? "flow_open" : "flow"
+        yaml_flow_text = text
+        sub(/[ \t]+#.*$/, "", yaml_flow_text)
+    } else if (first == "\"" || first == "\047") {
+        closing = yaml_closing_quote(text, 2, first)
+        if (!closing) {
+            compose_value_kind = "quote_open"
+            compose_quote_character = first
+        } else {
+            compose_value_kind = "scalar"
+            yaml_scalar = yaml_unquote(substr(text, 1, closing))
+        }
+    } else {
+        compose_value_kind = "scalar"
+        sub(/[ \t]+#.*$/, "", text)
+        yaml_scalar = trim(text)
+        if (yaml_scalar == "~" || yaml_scalar == "null" || yaml_scalar == "Null" || yaml_scalar == "NULL") yaml_scalar = ""
+    }
+}
+AWK
+}
+
+container_scan_all() {
+    KASPER_SKIPPED_FILES="$2" run_graph_awk "" "$CONTAINER_SCAN_PROGRAM" "$1"
+}
+
+runtime_detect() {
+    awk '
+        {
+            segment_count = split($0, segments, "/")
+            name = segments[segment_count]
+            directory = substr($0, 1, length($0) - length(name))
+            if (name ~ /^(\.nvmrc|\.node-version|\.ruby-version|\.java-version|\.go-version|\.terraform-version|\.tool-versions|\.sdkmanrc|\.?mise\.toml|rust-toolchain|rust-toolchain\.toml)$/) print
+            else if (name == "package.json") {
+                package_json_path[++package_json_count] = $0
+                package_json_directory[package_json_count] = directory
+            } else if (name ~ /^(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?)$/) lockfile_directory[directory] = 1
+        }
+        END {
+            for (position = 1; position <= package_json_count; position++) {
+                if (package_json_directory[position] in lockfile_directory) print package_json_path[position]
+            }
+        }
+    '
+}
+
+runtime_version_library() {
+    cat <<'AWK'
+function tool_product(tool) {
+    if (tool == "nodejs" || tool == "node") return "nodejs"
+    if (tool == "golang" || tool == "go") return "go"
+    if (tool == "dotnet" || tool == "dotnet-core") return "dotnet"
+    if (tool == "maven") return "apache-maven"
+    if (tool ~ /^(python|ruby|java|terraform|deno|bun|elixir|erlang|php|rust|kotlin|gradle)$/) return tool
+    return ""
+}
+function emit_runtime_version(product, version) {
+    version = trim(version)
+    if (product == "java") {
+        sub(/^([A-Za-z][A-Za-z0-9]*-)+/, "", version)
+        sub(/\+.*$/, "", version)
+        if (version ~ /^1\.[0-9]/) version = substr(version, 3)
+    } else if (product == "ruby") sub(/^ruby-/, "", version)
+    else if (product == "elixir") sub(/-otp-[0-9]+$/, "", version)
+    if (version ~ /^v[0-9]/) version = substr(version, 2)
+    if (product == "" || version !~ /^[0-9]+(\.[0-9]+)*$/) return
+    emit_node("runtime", "runtime", product, version, "", "")
+}
+AWK
+}
+
+runtime_scan_program() {
+    cat <<'AWK'
+BEGIN {
+    FS = "\t"
+    SKIPPED_FILES = ENVIRON["KASPER_SKIPPED_FILES"]
+}
+{
+    file_count++
+    file_path[file_count] = $1
+    file_data[file_count] = $2
+}
+END {
+    if (failed) exit 1
+    for (file = 1; file <= file_count; file++) {
+        SCAN_SOURCE = file_path[file]
+        file_name = file_path[file]
+        sub(/.*\//, "", file_name)
+        if (file_name == ".nvmrc" || file_name == ".node-version") read_version_file(file, "nodejs")
+        else if (file_name == ".ruby-version") read_version_file(file, "ruby")
+        else if (file_name == ".java-version") read_version_file(file, "java")
+        else if (file_name == ".go-version") read_version_file(file, "go")
+        else if (file_name == ".terraform-version") read_version_file(file, "terraform")
+        else if (file_name == ".tool-versions") read_tool_versions(file)
+        else if (file_name == ".sdkmanrc") read_sdkmanrc(file)
+        else if (file_name == "mise.toml" || file_name == ".mise.toml") read_mise_toml(file)
+        else if (file_name == "rust-toolchain.toml") read_rust_toolchain_toml(file)
+        else if (file_name == "rust-toolchain") read_rust_toolchain(file)
+    }
+}
+function skip_file(file, message) {
+    print tsv_safe(file_path[file]) "\t" tsv_safe(message) > SKIPPED_FILES
+}
+function first_version_line(file,   line, status) {
+    first_line_found = ""
+    while ((status = (getline line < file_data[file])) > 0) {
+        sub(/[ \t]+#.*$/, "", line)
+        line = trim(line)
+        if (line == "" || substr(line, 1, 1) == "#") continue
+        first_line_found = line
+        break
+    }
+    close(file_data[file])
+    if (status < 0) {
+        skip_file(file, "cannot read the file")
+        return 0
+    }
+    return 1
+}
+function read_version_file(file, product) {
+    if (first_version_line(file)) emit_runtime_version(product, first_line_found)
+}
+function read_tool_versions(file,   line, status, fields, field_count, product, seen_product) {
+    while ((status = (getline line < file_data[file])) > 0) {
+        sub(/#.*$/, "", line)
+        field_count = split(line, fields, " ")
+        if (field_count < 2) continue
+        product = tool_product(fields[1])
+        if (product == "" || (product in seen_product)) continue
+        seen_product[product] = 1
+        emit_runtime_version(product, fields[2])
+    }
+    close(file_data[file])
+    if (status < 0) skip_file(file, "cannot read the file")
+}
+function read_sdkmanrc(file,   line, status, equals_at, candidate, version) {
+    while ((status = (getline line < file_data[file])) > 0) {
+        line = trim(line)
+        equals_at = index(line, "=")
+        if (substr(line, 1, 1) == "#" || !equals_at) continue
+        candidate = trim(substr(line, 1, equals_at - 1))
+        version = trim(substr(line, equals_at + 1))
+        if (candidate == "java") {
+            sub(/-.*$/, "", version)
+            emit_runtime_version("java", version)
+        } else if (candidate == "gradle" || candidate == "kotlin") emit_runtime_version(candidate, version)
+        else if (candidate == "maven") emit_runtime_version("apache-maven", version)
+    }
+    close(file_data[file])
+    if (status < 0) skip_file(file, "cannot read the file")
+}
+function read_toml_file(file,   problem) {
+    problem = toml_read(file, file_data[file])
+    if (problem == "") return 1
+    skip_file(file, problem)
+    return 0
+}
+function read_mise_toml(file,   tools, position, tool, entry, product) {
+    if (!read_toml_file(file)) return
+    tools = "tools"
+    if (!toml_is_type(file, tools, "table")) return
+    for (position = 1; position <= toml_child_count[file, tools]; position++) {
+        tool = toml_child[file, tools, position]
+        product = tool_product(tool)
+        if (product == "") continue
+        entry = toml_join(tools, tool)
+        if (toml_is_type(file, entry, "array")) entry = toml_join(entry, 1)
+        if (toml_is_type(file, entry, "table")) entry = entry KEY_SEPARATOR "version"
+        if (toml_is_type(file, entry, "string")) emit_runtime_version(product, toml_value[file, entry])
+    }
+}
+function read_rust_toolchain_toml(file) {
+    if (read_toml_file(file)) emit_runtime_version("rust", toml_string(file, "toolchain" KEY_SEPARATOR "channel"))
+}
+function read_rust_toolchain(file,   line, status, is_toml) {
+    is_toml = 0
+    while ((status = (getline line < file_data[file])) > 0) {
+        if (line ~ /^[ \t]*\[/) is_toml = 1
+    }
+    close(file_data[file])
+    if (status < 0) {
+        skip_file(file, "cannot read the file")
+        return
+    }
+    if (is_toml) read_rust_toolchain_toml(file)
+    else read_version_file(file, "rust")
+}
+AWK
+}
+
+runtime_package_json_program() {
+    cat <<'AWK'
+BEGIN {
+    SKIPPED_FILES = ENVIRON["KASPER_SKIPPED_FILES"]
+    package_json_list = ENVIRON["KASPER_PACKAGE_JSON_LIST"]
+    RS = "\n"
+    while ((getline package_json_entry < package_json_list) > 0) {
+        split(package_json_entry, package_json_fields, "\t")
+        package_json_path[package_json_fields[2]] = package_json_fields[1]
+    }
+    close(package_json_list)
+    RS = ","
+}
+function json_file_started(name) {
+    SCAN_SOURCE = package_json_path[name]
+    engines_node = ""
+    volta_node = ""
+}
+function json_file_invalid(message) {
+    print tsv_safe(SCAN_SOURCE) "\t" tsv_safe(message) > SKIPPED_FILES
+    json_file_abandoned = 1
+}
+function json_file_finished() {
+    if (engines_node != "") emit_runtime_version("nodejs", engines_node)
+    if (volta_node != "") emit_runtime_version("nodejs", volta_node)
+}
+function json_input_finished() {
+}
+function json_container_opened(role) {
+}
+function json_key_read(role, key) {
+}
+function json_child_role(parent, type,   key) {
+    key = container_key[parent]
+    if (container_role[parent] == "root" && type == "object" && (key == "engines" || key == "volta")) return key
+    return "ignored"
+}
+function json_scalar_read(parent, type, value) {
+    if (type != "string" || container_key[parent] != "node") return
+    if (container_role[parent] == "engines") engines_node = value
+    else if (container_role[parent] == "volta") volta_node = value
+}
+AWK
+}
+
+runtime_scan_all() {
+    local list=$1 skipped=$2 path file
+    : >"$WORK_DIR/runtime-files"
+    : >"$WORK_DIR/runtime-package-json"
+    : >"$WORK_DIR/runtime-skipped"
+    : >"$WORK_DIR/runtime-package-json-skipped"
+    set --
+    while IFS=$TAB read -r path file; do
+        case $path in
+            package.json | */package.json)
+                if [ -s "$file" ]; then
+                    printf '%s\t%s\n' "$path" "$file" >>"$WORK_DIR/runtime-package-json"
+                    set -- "$@" "$file"
+                else
+                    printf '%s\tinvalid JSON: the file is empty\n' "$path" >>"$skipped"
+                fi
+                ;;
+            *) printf '%s\t%s\n' "$path" "$file" >>"$WORK_DIR/runtime-files" ;;
+        esac
+    done <"$list"
+    if [ -s "$WORK_DIR/runtime-files" ]; then
+        KASPER_SKIPPED_FILES="$WORK_DIR/runtime-skipped" run_graph_awk "" "$RUNTIME_SCAN_PROGRAM" "$WORK_DIR/runtime-files" || return 1
+    fi
+    if [ "$#" -gt 0 ]; then
+        KASPER_SKIPPED_FILES="$WORK_DIR/runtime-package-json-skipped" KASPER_PACKAGE_JSON_LIST="$WORK_DIR/runtime-package-json" \
+            run_graph_awk "" "$RUNTIME_PACKAGE_JSON_PROGRAM" "$@" || return 1
+    fi
+    cat "$WORK_DIR/runtime-skipped" "$WORK_DIR/runtime-package-json-skipped" >>"$skipped"
+}
+
 commit_file_index_program() {
     cat <<'AWK'
 BEGIN {
@@ -4651,8 +5476,9 @@ scan_ecosystems_at_once() {
 }
 
 load_awk_programs() {
-    local json_reader_library npm_package_library toml_reader_library python_package_library
+    local json_reader_library npm_package_library toml_reader_library python_package_library runtime_version_library
     AWK_GRAPH_LIBRARY=$(awk_graph_library)
+    runtime_version_library=$(runtime_version_library)
     json_reader_library=$(awk_json_reader_library)
     toml_reader_library=$(awk_toml_reader_library)
     python_package_library=$(python_package_library)
@@ -4686,6 +5512,14 @@ $(pipenv_lockfile_program)"
     MAVEN_SCAN_PROGRAM=$(maven_scan_program)
     GRADLE_SCAN_PROGRAM="$toml_reader_library
 $(gradle_scan_program)"
+    CONTAINER_SCAN_PROGRAM="$(image_reference_library)
+$(container_scan_program)"
+    RUNTIME_SCAN_PROGRAM="$toml_reader_library
+$runtime_version_library
+$(runtime_scan_program)"
+    RUNTIME_PACKAGE_JSON_PROGRAM="$json_reader_library
+$runtime_version_library
+$(runtime_package_json_program)"
 }
 
 scan_commit() {
@@ -4759,7 +5593,7 @@ function drop_versionless_nodes_with_a_versioned_twin(   position, name_key) {
     }
     for (position = 1; position <= node_count; position++) {
         name_key = node_kind[position] "\037" node_ecosystem[position] "\037" node_name[position]
-        node_dropped[position] = (node_ecosystem[position] == "Maven" || node_ecosystem[position] == "PyPI") && node_version[position] == "" && (name_key in versioned_name)
+        node_dropped[position] = (node_ecosystem[position] == "Maven" || node_ecosystem[position] == "PyPI" || node_ecosystem[position] == "docker") && node_version[position] == "" && (name_key in versioned_name)
     }
 }
 function merge_direct(first, second) {

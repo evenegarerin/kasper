@@ -1,0 +1,6 @@
+# SDKMAN! environment
+java=21.0.1-tem
+gradle=8.5
+maven=3.9.6
+kotlin=1.9.22
+scala=3.3.1

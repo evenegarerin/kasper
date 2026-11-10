@@ -1,0 +1,1 @@
+{"name": "app", "engines": {"node": ">=18"}, "volta": {"node": "18.19.0", "extends": "../package.json"}}

@@ -1,0 +1,5 @@
+nodejs lts
+python 3.12-dev
+java openjdk-21-ea
+golang ref:master
+ruby path:/opt/ruby

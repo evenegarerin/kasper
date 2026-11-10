@@ -1,0 +1,41 @@
+version: "3.9"
+x-base: &base
+  image: ghcr.io/acme/base:${BASE_TAG:-3.1}
+  restart: always
+x-worker-image: &worker-image "acme/worker:2.0"
+
+services:
+  db:
+    image: "postgres:${PG_VERSION:-16.2}-alpine"   # pinned
+    environment:
+      POSTGRES_PASSWORD: example
+  cache:
+    image: redis
+  web:
+    <<: *base
+    ports:
+      - "80:80"
+  worker: { image: *worker-image, command: ["run", "--queue=default"] }
+  api:
+    build: .
+    image: ${REGISTRY}/acme/api:1.0
+  proxy:
+    image: nginx:${NGINX_TAG}
+  app:
+    image: 'localhost:5000/acme/app'
+  docs:
+    command: |
+      image: block-scalar:1
+    image: docker.io/library/httpd:2.4
+  jobs:
+    configs:
+    - source: settings
+      image: sequence-item:1
+    image: ${JOB_IMAGE:-${FALLBACK_IMAGE:-busybox:1.36}}
+  builder:
+    build:
+      context: .
+      args:
+        image: build-arg:1
+  nested-default:
+    image: $${NOT_A_VARIABLE}

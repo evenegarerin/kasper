@@ -15,5 +15,5 @@
 {"id":"pkg:pypi/requests@2.31.0","kind":"package","ecosystem":"PyPI","name":"requests","version":"2.31.0","purl":"pkg:pypi/requests@2.31.0","direct":true,"source":"requirements-dev.txt"},
 {"id":"pkg:pypi/uvicorn@0.29.0","kind":"package","ecosystem":"PyPI","name":"uvicorn","version":"0.29.0","purl":"pkg:pypi/uvicorn@0.29.0","direct":true,"source":"requirements.txt"},
 {"id":"pkg:pypi/zope-interface@6.2","kind":"package","ecosystem":"PyPI","name":"zope-interface","version":"6.2","purl":"pkg:pypi/zope-interface@6.2","direct":true,"source":"requirements.txt"},
-{"id":"runtime:go@1.22.1","kind":"runtime","ecosystem":"runtime","name":"go","version":"1.22.1","source":"services/api/go.mod"}
+{"id":"runtime:go@1.22.3","kind":"runtime","ecosystem":"runtime","name":"go","version":"1.22.3","source":"services/api/go.mod"}
 ]}

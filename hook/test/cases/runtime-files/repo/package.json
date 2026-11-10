@@ -1,0 +1,6 @@
+{
+  "name": "shop",
+  "private": true,
+  "engines": { "node": "20.11.1", "npm": "10.2.4" },
+  "volta": { "node": "v20.11.0" }
+}

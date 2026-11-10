@@ -1,0 +1,5 @@
+[tools]
+node = "lts"
+python = "3.12.x"
+go = "prefix:1.22"
+rust = ["stable"]

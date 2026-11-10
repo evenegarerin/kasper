@@ -1,0 +1,3 @@
+services:
+  x:
+    image: not-a-compose-file:1
