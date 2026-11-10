@@ -52,7 +52,7 @@ DEPENDENCIES
   shop!
 
 CHECKSUMS
-  rack (3.0.9) sha256=aaaa
+  rack (3.0.9) sha256=7af9ae8c1fa8b7e8e8e8e2a5d1fc1b7e8dbd6fd3a27b34d1b2a4e0f4a58b5f0c
 
 RUBY VERSION
    ruby 3.2.2p53

@@ -63,9 +63,11 @@ node_image="node:22.21.1-alpine3.22"
 go_image="golang:1.25.4-alpine3.22"
 maven_image="maven:3.9.11-eclipse-temurin-21-alpine"
 composer_image="composer:2.8.12"
+ruby_image="ruby:3.4.7-alpine3.22"
 python_image="kasper-hook-e2e-python:1"
 container_oracle_image="kasper-hook-e2e-container:1"
 node_oracle_image="kasper-hook-e2e-node:1"
+nuget_oracle_image="kasper-hook-e2e-nuget:1"
 portable_image="kasper-hook-portability:bash-3.2.57"
 
 # The fetched repositories and the script must not see the user's git config
@@ -118,7 +120,7 @@ while IFS=$'\t' read -r id ecosystem url sha notes; do
   fi
 done <"$e2e/corpus.tsv"
 [ "${#corpus[@]}" -gt 0 ] || {
-  say "no corpus entry matches '$filter' (use a repo id or npm, yarn, pnpm, bun, gomod, requirements, python, pipenv, maven, gradle, cargo, composer, container, runtime)"
+  say "no corpus entry matches '$filter' (use a repo id or npm, yarn, pnpm, bun, gomod, requirements, python, pipenv, maven, gradle, cargo, composer, bundler, nuget, container, runtime)"
   exit 2
 }
 
@@ -126,12 +128,13 @@ done <"$e2e/corpus.tsv"
 
 prepare_images() {
   local image
-  for image in "$node_image" "$go_image" "$maven_image" "$composer_image"; do
+  for image in "$node_image" "$go_image" "$maven_image" "$composer_image" "$ruby_image"; do
     docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
   done
   docker build -q -t "$python_image" -f "$e2e/oracle/python.Dockerfile" "$e2e/oracle" >/dev/null
   docker build -q -t "$node_oracle_image" -f "$e2e/oracle/node.Dockerfile" "$e2e/oracle" >/dev/null
   docker build -q -t "$container_oracle_image" "$e2e/oracle/container" >/dev/null
+  docker build -q -t "$nuget_oracle_image" "$e2e/oracle/nuget" >/dev/null
   if [ "$portable" = 1 ]; then
     printf 'FROM bash:3.2.57\nRUN apk add --no-cache git mawk\n' | docker build -q -t "$portable_image" - >/dev/null
   fi
@@ -140,10 +143,11 @@ prepare_images() {
 # Identifies the oracle implementation; a change invalidates cached results.
 oracle_version() {
   {
-    printf '%s\n' "$node_image" "$go_image" "$maven_image" "$composer_image"
+    printf '%s\n' "$node_image" "$go_image" "$maven_image" "$composer_image" "$ruby_image"
     docker image inspect -f '{{.Id}}' "$python_image"
     docker image inspect -f '{{.Id}}' "$node_oracle_image"
     docker image inspect -f '{{.Id}}' "$container_oracle_image"
+    docker image inspect -f '{{.Id}}' "$nuget_oracle_image"
     find "$e2e/oracle" -type f -print0 | sort -z | xargs -0 cat
   } | sha256sum | cut -c1-16
 }
@@ -170,7 +174,9 @@ check_out_manifests() { # <dir> <sha>
     'Containerfile.*' '*.Dockerfile' '*.dockerfile' 'docker-compose*.yml' 'docker-compose*.yaml' 'compose*.yml' \
     'compose*.yaml' '.nvmrc' '.node-version' '.ruby-version' '.java-version' '.go-version' '.terraform-version' \
     '.tool-versions' '.sdkmanrc' 'mise.toml' '.mise.toml' 'rust-toolchain' 'rust-toolchain.toml' 'Cargo.lock' \
-    'composer.lock' 'composer.json' </dev/null 2>/dev/null &&
+    'composer.lock' 'composer.json' 'Gemfile.lock' 'gems.locked' '*.csproj' '*.fsproj' '*.vbproj' 'packages.config' \
+    'packages.lock.json' 'packages.*.lock.json' 'global.json' 'Directory.Build.props' 'Directory.Build.targets' \
+    'Directory.Packages.props' </dev/null 2>/dev/null &&
     git -C "$1" -c advice.detachedHead=false checkout -q --detach "$2" </dev/null
 }
 
@@ -214,6 +220,10 @@ list_manifests() { # <repo dir>
         if ((part[i] in fixture_parent) && i + 1 < count && part[i + 1] == "fixtures") next
       }
       name = part[count]
+      dotnet_build_output = 0
+      for (i = 1; i < count; i++) if (part[i] == "obj" || part[i] == "bin") dotnet_build_output = 1
+      if (!dotnet_build_output && (name ~ /.\.(csproj|fsproj|vbproj)$/ || name == "packages.config")) dotnet_project_found = 1
+      if (!dotnet_build_output && (name ~ /.\.(csproj|fsproj|vbproj)$/ || name ~ /^(packages\.config|packages(\..+)?\.lock\.json|global\.json|Directory\.Build\.props|Directory\.Build\.targets|Directory\.Packages\.props)$/)) nuget_file[++nuget_count] = path
       if (tolower(name) ~ /^(\.env.*|\.npmrc|\.pypirc|\.netrc|\.git-credentials|\.dockercfg|\.htpasswd|credentials.*|secrets?(\..*)?|.*\.(pem|key|p12|pfx|jks|keystore|kdbx))$/) next
       if (name == "package-lock.json" || name == "npm-shrinkwrap.json") print "npm\t" path
       else if (name == "yarn.lock") print "yarn\t" path
@@ -230,6 +240,7 @@ list_manifests() { # <repo dir>
       else if (name == "Pipfile.lock") print "pipenv\t" path
       else if (name == "Cargo.lock") print "cargo\t" path
       else if (name == "composer.lock") print "composer\t" path
+      else if (name == "Gemfile.lock" || name == "gems.locked") print "bundler\t" path
       else if (name == "pom.xml") print "maven\t" path
       else if (name ~ /.\.gradle(\.kts)?$/ || name == "gradle.properties" || name ~ /^((buildscript|settings)-)?gradle\.lockfile$/) print "gradle\t" path
       else if (count > 1 && part[count - 1] == "gradle" && name ~ /.\.versions\.toml$/) print "gradle\t" path
@@ -241,6 +252,7 @@ list_manifests() { # <repo dir>
     }
     END {
       for (path in package_json) if (package_json[path] in lockfile_directory) print "runtime\t" path
+      if (dotnet_project_found) for (i = 1; i <= nuget_count; i++) print "nuget\t" nuget_file[i]
     }' | sort
 }
 
@@ -273,6 +285,8 @@ run_oracle() { # <ecosystem> <repo dir> <package.json list> <paths...>; records 
       ;;
     cargo) docker_run "${mounts[@]}" "$python_image" python -I /oracle/cargo-oracle.py /repo "$@" ;;
     composer) docker_run "${mounts[@]}" --entrypoint php "$composer_image" /oracle/composer-oracle.php /repo "$@" ;;
+    bundler) docker_run "${mounts[@]}" -e HOME=/tmp -w /tmp "$ruby_image" ruby /oracle/bundler-oracle.rb /repo "$@" ;;
+    nuget) docker_run --network none -v "$repo:/repo:ro" "$nuget_oracle_image" /repo "$@" ;;
     container) docker_run -v "$repo:/repo:ro" "$container_oracle_image" container-oracle /repo "$@" ;;
     runtime) docker_run "${mounts[@]}" "$python_image" python -I /oracle/runtime-oracle.py /repo "$@" ;;
   esac
@@ -292,7 +306,7 @@ expected_records() { # <id> <repo dir> <manifests file> <out dir>; writes expect
   : >"$out/expected.raw"
   : >"$out/oracle.log"
   awk -F'\t' '$1 == "package-json" { print $2 }' "$manifests" >"$out/package-json.txt"
-  for ecosystem in npm yarn pnpm bun gomod requirements python pipenv maven gradle cargo composer container runtime; do
+  for ecosystem in npm yarn pnpm bun gomod requirements python pipenv maven gradle cargo composer bundler nuget container runtime; do
     mapfile -t paths < <(awk -F'\t' -v e="$ecosystem" '$1 == e { print $2 }' "$manifests")
     [ "${#paths[@]}" -gt 0 ] || continue
     key=$( (printf '%s\n' "$id" "$(git -C "$repo" rev-parse HEAD)" "$oracle_key" "${paths[@]}" && cat "$out/package-json.txt" "$reviewed_records") | sha256sum | cut -c1-16)
@@ -318,7 +332,7 @@ expected_records() { # <id> <repo dir> <manifests file> <out dir>; writes expect
 # way the hook merges its graph: one node per kind/ecosystem/name/version,
 # direct if any manifest says so, all sources kept (comma-separated); edges
 # deduplicated, self-edges dropped (the hook never emits a node depending on
-# itself); a Maven or PyPI package without a version is dropped when the same
+# itself); a Maven, PyPI or NuGet package without a version is dropped when the same
 # package also has a version.
 merge_expected() { # <raw> <out>
   awk -F'\t' -v OFS='\t' '
@@ -338,7 +352,7 @@ merge_expected() { # <raw> <out>
       }
       for (i = 1; i <= count; i++) {
         split(order[i], f, OFS)
-        if ((f[2] == "Maven" || f[2] == "PyPI" || f[2] == "docker") && f[4] == "" && ((f[1] OFS f[2] OFS f[3]) in versioned)) continue
+        if ((f[2] == "Maven" || f[2] == "PyPI" || f[2] == "NuGet" || f[2] == "docker") && f[4] == "" && ((f[1] OFS f[2] OFS f[3]) in versioned)) continue
         print "node", order[i], direct[order[i]], sources[order[i]]
       }
       for (edge in edges) print "edge", edge

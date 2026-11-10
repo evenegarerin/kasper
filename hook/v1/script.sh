@@ -5550,16 +5550,8 @@ function evaluate_items(   position, file, event, condition, specification, ids,
             if (condition == "false") continue
             specification = expand_properties(event_value[file, event])
             if (expansion_unknown) continue
-            version = event_version[file, event]
-            if (version != "@none@") {
-                version = expand_properties(version)
-                if (expansion_unknown) version = "@unknown@"
-            }
-            version_override = event_version_override[file, event]
-            if (version_override != "@none@") {
-                version_override = expand_properties(version_override)
-                if (expansion_unknown) version_override = "@unknown@"
-            }
+            version = evaluated_metadata(event_version[file, event])
+            version_override = evaluated_metadata(event_version_override[file, event])
             if (condition == "unknown" && event_operation[file, event] != "include") {
                 if (version != "@none@") version = "@unknown@"
                 if (version_override != "@none@") version_override = "@unknown@"
@@ -5591,6 +5583,12 @@ function evaluate_items(   position, file, event, condition, specification, ids,
         }
     }
     evaluation_items_pass = 0
+}
+function evaluated_metadata(value) {
+    if (value == "@none@") return value
+    value = expand_properties(value)
+    if (expansion_unknown) return "@unknown@"
+    return trim(value) == "" ? "@none@" : value
 }
 function exact_nuget_version(version) {
     if (version == "@none@" || version == "@unknown@") return ""

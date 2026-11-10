@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <SdkAssemblyDirectory>$(NetCoreRoot)sdk/$(NETCoreSdkVersion)/</SdkAssemblyDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(SdkAssemblyDirectory)Microsoft.Build.dll" Private="false" />
+    <Reference Include="$(SdkAssemblyDirectory)Microsoft.Build.Framework.dll" Private="false" />
+    <Reference Include="$(SdkAssemblyDirectory)NuGet.ProjectModel.dll" Private="false" />
+    <Reference Include="$(SdkAssemblyDirectory)NuGet.Versioning.dll" Private="false" />
+    <Reference Include="$(SdkAssemblyDirectory)NuGet.Frameworks.dll" Private="false" />
+    <Reference Include="$(SdkAssemblyDirectory)NuGet.LibraryModel.dll" Private="false" />
+    <Reference Include="$(SdkAssemblyDirectory)NuGet.Packaging.dll" Private="false" />
+    <Reference Include="$(SdkAssemblyDirectory)NuGet.Common.dll" Private="false" />
+  </ItemGroup>
+</Project>

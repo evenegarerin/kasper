@@ -103,7 +103,7 @@ hook-test-portable:
 hook-lint:
     docker run --rm -v {{ quote(justfile_directory()) }}:/mnt:ro -w /mnt koalaman/shellcheck:v0.10.0 hook/v1/script.sh hook/release.sh hook/test/run.sh hook/e2e/run.sh
 
-# E2E: check the hook's scans of pinned real repos (hook/e2e/corpus.tsv) against npm, Go, Python, Maven, Gradle, Cargo, Composer and Docker tooling; needs network and Docker, not part of `test`; FILTER = repo id or npm|yarn|pnpm|bun|gomod|requirements|python|pipenv|maven|gradle|cargo|composer|container|runtime
+# E2E: check the hook's scans of pinned real repos (hook/e2e/corpus.tsv) against npm, Go, Python, Maven, Gradle, Cargo, Composer, Bundler, MSBuild/NuGet and Docker tooling; needs network and Docker, not part of `test`; FILTER = repo id or npm|yarn|pnpm|bun|gomod|requirements|python|pipenv|maven|gradle|cargo|composer|bundler|nuget|container|runtime
 hook-e2e FILTER="":
     hook/e2e/run.sh {{ quote(FILTER) }}
 

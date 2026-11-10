@@ -25,7 +25,7 @@ import sys
 
 from packageurl import PackageURL
 
-PURL_TYPES = {"npm": "npm", "Go": "golang", "PyPI": "pypi", "Maven": "maven", "crates.io": "cargo", "Packagist": "composer"}
+PURL_TYPES = {"npm": "npm", "Go": "golang", "PyPI": "pypi", "Maven": "maven", "crates.io": "cargo", "Packagist": "composer", "RubyGems": "gem", "NuGet": "nuget"}
 problems = []
 
 
