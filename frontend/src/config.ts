@@ -26,9 +26,7 @@ export function hookSnippet(url: string, hash: string): string {
   fi
 
   # 3. Run the script
-  bash /dev/fd/3 "$@" 3<<EOF
-$script
-EOF
+  bash <(printf '%s' "$script") "$@"
   status=$?
   if [ "$status" -ne 0 ]; then
     echo "kasper-hook: script from $url failed with exit code $status" >&2

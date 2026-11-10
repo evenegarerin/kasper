@@ -7,8 +7,8 @@
 # and runs nothing from the repository.
 #
 # Invocation: the pre-push snippet in .git/hooks/pre-push runs
-#     bash /dev/fd/3 <remote-name> <remote-url>
-# with this script fed on file descriptor 3 by a heredoc and git's pre-push
+#     bash <(printf '%s' "$script") <remote-name> <remote-url>
+# with this script fed through process substitution and git's pre-push
 # input on stdin, one line per pushed ref:
 #     <local ref> <local sha> <remote ref> <remote sha>
 #

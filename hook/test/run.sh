@@ -22,11 +22,11 @@
 # remote_url="none" adds no origin remote. script_edit (a sed expression)
 # tests a copy of the script edited with it, e.g. a detector that matches more
 # files; the expression must change the script.
-# The hook runs as the pre-push snippet runs it, `bash /dev/fd/3 <remote> <url>`
-# with the script on fd 3 from a heredoc (run_like_snippet), with fake curl and
+# The hook runs as the pre-push snippet runs it, `bash <(printf '%s' "$script") <remote> <url>`
+# under bash (run_like_snippet), with fake curl and
 # uname commands and a logging git wrapper first on PATH.
 #
-# User mode: mode="user" runs `bash /dev/fd/3 --user-mode "${user_args[@]}"`
+# User mode: mode="user" runs `bash <(...) --user-mode "${user_args[@]}"`
 # the same way instead (stdin still attached, it must stay unread) in
 # run_dir (relative to the case work dir, default repo). Its stdout is
 # compared with expected-stdout.json (the "commit" value may be written as
@@ -206,9 +206,7 @@ case_failed() {
 run_like_snippet() {
   local script
   script=$(cat "$case_script")
-  bash /dev/fd/3 "$@" 3<<EOF
-$script
-EOF
+  bash <(printf '%s' "$script") "$@"
 }
 
 run_user_mode() {

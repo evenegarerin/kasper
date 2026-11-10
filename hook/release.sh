@@ -72,7 +72,7 @@ echo "Released $version into ${script#"$root"/}"
 echo
 echo "Snippet hash: $snippet_hash"
 echo
-echo "Pre-push snippet (add to .git/hooks/pre-push after a #!/bin/sh line, and chmod +x it):"
+echo "Pre-push snippet (add to .git/hooks/pre-push after a #!/usr/bin/env bash line, and chmod +x it):"
 echo
 sed "s/@@HASH@@/$snippet_hash/; s/@@VERSION@@/$version/" <<'SNIPPET'
 (
@@ -95,9 +95,7 @@ sed "s/@@HASH@@/$snippet_hash/; s/@@VERSION@@/$version/" <<'SNIPPET'
   fi
 
   # 3. Run the script
-  bash /dev/fd/3 "$@" 3<<EOF
-$script
-EOF
+  bash <(printf '%s' "$script") "$@"
   status=$?
   if [ "$status" -ne 0 ]; then
     echo "kasper-hook: script from $url failed with exit code $status" >&2

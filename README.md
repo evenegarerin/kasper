@@ -86,9 +86,9 @@ dist/       Release output (git-ignored): dist/hook/<version>/script.sh; dist/e2
 
 `hook/v1/script.sh` is the whole client: one bash file, no binaries, no second download. The
 pre-push snippet downloads it, checks its pinned SHA-256 and runs it as
-`bash /dev/fd/3 <remote-name> <remote-url>` with the script fed on file descriptor 3 by a heredoc
-and git's pre-push input on stdin, so the script's size is not limited by the maximum length of a
-command-line argument.
+`bash <(printf '%s' "$script") <remote-name> <remote-url>`, the script fed through process
+substitution and git's pre-push input on stdin, so the script's size is not limited by the maximum
+length of a command-line argument.
 
 1. **Pushed commits.** One scan per pushed branch: every ref whose remote side is `refs/heads/*`,
    whatever the local side is (`git push origin HEAD:feature` counts). Tags, other remote refs and
@@ -205,10 +205,11 @@ caches clones under `dist/e2e-cache/` and is not part of `just test`. See `hook/
 
 ## Pre-push snippet
 
-Add this to `.git/hooks/pre-push` (make the file executable). Replace `v1` with the released hook
+Add this to `.git/hooks/pre-push` (start a new file with `#!/usr/bin/env bash`, the snippet uses
+bash's process substitution, and make the file executable). Replace `v1` with the released hook
 version and `expected_hash` with the output of `just hook-hash <version>` for that release.
 
-```sh
+```bash
 (
   url="${KASPER_URL:-https://kasper.progeek.de}/hook/v1/script.sh"
   expected_hash="<from just hook-hash>"
@@ -229,9 +230,7 @@ version and `expected_hash` with the output of `just hook-hash <version>` for th
   fi
 
   # 3. Run the script
-  bash /dev/fd/3 "$@" 3<<EOF
-$script
-EOF
+  bash <(printf '%s' "$script") "$@"
   status=$?
   if [ "$status" -ne 0 ]; then
     echo "kasper-hook: script from $url failed with exit code $status" >&2

@@ -82,7 +82,7 @@ const STEPS: Array<{ title: string; body: ReactNode }> = [
     title: 'Install the hook',
     body: (
       <>
-        Paste the snippet into <Cmd>.git/hooks/pre-push</Cmd> (start a new file with <Cmd>#!/bin/sh</Cmd>, then run{' '}
+        Paste the snippet into <Cmd>.git/hooks/pre-push</Cmd> (start a new file with <Cmd>#!/usr/bin/env bash</Cmd>, then run{' '}
         <Cmd>chmod +x .git/hooks/pre-push</Cmd>)
       </>
     ),
