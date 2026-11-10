@@ -1,5 +1,12 @@
+x-exporter:
+  &exporter
+  image: ${EXPORTER_IMAGE:-prom/node-exporter:v1.8.1}
+  restart: always
+
 services:
   db:
     image: postgres:16.2-alpine
   metrics:
     image: prom/prometheus:v2.51.0
+  node:
+    <<: *exporter

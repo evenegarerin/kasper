@@ -6,7 +6,7 @@
 // pinned golang image's toolchain, offline) and prints what the hook is
 // expected to report, as tab-separated records:
 //
-//	node  runtime  runtime  go  <go directive>  ""  <manifest>
+//	node  runtime  runtime  go  <toolchain version, else go directive>  ""  <manifest>
 //	node  package  Go  <module>  <version>  <direct>  <manifest>
 //
 // Every require is a package; `// indirect` means direct=false. Replace
@@ -22,7 +22,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 )
+
+var toolchainVersion = regexp.MustCompile(`^go([0-9]+(\.[0-9]+)*)$`)
 
 type moduleVersion struct {
 	Path    string
@@ -30,8 +33,9 @@ type moduleVersion struct {
 }
 
 type goMod struct {
-	Go      string
-	Require []struct {
+	Go        string
+	Toolchain string
+	Require   []struct {
 		Path     string
 		Version  string
 		Indirect bool
@@ -67,7 +71,9 @@ func scan(repo, manifest string) error {
 	if err := json.Unmarshal(output, &mod); err != nil {
 		return err
 	}
-	if mod.Go != "" {
+	if toolchain := toolchainVersion.FindStringSubmatch(mod.Toolchain); toolchain != nil {
+		fmt.Printf("node\truntime\truntime\tgo\t%s\t\t%s\n", toolchain[1], manifest)
+	} else if mod.Go != "" {
 		fmt.Printf("node\truntime\truntime\tgo\t%s\t\t%s\n", mod.Go, manifest)
 	}
 	byVersion := map[moduleVersion]moduleVersion{}

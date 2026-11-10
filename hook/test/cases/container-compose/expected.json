@@ -1,4 +1,4 @@
-{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"efee5c37573f67bdaafdf870213c86efa2c779ba"},"technologies":[
+{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"b68df1a66de142df4b978e564d5b369933e74141"},"technologies":[
 {"id":"container-image:docker:acme%2Fworker@2.0","kind":"container-image","ecosystem":"docker","name":"acme/worker","version":"2.0","direct":true,"source":"docker-compose.yml"},
 {"id":"container-image:docker:busybox@1.36","kind":"container-image","ecosystem":"docker","name":"busybox","version":"1.36","direct":true,"source":"docker-compose.yml"},
 {"id":"container-image:docker:ghcr.io%2Facme%2Fbase@3.1","kind":"container-image","ecosystem":"docker","name":"ghcr.io/acme/base","version":"3.1","direct":true,"source":"docker-compose.yml"},
@@ -6,6 +6,7 @@
 {"id":"container-image:docker:localhost%3A5000%2Facme%2Fapp@latest","kind":"container-image","ecosystem":"docker","name":"localhost:5000/acme/app","version":"latest","direct":true,"source":"docker-compose.yml"},
 {"id":"container-image:docker:nginx","kind":"container-image","ecosystem":"docker","name":"nginx","direct":true,"source":"docker-compose.yml"},
 {"id":"container-image:docker:postgres@16.2-alpine","kind":"container-image","ecosystem":"docker","name":"postgres","version":"16.2-alpine","direct":true,"source":"docker-compose.yml"},
+{"id":"container-image:docker:prom%2Fnode-exporter@v1.8.1","kind":"container-image","ecosystem":"docker","name":"prom/node-exporter","version":"v1.8.1","direct":true,"source":"ops/compose.override.yaml"},
 {"id":"container-image:docker:prom%2Fprometheus@v2.51.0","kind":"container-image","ecosystem":"docker","name":"prom/prometheus","version":"v2.51.0","direct":true,"source":"ops/compose.override.yaml"},
 {"id":"container-image:docker:redis@latest","kind":"container-image","ecosystem":"docker","name":"redis","version":"latest","direct":true,"source":"docker-compose.yml"}
 ]}

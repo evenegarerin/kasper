@@ -45,7 +45,7 @@ just test             # backend, frontend and hook tests
 just hook-test        # hook script tests (hook/test/cases) with the host's bash and awk
 just hook-test-portable  # the same under bash 3.2 with busybox awk and mawk (Docker)
 just hook-lint        # shellcheck the hook scripts (Docker)
-just hook-e2e         # end-to-end: hook scans of pinned real repos vs. npm/yarn/pnpm/bun/Go/pip/Maven/Gradle tooling (network + Docker, slow)
+just hook-e2e         # end-to-end: hook scans of pinned real repos vs. npm/yarn/pnpm/bun/Go/pip/Maven/Gradle/Docker tooling (network + Docker, slow)
 just hook-release     # copy hook/v1/script.sh to dist/hook/v1/script.sh, print the snippet hash
 just hook-hash        # print the snippet hash of dist/hook/v1/script.sh
 just down             # stop Docker services (data is kept)
@@ -97,7 +97,8 @@ command-line argument.
 2. **Project types.** Files are read from the pushed commit with `git ls-tree` and one
    `git cat-file --batch` per commit (only the selected manifests, so a partial clone fetches just
    those, plus the `package.json` files npm v1 and yarn lockfiles need and the `Pipfile` beside a
-   `Pipfile.lock`), never from the working tree. Manifests in subdirectories count (monorepos); files under
+   `Pipfile.lock`), never from the working tree. A `package.json` is read for its runtime only when
+   a JavaScript lockfile is beside it. Manifests in subdirectories count (monorepos); files under
    `node_modules`, `bower_components`, `jspm_packages`, `vendor`, `third_party`, `Pods`, `Carthage`, `.yarn`, `.venv`, `venv`, `site-packages`, `__pycache__`, `.git`, `testdata`, `__fixtures__`, `test/fixtures`, `tests/fixtures` and `spec/fixtures` directories are ignored, and
    files that look like secrets (`.env*`, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `.dockercfg`, `.htpasswd`, `credentials*`, `secret`/`secrets` with any extension, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.kdbx`; matched on the file name, ignoring case) are never read.
 3. **Dependencies.** Each manifest is parsed by a small awk program; files that can't be parsed are
@@ -106,10 +107,11 @@ command-line argument.
    files go to one awk run too, so `gradle.properties`, `ext` properties and version catalogs
    resolve across projects, and so do all Python project files, so a `poetry.lock` or `pdm.lock`
    learns its direct dependencies from the `pyproject.toml` beside it. Build scripts (Gradle
-   scripts, `setup.py`) are read as text and never run.
+   scripts, `setup.py`) are read as text and never run; Dockerfiles and compose files are read as
+   text too, nothing is built or pulled, and compose `.env` files are never read.
 4. **Graph.** Every technology and dependency edge is appended to a graph as it is found; identical
-   technologies from several files are merged into one node, and a Maven or PyPI package found
-   without a version is dropped when the same package is also found with one. A node's id depends only on the
+   technologies from several files are merged into one node, and a Maven or PyPI package or a
+   container image found without a version is dropped when the same package is also found with one. A node's id depends only on the
    technology, so consecutive scans can be compared node by node: the purl for packages
    (`pkg:npm/express@4.18.2`), `runtime:<name>@<version>` for runtimes, and
    `<kind>:<ecosystem>:<name>@<version>` (percent-escaped) when a purl does not identify the node
@@ -129,13 +131,15 @@ Supported project types:
 | yarn | `yarn.lock` (classic v1, berry v2+) | all locked packages, direct when the root or a workspace `package.json` declares them, `dependsOn` edges to the locked entry each range resolves to |
 | pnpm | `pnpm-lock.yaml` (lockfile v5.x, v6, v9) | all locked packages, direct from the importers, `dependsOn` edges including peer-resolved variants |
 | bun | `bun.lock` (text lockfile) | all locked packages, direct from the workspaces, `dependsOn` edges resolved through the install paths |
-| Go | `go.mod` | required modules (`// indirect` = transitive, Go's own rule), `replace` directives applied (a local-path replacement keeps the module without a version), and the `go` directive as runtime `go` |
+| Go | `go.mod` | required modules (`// indirect` = transitive, Go's own rule), `replace` directives applied (a local-path replacement keeps the module without a version), and runtime `go` from the `toolchain` line, else the `go` directive |
 | Python | requirements files: `requirements*.txt`, `*-requirements.txt`, `*_requirements.txt`, `requirements/*.txt`, and the same names ending in `.in` | exactly pinned `name==version` lines (ranges are not reported), `--hash` continuations; pip-compile and uv `# via` comments give `dependsOn` edges and direct vs. transitive (a pin required by a requirements file, a project or a `-e`/`file:` local project of the same file is direct) |
 | Python | `poetry.lock`, `uv.lock` (workspaces included), `pdm.lock`, `Pipfile.lock` | all locked packages with their exact versions and `dependsOn` edges; direct when the `pyproject.toml` beside the lock (or for uv the root and workspace members, for `Pipfile.lock` the `Pipfile` beside it) declares them, unknown without it; projects, workspace members and path, git and URL packages are not reported |
 | Python | `pyproject.toml`, `Pipfile`, `setup.cfg`, `setup.py` | declared dependencies as direct packages: `[project]` dependencies and optional dependencies, `[dependency-groups]`, Poetry's dependencies, dev-dependencies and groups, `[tool.pdm.dev-dependencies]`, `[tool.uv] dev-dependencies`, every Pipfile package section, `setup.cfg` `install_requires`/`extras_require`, and `setup.py` `install_requires`/`extras_require` when they are literal lists of strings (the file is never run); a version only for an exact pin (PEP 440 `==`/`===`, Poetry's bare version or `=`), a range as the package without a version; the project itself and local, path and git dependencies are skipped |
 | Python | `pyproject.toml`, `Pipfile`, `.python-version`, `runtime.txt` | runtime `python` from an exact `requires-python` or Poetry `python` constraint, Pipfile `[requires]`, `.python-version` and `runtime.txt` (`python-3.11.4`) |
 | Maven | `pom.xml` (all POMs of the commit together) | direct dependencies of every POM, profiles included, with parent POMs, `${...}` properties, `dependencyManagement` and imported BOMs resolved across the repo's POMs; a parent or BOM from outside the repo (e.g. `spring-boot-starter-parent`) as a package with its version, and dependencies it manages without a version; the Java version as runtime `java` and `kotlin.version` as runtime `kotlin` |
 | Gradle | `*.gradle`, `*.gradle.kts`, `gradle.properties`, `gradle/*.versions.toml`, `gradle.lockfile` (and `buildscript-`/`settings-gradle.lockfile`, `gradle/dependency-locks/*.lockfile`), `gradle/wrapper/gradle-wrapper.properties` | dependencies declared in `dependencies` blocks of Groovy and Kotlin DSL scripts (string, map and `kotlin()` notation, `platform`/`enforcedPlatform`, `classpath`) and every version-catalog library, as direct Maven packages; versions from string templates, local variables, `ext`/`extra` properties, `gradle.properties` and catalog versions (rich versions use the first exact `strictly`/`require`/`prefer`), left out when they stay unknown (ranges, `+`, `latest.*`, expressions); locked packages, direct only when declared somewhere in the commit; the Spring Boot plugin as `org.springframework.boot:spring-boot-gradle-plugin`, Kotlin plugins as runtime `kotlin`, toolchains and `source`/`targetCompatibility` as runtime `java`, the wrapper's distribution as runtime `gradle` |
+| Docker | `Dockerfile`, `Containerfile`, `Dockerfile.*`, `Containerfile.*`, `*.Dockerfile`; compose files `compose.yaml`, `docker-compose.yml`, `compose.*.yaml`, `docker-compose.*.yml` (`.yml`/`.yaml`) | container images as direct technologies (ecosystem `docker`): every `FROM` and `COPY --from=<image>` (stages and `scratch` skipped, `ARG` defaults before the first `FROM` substituted) and every compose `services.*.image` (also through anchors and `<<` merges, `${VAR:-default}` substituted); names normalised like Docker does (lowercase, `docker.io/` and `library/` dropped, other registries and ports kept), the tag as the version, `latest` for an untagged image, no version for a digest-only reference or a tag that needs an unknown variable |
+| Runtimes | `.nvmrc`, `.node-version`, `.ruby-version`, `.java-version`, `.go-version`, `.terraform-version`, `.tool-versions`, `mise.toml`/`.mise.toml`, `.sdkmanrc`, `rust-toolchain`, `rust-toolchain.toml`, `package.json` beside a JavaScript lockfile | runtimes named after their endoflife.date product (`nodejs`, `ruby`, `java`, `go`, `terraform`, `rust`, `python`, `deno`, `bun`, `elixir`, `erlang`, `php`, `kotlin`, `dotnet`, `gradle`, `apache-maven`) when the file pins one exact version (`20.11.1`, `v20`); `package.json` `engines.node` and `volta.node` |
 
 The contract every hook version must keep (modes, configuration, output, exit codes) is in
 [hook/INTERFACE.md](hook/INTERFACE.md). See [coverage.md](coverage.md) for the limits of each type, what isn't supported yet, and an
@@ -179,13 +183,14 @@ could not parse, which the script turns into warnings.
 The project rule `.claude/rules/hook-script.md` applies: the script has a
 single header comment and no other comments.
 
-**End-to-end test.** `just hook-e2e [<repo id | npm | yarn | pnpm | bun | gomod | requirements | python | pipenv | maven | gradle>]` runs user mode
+**End-to-end test.** `just hook-e2e [<repo id | npm | yarn | pnpm | bun | gomod | requirements | python | pipenv | maven | gradle | container | runtime>]` runs user mode
 on real open-source repositories pinned to fixed commits in `hook/e2e/corpus.tsv` and compares the
 result with each ecosystem's own tooling in pinned Docker images: npm's arborist, `@yarnpkg/lockfile` and `@yarnpkg/parsers` for yarn, `js-yaml` for pnpm,
 `jsonc-parser` for bun, `go mod edit -json`,
 pip's requirements parser, Python's `tomllib`, `json`, `configparser`, `ast` and `packaging` for Python project files and
 lockfiles, Maven's model builder (parents and BOMs resolved among the repo's own POMs) and, for Gradle,
-Python's `tomllib` for version catalogs plus line parsers for lockfiles and the wrapper. Gradle build scripts are programs
+Python's `tomllib` for version catalogs plus line parsers for lockfiles and the wrapper, BuildKit's Dockerfile parser,
+`distribution/reference` and `yaml.v3` for container images, and `tomllib` and `json` for runtime version files. Gradle build scripts are programs
 that cannot be evaluated offline, so their expected records are hand-reviewed lists in `hook/e2e/gradle-reviewed/<id>.tsv`
 (oracle record lines; `unreviewed<TAB><path>` lines name scripts whose records were recorded from the hook without a
 line-by-line review). It also checks that the JSON is

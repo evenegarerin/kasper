@@ -63,6 +63,7 @@ node_image="node:22.21.1-alpine3.22"
 go_image="golang:1.25.4-alpine3.22"
 maven_image="maven:3.9.11-eclipse-temurin-21-alpine"
 python_image="kasper-hook-e2e-python:1"
+container_oracle_image="kasper-hook-e2e-container:1"
 node_oracle_image="kasper-hook-e2e-node:1"
 portable_image="kasper-hook-portability:bash-3.2.57"
 
@@ -116,7 +117,7 @@ while IFS=$'\t' read -r id ecosystem url sha notes; do
   fi
 done <"$e2e/corpus.tsv"
 [ "${#corpus[@]}" -gt 0 ] || {
-  say "no corpus entry matches '$filter' (use a repo id or npm, yarn, pnpm, bun, gomod, requirements, python, pipenv, maven, gradle)"
+  say "no corpus entry matches '$filter' (use a repo id or npm, yarn, pnpm, bun, gomod, requirements, python, pipenv, maven, gradle, container, runtime)"
   exit 2
 }
 
@@ -129,6 +130,7 @@ prepare_images() {
   done
   docker build -q -t "$python_image" -f "$e2e/oracle/python.Dockerfile" "$e2e/oracle" >/dev/null
   docker build -q -t "$node_oracle_image" -f "$e2e/oracle/node.Dockerfile" "$e2e/oracle" >/dev/null
+  docker build -q -t "$container_oracle_image" "$e2e/oracle/container" >/dev/null
   if [ "$portable" = 1 ]; then
     printf 'FROM bash:3.2.57\nRUN apk add --no-cache git mawk\n' | docker build -q -t "$portable_image" - >/dev/null
   fi
@@ -140,7 +142,8 @@ oracle_version() {
     printf '%s\n' "$node_image" "$go_image" "$maven_image"
     docker image inspect -f '{{.Id}}' "$python_image"
     docker image inspect -f '{{.Id}}' "$node_oracle_image"
-    cat "$e2e/oracle/"*
+    docker image inspect -f '{{.Id}}' "$container_oracle_image"
+    find "$e2e/oracle" -type f -print0 | sort -z | xargs -0 cat
   } | sha256sum | cut -c1-16
 }
 
@@ -162,7 +165,10 @@ check_out_manifests() { # <dir> <sha>
     'bun.lock' 'package.json' 'go.mod' 'requirements*.txt' 'pom.xml' '*.gradle' '*.gradle.kts' 'gradle.properties' \
     '*.lockfile' '*.versions.toml' 'gradle-wrapper.properties' '*requirements*.txt' '*requirements*.in' \
     '**/requirements/*.txt' '**/requirements/*.in' 'pyproject.toml' 'poetry.lock' 'uv.lock' 'pdm.lock' 'Pipfile' \
-    'Pipfile.lock' 'setup.cfg' 'setup.py' '.python-version' 'runtime.txt' </dev/null 2>/dev/null &&
+    'Pipfile.lock' 'setup.cfg' 'setup.py' '.python-version' 'runtime.txt' 'Dockerfile' 'Dockerfile.*' 'Containerfile' \
+    'Containerfile.*' '*.Dockerfile' '*.dockerfile' 'docker-compose*.yml' 'docker-compose*.yaml' 'compose*.yml' \
+    'compose*.yaml' '.nvmrc' '.node-version' '.ruby-version' '.java-version' '.go-version' '.terraform-version' \
+    '.tool-versions' '.sdkmanrc' 'mise.toml' '.mise.toml' 'rust-toolchain' 'rust-toolchain.toml' </dev/null 2>/dev/null &&
     git -C "$1" -c advice.detachedHead=false checkout -q --detach "$2" </dev/null
 }
 
@@ -211,7 +217,10 @@ list_manifests() { # <repo dir>
       else if (name == "yarn.lock") print "yarn\t" path
       else if (name == "pnpm-lock.yaml") print "pnpm\t" path
       else if (name == "bun.lock") print "bun\t" path
-      else if (name == "package.json") print "package-json\t" path
+      else if (name == "package.json") {
+        print "package-json\t" path
+        package_json[path] = substr(path, 1, length(path) - length(name))
+      }
       else if (name == "go.mod") print "gomod\t" path
       else if (name ~ /^requirements.*\.(txt|in)$/ || name ~ /.[-_]requirements\.(txt|in)$/) print "requirements\t" path
       else if (count > 1 && part[count - 1] == "requirements" && name ~ /.\.(txt|in)$/) print "requirements\t" path
@@ -222,6 +231,12 @@ list_manifests() { # <repo dir>
       else if (count > 1 && part[count - 1] == "gradle" && name ~ /.\.versions\.toml$/) print "gradle\t" path
       else if (count > 2 && part[count - 2] == "gradle" && part[count - 1] == "dependency-locks" && name ~ /.\.lockfile$/) print "gradle\t" path
       else if (count > 2 && part[count - 2] == "gradle" && part[count - 1] == "wrapper" && name == "gradle-wrapper.properties") print "gradle\t" path
+      else if (name !~ /\.dockerignore$/ && (name ~ /^(Dockerfile|Containerfile)(\..+)?$/ || name ~ /.\.[Dd]ockerfile$/ || name ~ /^(docker-)?compose([.-][^\/]*)?\.ya?ml$/)) print "container\t" path
+      else if (name ~ /^(\.nvmrc|\.node-version|\.ruby-version|\.java-version|\.go-version|\.terraform-version|\.tool-versions|\.sdkmanrc|\.?mise\.toml|rust-toolchain|rust-toolchain\.toml)$/) print "runtime\t" path
+      if (name ~ /^(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?)$/) lockfile_directory[substr(path, 1, length(path) - length(name))] = 1
+    }
+    END {
+      for (path in package_json) if (package_json[path] in lockfile_directory) print "runtime\t" path
     }' | sort
 }
 
@@ -252,6 +267,8 @@ run_oracle() { # <ecosystem> <repo dir> <package.json list> <paths...>; records 
       docker_run "${mounts[@]}" -v "$reviewed_records:/reviewed.tsv:ro" "$python_image" \
         python -I /oracle/gradle-oracle.py /repo /reviewed.tsv "$@"
       ;;
+    container) docker_run -v "$repo:/repo:ro" "$container_oracle_image" container-oracle /repo "$@" ;;
+    runtime) docker_run "${mounts[@]}" "$python_image" python -I /oracle/runtime-oracle.py /repo "$@" ;;
   esac
 }
 
@@ -269,7 +286,7 @@ expected_records() { # <id> <repo dir> <manifests file> <out dir>; writes expect
   : >"$out/expected.raw"
   : >"$out/oracle.log"
   awk -F'\t' '$1 == "package-json" { print $2 }' "$manifests" >"$out/package-json.txt"
-  for ecosystem in npm yarn pnpm bun gomod requirements python pipenv maven gradle; do
+  for ecosystem in npm yarn pnpm bun gomod requirements python pipenv maven gradle container runtime; do
     mapfile -t paths < <(awk -F'\t' -v e="$ecosystem" '$1 == e { print $2 }' "$manifests")
     [ "${#paths[@]}" -gt 0 ] || continue
     key=$( (printf '%s\n' "$id" "$(git -C "$repo" rev-parse HEAD)" "$oracle_key" "${paths[@]}" && cat "$out/package-json.txt" "$reviewed_records") | sha256sum | cut -c1-16)
@@ -315,7 +332,7 @@ merge_expected() { # <raw> <out>
       }
       for (i = 1; i <= count; i++) {
         split(order[i], f, OFS)
-        if ((f[2] == "Maven" || f[2] == "PyPI") && f[4] == "" && ((f[1] OFS f[2] OFS f[3]) in versioned)) continue
+        if ((f[2] == "Maven" || f[2] == "PyPI" || f[2] == "docker") && f[4] == "" && ((f[1] OFS f[2] OFS f[3]) in versioned)) continue
         print "node", order[i], direct[order[i]], sources[order[i]]
       }
       for (edge in edges) print "edge", edge

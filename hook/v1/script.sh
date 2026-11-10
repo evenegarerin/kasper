@@ -4839,6 +4839,7 @@ function read_compose_line(file, indent, content,   rest, parent_kind, parent_en
     compose_line_indent = indent
     if (!split_yaml_key(content)) {
         read_yaml_value(content)
+        if (yaml_anchor != "" && compose_value_kind == "empty") anchor_open_compose_entry(file, indent, yaml_anchor)
         return
     }
     key = yaml_key
@@ -4867,6 +4868,15 @@ function read_compose_line(file, indent, content,   rest, parent_kind, parent_en
     if (kind == "service" && compose_value_kind == "alias") add_compose_merge(entity, yaml_alias)
     if (entity && compose_value_kind == "flow" && substr(yaml_flow_text, 1, 1) == "{") read_compose_flow_mapping(entity, yaml_flow_text)
     push_compose_entry(indent, kind, entity)
+}
+function anchor_open_compose_entry(file, indent, anchor) {
+    if (!compose_depth || indent <= compose_indent[compose_depth]) return
+    if (compose_kind[compose_depth] != "other" && compose_kind[compose_depth] != "service" && compose_kind[compose_depth] != "anchor") return
+    if (!compose_entity[compose_depth]) {
+        compose_entity[compose_depth] = ++compose_entity_count
+        compose_kind[compose_depth] = "anchor"
+    }
+    compose_anchor_entity[file, anchor] = compose_entity[compose_depth]
 }
 function pop_compose_entries(indent) {
     while (compose_depth && compose_indent[compose_depth] >= indent) compose_depth--
