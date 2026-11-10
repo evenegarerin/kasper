@@ -86,7 +86,9 @@ dist/       Release output (git-ignored): dist/hook/<version>/script.sh; dist/e2
 
 `hook/v1/script.sh` is the whole client: one bash file, no binaries, no second download. The
 pre-push snippet downloads it, checks its pinned SHA-256 and runs it as
-`bash -c "$script" kasper-hook <remote-name> <remote-url>` with git's pre-push input on stdin.
+`bash /dev/fd/3 <remote-name> <remote-url>` with the script fed on file descriptor 3 by a heredoc
+and git's pre-push input on stdin, so the script's size is not limited by the maximum length of a
+command-line argument.
 
 1. **Pushed commits.** One scan per pushed branch: every ref whose remote side is `refs/heads/*`,
    whatever the local side is (`git push origin HEAD:feature` counts). Tags, other remote refs and
@@ -200,7 +202,9 @@ version and `expected_hash` with the output of `just hook-hash <version>` for th
   fi
 
   # 3. Run the script
-  bash -c "$script" kasper-hook "$@"
+  bash /dev/fd/3 "$@" 3<<EOF
+$script
+EOF
   status=$?
   if [ "$status" -ne 0 ]; then
     echo "kasper-hook: script from $url failed with exit code $status" >&2

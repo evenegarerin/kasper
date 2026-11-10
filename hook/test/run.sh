@@ -22,12 +22,12 @@
 # remote_url="none" adds no origin remote. script_edit (a sed expression)
 # tests a copy of the script edited with it, e.g. a detector that matches more
 # files; the expression must change the script.
-# The hook runs as the pre-push snippet runs it, `bash -c "$script" kasper-hook
-# <remote> <url>`, with fake curl and uname commands and a logging git wrapper
-# first on PATH.
+# The hook runs as the pre-push snippet runs it, `bash /dev/fd/3 <remote> <url>`
+# with the script on fd 3 from a heredoc (run_like_snippet), with fake curl and
+# uname commands and a logging git wrapper first on PATH.
 #
-# User mode: mode="user" runs `bash -c "$script" kasper-hook --user-mode
-# "${user_args[@]}"` instead (stdin still attached, it must stay unread) in
+# User mode: mode="user" runs `bash /dev/fd/3 --user-mode "${user_args[@]}"`
+# the same way instead (stdin still attached, it must stay unread) in
 # run_dir (relative to the case work dir, default repo). Its stdout is
 # compared with expected-stdout.json (the "commit" value may be written as
 # @commit) and may be checked with expect_stdout (substrings, one per line);
@@ -203,6 +203,14 @@ case_failed() {
   case_ok=0
 }
 
+run_like_snippet() {
+  local script
+  script=$(cat "$case_script")
+  bash /dev/fd/3 "$@" 3<<EOF
+$script
+EOF
+}
+
 run_user_mode() {
   local case_work=$1 dir=$2 capture=$3 out=$4
   shift 4
@@ -213,7 +221,7 @@ run_user_mode() {
     HOME="$work/home" GIT_CONFIG_GLOBAL="$work/home/gitconfig" GIT_CONFIG_NOSYSTEM=1 \
       GIT_CEILING_DIRECTORIES="$work" PATH="$fake_bin:$PATH" \
       FAKE_CURL_CAPTURE="$capture" FAKE_CURL_FORBIDDEN=1 FAKE_GIT_LOG="$case_work/git.log" \
-      bash -c "$(cat "$case_script")" kasper-hook --user-mode "$@" >"$out.stdout" 2>"$out.stderr" || status=$?
+      run_like_snippet --user-mode "$@" >"$out.stdout" 2>"$out.stderr" || status=$?
     cat >"$out.stdin-rest"
     exit "$status"
   ) <"$case_work/stdin"
@@ -350,7 +358,7 @@ run_case() {
     export PATH="$fake_bin:$PATH"
     export FAKE_CURL_CAPTURE="$capture" FAKE_CURL_STATUS="$http_status" FAKE_CURL_EXIT="$curl_exit"
     export FAKE_GIT_LOG="$case_work/git.log"
-    bash -c "$(cat "$case_script")" kasper-hook origin "$remote_url" <"$case_work/stdin" >"$case_work/stdout" 2>"$case_work/stderr"
+    run_like_snippet origin "$remote_url" <"$case_work/stdin" >"$case_work/stdout" 2>"$case_work/stderr"
   ) || status=$?
 
   case_ok=1
@@ -468,6 +476,39 @@ run_user_mode_case() {
   fi
   report_case "$(basename "$case_dir")" "$case_work/user.stderr"
 }
+
+check_script_larger_than_an_argument_runs_like_snippet() {
+  local case_work="$work/large-script" status=0 line_number expected
+  mkdir -p "$case_work"
+  case_script="$case_work/script.sh"
+  {
+    echo '#!/usr/bin/env bash'
+    for ((line_number = 0; line_number < 2400; line_number++)); do
+      printf ": 'padding %05d with \$dollar \`backtick\` \\\\backslash and \"quotes\" xxxxxxxx'\n" "$line_number"
+    done
+    cat <<'TAIL'
+: <<'END'
+EOF
+END
+IFS= read -r pushed_ref
+printf "%s|%s|%s|%s\n" "$1" "$2" "$pushed_ref" "$(printf "%s" "a\\b \$c")"
+exit 3
+TAIL
+  } >"$case_script"
+  printf 'refs/heads/main 1 refs/heads/main 0\n' >"$case_work/stdin"
+  run_like_snippet origin "https://example.test/r.git" <"$case_work/stdin" >"$case_work/stdout" 2>"$case_work/stderr" ||
+    status=$?
+  case_ok=1
+  [ "$(wc -c <"$case_script")" -gt 131072 ] || case_failed "generated script is not larger than 131072 bytes"
+  [ "$status" -eq 3 ] || case_failed "exit code $status, expected 3"
+  expected="origin|https://example.test/r.git|refs/heads/main 1 refs/heads/main 0|a\\b \$c"
+  [ "$(cat "$case_work/stdout")" = "$expected" ] || case_failed "stdout was: $(cat "$case_work/stdout")"
+  report_case "script larger than a command line argument runs like the snippet" "$case_work/stderr"
+}
+
+if [ "${#selected[@]}" -eq 0 ]; then
+  check_script_larger_than_an_argument_runs_like_snippet
+fi
 
 case_dirs=()
 if [ "${#selected[@]}" -gt 0 ]; then

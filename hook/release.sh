@@ -95,7 +95,9 @@ sed "s/@@HASH@@/$snippet_hash/; s/@@VERSION@@/$version/" <<'SNIPPET'
   fi
 
   # 3. Run the script
-  bash -c "$script" kasper-hook "$@"
+  bash /dev/fd/3 "$@" 3<<EOF
+$script
+EOF
   status=$?
   if [ "$status" -ne 0 ]; then
     echo "kasper-hook: script from $url failed with exit code $status" >&2
