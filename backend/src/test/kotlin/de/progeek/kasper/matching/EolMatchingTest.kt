@@ -50,16 +50,185 @@ class EolMatchingTest {
         assertNull(EolCycles.select("14", node))
     }
 
+    private fun cycles(vararg names: String) = names.map { EolCycle(it, null, eolFlag = false, eolDate = null) }
+
+    private fun runtime(name: String) = EolProducts.productFor("runtime", "runtime", name)
+    private fun image(name: String) = EolProducts.productFor("container-image", "docker", name)
+    private fun pkg(ecosystem: String, name: String) = EolProducts.productFor("package", ecosystem, name)
+
     @Test
-    fun `product mapping`() {
-        assertEquals("nodejs", EolProducts.productFor("runtime", "nodejs"))
-        assertEquals("eclipse-temurin", EolProducts.productFor("runtime", "java"))
-        assertEquals("nodejs", EolProducts.productFor("container-image", "node"))
-        assertEquals("go", EolProducts.productFor("container-image", "library/golang"))
-        assertEquals("postgresql", EolProducts.productFor("container-image", "docker.io/library/postgres"))
-        assertEquals("eclipse-temurin", EolProducts.productFor("container-image", "openjdk"))
-        assertNull(EolProducts.productFor("container-image", "ghcr.io/acme/app"))
-        assertNull(EolProducts.productFor("package", "node"))
+    fun `runtimes map to their endoflife product`() {
+        val expected = mapOf(
+            "nodejs" to "nodejs",
+            "python" to "python",
+            "go" to "go",
+            "java" to "eclipse-temurin",
+            "ruby" to "ruby",
+            "terraform" to "terraform",
+            "deno" to "deno",
+            "bun" to "bun",
+            "elixir" to "elixir",
+            "erlang" to "erlang",
+            "php" to "php",
+            "rust" to "rust",
+            "kotlin" to "kotlin",
+            "dotnet" to "dotnet",
+            "gradle" to "gradle",
+            "apache-maven" to "apache-maven",
+        )
+        expected.forEach { (name, product) -> assertEquals(product, runtime(name), name) }
+        assertNull(runtime("perl"))
+        assertNull(runtime("node"))
+    }
+
+    @Test
+    fun `runtime versions select the release cycle`() {
+        assertEquals("1.75", EolCycles.select("1.75.0", cycles("1.76", "1.75", "1.74"))?.cycle)
+        assertEquals("2.0", EolCycles.select("2.0.21", cycles("2.1", "2.0", "1.9"))?.cycle)
+        assertEquals("1.6", EolCycles.select("1.6.3", cycles("1.7", "1.6", "1.5"))?.cycle)
+        assertEquals("8", EolCycles.select("8.0.100", cycles("10", "9", "8", "3.1"))?.cycle)
+        assertEquals("8", EolCycles.select("8.5", cycles("9", "8", "7"))?.cycle)
+        assertEquals("26", EolCycles.select("26.2.1", cycles("27", "26", "25"))?.cycle)
+        assertEquals("1.16", EolCycles.select("1.16.0", cycles("1.17", "1.16", "1.15"))?.cycle)
+        assertEquals("3.2", EolCycles.select("3.2.2", cycles("3.3", "3.2", "2.0.0"))?.cycle)
+        assertEquals("8.2", EolCycles.select("8.2.15", cycles("8.3", "8.2", "7.4"))?.cycle)
+        assertEquals("1", EolCycles.select("1.40.0", cycles("2.1", "2.0", "1"))?.cycle)
+        assertEquals("1", EolCycles.select("1.1.3", cycles("1"))?.cycle)
+        assertEquals("3.9", EolCycles.select("3.9.6", cycles("3.10", "3.9", "3.8"))?.cycle)
+        assertEquals("21", EolCycles.select("21", cycles("25", "21", "17"))?.cycle)
+    }
+
+    @Test
+    fun `official images match by their full normalised name`() {
+        assertEquals("nodejs", image("node"))
+        assertEquals("nodejs", image("library/node"))
+        assertEquals("postgresql", image("docker.io/library/postgres"))
+        assertEquals("go", image("golang"))
+        assertEquals("eclipse-temurin", image("openjdk"))
+        assertEquals("apache-http-server", image("httpd"))
+        assertEquals("mongodb", image("mongo"))
+        assertEquals("apache-maven", image("maven"))
+        assertEquals("amazon-corretto", image("amazoncorretto"))
+        assertEquals("alpine-linux", image("alpine"))
+        assertEquals("kong-gateway", image("kong"))
+        assertEquals("sonarqube-community", image("sonarqube"))
+        assertEquals("hashicorp-vault", image("vault"))
+        assertEquals("nodejs", image("NODE"))
+    }
+
+    @Test
+    fun `images from other registries or namespaces don't match by their last segment`() {
+        assertNull(image("ghcr.io/acme/node"))
+        assertNull(image("registry.example.com:5000/node"))
+        assertNull(image("acme/postgres"))
+        assertNull(image("ghcr.io/acme/app"))
+        assertNull(image("localhost/library/node"))
+        assertNull(image("public.ecr.aws/docker/library/bitnami/redis"))
+        assertNull(image("grafana"))
+        assertNull(image("eclipse-mosquitto"))
+    }
+
+    @Test
+    fun `mirrors of official images and known publisher paths match`() {
+        assertEquals("nodejs", image("public.ecr.aws/docker/library/node"))
+        assertEquals("postgresql", image("mirror.gcr.io/library/postgres"))
+        assertEquals("dotnet", image("mcr.microsoft.com/dotnet/sdk"))
+        assertEquals("dotnet", image("mcr.microsoft.com/dotnet/aspnet"))
+        assertEquals("dotnet", image("mcr.microsoft.com/dotnet/runtime"))
+        assertEquals("microsoft-build-of-openjdk", image("mcr.microsoft.com/openjdk/jdk"))
+        assertEquals("keycloak", image("quay.io/keycloak/keycloak"))
+        assertEquals("grafana", image("grafana/grafana"))
+        assertEquals("postgresql", image("bitnami/postgresql"))
+        assertEquals("apache-kafka", image("bitnami/kafka"))
+        assertEquals("gitlab", image("gitlab/gitlab-ce"))
+        assertEquals("jenkins", image("jenkins/jenkins"))
+        assertEquals("hashicorp-vault", image("hashicorp/vault"))
+        assertEquals("consul", image("hashicorp/consul"))
+        assertEquals("elasticsearch", image("docker.elastic.co/elasticsearch/elasticsearch"))
+        assertEquals("amazon-corretto", image("public.ecr.aws/amazoncorretto/amazoncorretto"))
+    }
+
+    @Test
+    fun `image tags select the release cycle`() {
+        assertEquals("3.9", EolCycles.select("3.9-eclipse-temurin-21", cycles("3.10", "3.9", "3.8"))?.cycle)
+        assertEquals("20", EolCycles.select("20-alpine", node)?.cycle)
+        assertEquals("17", EolCycles.select("17.11-alpine", cycles("18", "17", "16"))?.cycle)
+        assertEquals("2.4", EolCycles.select("2.4", cycles("2.4", "2.2"))?.cycle)
+        assertEquals("7.0", EolCycles.select("7.0", cycles("7.0", "6.0"))?.cycle)
+        assertEquals("8", EolCycles.select("8.0-alpine", cycles("10", "9", "8"))?.cycle)
+        assertEquals("10.1", EolCycles.select("10.1-jdk17", cycles("11.0", "10.1", "9.0"))?.cycle)
+        assertEquals("3.13", EolCycles.select("3.13-management", cycles("4.0", "3.13", "3.12"))?.cycle)
+        assertEquals("16", EolCycles.select("16.1.0-debian-12-r0", cycles("17", "16"))?.cycle)
+        assertEquals("16.8", EolCycles.select("16.8.1-ce.0", cycles("16.9", "16.8"))?.cycle)
+        assertEquals("2.440", EolCycles.select("2.440.1-lts-jdk17", cycles("2", "2.452", "2.440"))?.cycle)
+        assertEquals("3.0", EolCycles.select("v3.0", cycles("3.1", "3.0"))?.cycle)
+        assertNull(EolCycles.select("alpine", node))
+        assertNull(EolCycles.select("lts-jdk17", cycles("2", "2.440")))
+    }
+
+    @Test
+    fun `framework packages map by ecosystem and exact name`() {
+        assertEquals("spring-boot", pkg("Maven", "org.springframework.boot:spring-boot-starter-parent"))
+        assertEquals("spring-boot", pkg("Maven", "org.springframework.boot:spring-boot-dependencies"))
+        assertEquals("spring-boot", pkg("Maven", "org.springframework.boot:spring-boot-gradle-plugin"))
+        assertEquals("spring-boot", pkg("Maven", "org.springframework.boot:spring-boot"))
+        assertEquals("spring-framework", pkg("Maven", "org.springframework:spring-core"))
+        assertEquals("quarkus-framework", pkg("Maven", "io.quarkus:quarkus-core"))
+        assertEquals("quarkus-framework", pkg("Maven", "io.quarkus.platform:quarkus-bom"))
+        assertEquals("micronaut", pkg("Maven", "io.micronaut:micronaut-core"))
+        assertEquals("hibernate-orm", pkg("Maven", "org.hibernate.orm:hibernate-core"))
+        assertEquals("hibernate-orm", pkg("Maven", "org.hibernate:hibernate-core"))
+        assertEquals("log4j", pkg("Maven", "org.apache.logging.log4j:log4j-core"))
+        assertEquals("tomcat", pkg("Maven", "org.apache.tomcat.embed:tomcat-embed-core"))
+        assertEquals("django", pkg("PyPI", "django"))
+        assertEquals("django", pkg("PyPI", "Django"))
+        assertEquals("ansible-core", pkg("PyPI", "ansible_core"))
+        assertEquals("angular", pkg("npm", "@angular/core"))
+        assertEquals("angularjs", pkg("npm", "angular"))
+        assertEquals("vue", pkg("npm", "vue"))
+        assertEquals("nuxt", pkg("npm", "nuxt"))
+        assertEquals("nextjs", pkg("npm", "next"))
+        assertEquals("react", pkg("npm", "react"))
+        assertEquals("nestjs", pkg("npm", "@nestjs/core"))
+    }
+
+    @Test
+    fun `other packages and wrong ecosystems are not mapped`() {
+        assertNull(pkg("Maven", "org.springframework.boot:spring-boot-starter-web"))
+        assertNull(pkg("Maven", "org.springframework:spring-web"))
+        assertNull(pkg("npm", "react-dom"))
+        assertNull(pkg("npm", "django"))
+        assertNull(pkg("PyPI", "react"))
+        assertNull(pkg("Go", "github.com/gin-gonic/gin"))
+        assertNull(pkg("npm", "node"))
+        assertNull(EolProducts.productFor("package", "docker", "node"))
+    }
+
+    @Test
+    fun `package versions select the release cycle and versionless packages none`() {
+        val springBoot = cycles("3.3", "3.2", "3.1", "2.7")
+        assertEquals("3.2", EolCycles.select("3.2.4", springBoot)?.cycle)
+        assertEquals("6.4", EolCycles.select("6.4.4.Final", cycles("6.5", "6.4", "5.6"))?.cycle)
+        assertEquals("5.6", EolCycles.select("5.6.15.Final", cycles("6.0", "5.6"))?.cycle)
+        assertEquals("2", EolCycles.select("2.17.1", cycles("2", "2.12", "2.3", "1"))?.cycle)
+        assertEquals("2.12", EolCycles.select("2.12.4", cycles("2", "2.12", "2.3", "1"))?.cycle)
+        assertEquals("4.2", EolCycles.select("4.2.11", cycles("5.0", "4.2", "4.1"))?.cycle)
+        assertEquals("17", EolCycles.select("17.3.0", cycles("18", "17", "16"))?.cycle)
+        assertEquals("3.4", EolCycles.select("3.4.21", cycles("3.5", "3.4", "2.7"))?.cycle)
+        assertEquals("19", EolCycles.select("19.0.0-rc.1", cycles("19", "18"))?.cycle)
+        assertNull(EolCycles.select("", springBoot))
+        assertNull(EolCycles.select("  ", springBoot))
+    }
+
+    @Test
+    fun `cycles without an eol date are not end-of-life`() {
+        val json = JsonMapper.builder().build().readTree(
+            """[{"cycle":"19","eol":false,"support":true},{"cycle":"18","eol":false,"support":"2024-12-05"},{"cycle":"1","support":"2020-01-01"}]""",
+        )
+        val today = LocalDate.parse("2026-11-10")
+        val cycles = EolClient.parseCycles(json)
+        assertEquals(listOf("19", "18", "1"), cycles.map { it.cycle })
+        cycles.forEach { assertFalse(it.isEol(today), it.cycle) }
     }
 
     @Test

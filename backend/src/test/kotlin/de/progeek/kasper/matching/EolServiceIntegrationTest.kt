@@ -90,4 +90,71 @@ class EolServiceIntegrationTest : TechnologyGraphTest() {
         assertEquals(EolRow("python", "2.7", null, true), eolRow(runtime))
         assertEquals(emptyList(), notificationsOf(user.id))
     }
+
+    private fun insertEolRow(technologyId: Long, product: String, cycle: String) {
+        jdbc.sql(
+            """
+            INSERT INTO technology_eol (technology_id, product, cycle, eol_date, is_eol, checked_at)
+            VALUES (:t, :product, :cycle, NULL, false, now())
+            """,
+        )
+            .param("t", technologyId).param("product", product).param("cycle", cycle)
+            .update()
+    }
+
+    @Test
+    fun `runtimes, images and framework packages get end-of-life rows`() {
+        val today = LocalDate.now(ZoneOffset.UTC)
+        val patch = Random.nextInt(1_000_000, 9_999_999)
+        val nodeImage = technology("container-image", "docker", "node", "20.$patch-alpine")
+        val kotlin = technology("runtime", "runtime", "kotlin", "2.0.$patch")
+        val springBoot = technology("package", "Maven", "org.springframework.boot:spring-boot-starter-parent", "3.2.$patch")
+        val versionlessSpringBoot = technology("package", "Maven", "org.springframework.boot:spring-boot-dependencies", "")
+        val unmappedPackage = technology("package", "Maven", "org.springframework.boot:spring-boot-starter-web", "3.2.$patch")
+        val user = createUser()
+        use(createBranch(createRepository(user.id)), nodeImage, kotlin, springBoot, versionlessSpringBoot, unmappedPackage)
+        stub.on("GET", "/eol/nodejs.json") { stub.json("""[{"cycle":"22","eol":"2027-04-30"},{"cycle":"20","eol":"${today.plusDays(100)}"}]""") }
+        stub.on("GET", "/eol/kotlin.json") { stub.json("""[{"cycle":"2.1","eol":false},{"cycle":"2.0","eol":"${today.minusDays(10)}"}]""") }
+        stub.on("GET", "/eol/spring-boot.json") { stub.json("""[{"cycle":"3.3","eol":"2025-06-30"},{"cycle":"3.2","eol":"${today.minusDays(5)}"}]""") }
+
+        val transitions = eolService.checkTechnologies(listOf(nodeImage, kotlin, springBoot, versionlessSpringBoot, unmappedPackage))
+
+        assertEquals(setOf(kotlin, springBoot), transitions.toSet())
+        assertEquals(EolRow("nodejs", "20", today.plusDays(100), false), eolRow(nodeImage))
+        assertEquals(EolRow("kotlin", "2.0", today.minusDays(10), true), eolRow(kotlin))
+        assertEquals(EolRow("spring-boot", "3.2", today.minusDays(5), true), eolRow(springBoot))
+        assertEquals(null, eolRow(versionlessSpringBoot))
+        assertEquals(null, eolRow(unmappedPackage))
+        assertEquals(emptyList(), notificationsOf(user.id))
+    }
+
+    @Test
+    fun `refresh deletes rows of technologies that no longer match and keeps them when the API fails`() {
+        val today = LocalDate.now(ZoneOffset.UTC)
+        val patch = Random.nextInt(1_000_000, 9_999_999)
+        val privateImage = technology("container-image", "docker", "ghcr.io/acme/node", "18.$patch")
+        val droppedCycle = technology("runtime", "runtime", "ruby", "2.4.$patch")
+        val failingProduct = technology("runtime", "runtime", "elixir", "1.16.$patch")
+        val user = createUser()
+        use(createBranch(createRepository(user.id)), privateImage, droppedCycle, failingProduct)
+        insertEolRow(privateImage, "nodejs", "18")
+        stub.on("GET", "/eol/ruby.json") { stub.json("""[{"cycle":"3.3","eol":"2027-03-31"},{"cycle":"2.4","eol":"${today.minusDays(1)}"}]""") }
+        stub.on("GET", "/eol/elixir.json") { stub.json("""[{"cycle":"1.16","eol":"${today.minusDays(1)}"}]""") }
+
+        eolService.refreshAll()
+
+        assertEquals(null, eolRow(privateImage))
+        assertEquals(EolRow("ruby", "2.4", today.minusDays(1), true), eolRow(droppedCycle))
+        assertEquals(EolRow("elixir", "1.16", today.minusDays(1), true), eolRow(failingProduct))
+        assertEquals(1, notificationsOf(user.id).size)
+
+        stub.on("GET", "/eol/ruby.json") { stub.json("""[{"cycle":"3.3","eol":"2027-03-31"}]""") }
+        stub.on("GET", "/eol/elixir.json") { stub.json("""{"error":"unavailable"}""", status = 503) }
+
+        eolService.refreshAll()
+
+        assertEquals(null, eolRow(droppedCycle))
+        assertEquals(EolRow("elixir", "1.16", today.minusDays(1), true), eolRow(failingProduct))
+        assertEquals(1, notificationsOf(user.id).size)
+    }
 }

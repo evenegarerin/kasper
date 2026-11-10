@@ -8,11 +8,6 @@ import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.LocalDate
 
-/**
- * Determines the end-of-life state of runtime and container-image technologies via endoflife.date.
- * Runs at ingest for new technologies (feeds the scan report) and daily for all of them; only the daily run
- * alerts on transitions to EOL.
- */
 @Service
 class EolService(
     private val eol: EolClient,
@@ -22,7 +17,6 @@ class EolService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** Checks the given technologies and returns the ids that changed from not-EOL (or unknown) to EOL. */
     fun checkTechnologies(ids: Collection<Long>): List<Long> =
         evaluate(repository.findTechnologies(ids.toSet()), ProductCache())
 
@@ -34,7 +28,7 @@ class EolService(
         var afterId = 0L
         var checked = 0
         while (true) {
-            val page = repository.findEolCandidates(afterId, PAGE_SIZE)
+            val page = repository.findTechnologiesAfter(afterId, PAGE_SIZE)
             if (page.isEmpty()) break
             transitions += evaluate(page, cache)
             checked += page.size
@@ -47,26 +41,41 @@ class EolService(
     private fun evaluate(technologies: List<StoredTechnology>, cache: ProductCache): List<Long> {
         val today = LocalDate.now(clock)
         val now = clock.instant()
-        return technologies.mapNotNull { technology ->
-            val product = EolProducts.productFor(technology.kind, technology.name) ?: return@mapNotNull null
-            val cycle = EolCycles.select(technology.version, cache.cycles(product)) ?: return@mapNotNull null
+        val transitions = mutableListOf<Long>()
+        val unmatched = mutableListOf<Long>()
+        for (technology in technologies) {
+            val product = EolProducts.productFor(technology.kind, technology.ecosystem, technology.name)
+            if (product == null) {
+                unmatched += technology.id
+                continue
+            }
+            val cycles = cache.cycles(product) ?: continue
+            val cycle = EolCycles.select(technology.version, cycles)
+            if (cycle == null) {
+                unmatched += technology.id
+                continue
+            }
             val isEol = cycle.isEol(today)
             val previous = repository.upsertEol(technology.id, product, cycle.cycle, cycle.eolDate, isEol, now)
-            technology.id.takeIf { isEol && previous != true }
+            if (isEol && previous != true) transitions += technology.id
         }
+        repository.deleteEol(unmatched)
+        return transitions
     }
 
-    /** Caches endoflife.date responses for one run; a failed product is cached as empty so it's tried once. */
     private inner class ProductCache {
-        private val products = HashMap<String, List<EolCycle>>()
+        private val products = HashMap<String, List<EolCycle>?>()
 
-        fun cycles(product: String): List<EolCycle> = products.getOrPut(product) {
-            try {
+        fun cycles(product: String): List<EolCycle>? {
+            if (product in products) return products[product]
+            val fetched = try {
                 eol.cycles(product)
             } catch (ex: Exception) {
                 log.warn("Fetching endoflife.date product {} failed: {}", product, ex.javaClass.simpleName)
-                emptyList()
+                null
             }
+            products[product] = fetched
+            return fetched
         }
     }
 

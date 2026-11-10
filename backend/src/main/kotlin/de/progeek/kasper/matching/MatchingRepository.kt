@@ -120,16 +120,8 @@ class MatchingRepository(private val jdbc: JdbcClient) {
             .update()
     }
 
-    /** Runtime and container-image technologies with id greater than [afterId], ordered by id (keyset paging). */
-    fun findEolCandidates(afterId: Long, limit: Int): List<StoredTechnology> =
-        jdbc.sql(
-            """
-            SELECT id, kind, ecosystem, name, version FROM technology
-            WHERE kind IN ('runtime', 'container-image') AND id > :afterId
-            ORDER BY id
-            LIMIT :limit
-            """,
-        )
+    fun findTechnologiesAfter(afterId: Long, limit: Int): List<StoredTechnology> =
+        jdbc.sql("SELECT id, kind, ecosystem, name, version FROM technology WHERE id > :afterId ORDER BY id LIMIT :limit")
             .param("afterId", afterId)
             .param("limit", limit)
             .query { rs, _ ->
@@ -159,6 +151,13 @@ class MatchingRepository(private val jdbc: JdbcClient) {
             .query { rs, _ -> rs.getObject("previous_eol") as Boolean? }
             .list() // exactly one row; single() would reject the null "no previous row" value
             .firstOrNull()
+
+    fun deleteEol(technologyIds: Collection<Long>) {
+        if (technologyIds.isEmpty()) return
+        jdbc.sql("DELETE FROM technology_eol WHERE technology_id IN (:ids)")
+            .param("ids", technologyIds)
+            .update()
+    }
 
     fun findCursor(name: String): String? =
         jdbc.sql("SELECT value FROM job_cursor WHERE name = :name")
