@@ -6,12 +6,10 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Container from '@mui/material/Container';
 import Link from '@mui/material/Link';
-import Paper from '@mui/material/Paper';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import FingerprintRoundedIcon from '@mui/icons-material/FingerprintRounded';
-import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import { CodeBlock, CodeLineMarker } from '../../components/CodeBlock';
 import { hookSnippet } from '../../config';
 import { isApiError } from '../../api/client';
@@ -312,19 +310,6 @@ export function SetupSection() {
 
           <Stack spacing={2.5} sx={{ position: { md: 'sticky' }, top: { md: HEADER_HEIGHT + 28 }, minWidth: 0 }}>
             <HookSnippet />
-            <Paper variant="outlined" sx={{ p: 2.5, borderLeft: 3, borderLeftColor: 'lamp.main', display: 'flex', gap: 2 }}>
-              <ShieldOutlinedIcon aria-hidden="true" sx={{ color: 'text.primary', mt: '2px' }} />
-              <Box>
-                <Typography variant="h6" component="h3" sx={{ mb: 0.75 }}>
-                  Fails closed, on purpose
-                </Typography>
-                <Typography color="text.secondary" sx={{ lineHeight: 1.7 }}>
-                  The push is blocked if the script can’t be downloaded, its SHA-256 doesn’t match the pinned hash, or
-                  the scan itself fails. A hook that silently stops running would stop protecting you. Results arrive by
-                  email.
-                </Typography>
-              </Box>
-            </Paper>
           </Stack>
         </Box>
       </Container>
