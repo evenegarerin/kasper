@@ -19,7 +19,11 @@
 #        pnpm   js-yaml
 #        bun    jsonc-parser
 #        Go     go mod edit -json
-#        PyPI   pip-requirements-parser + packaging
+#        PyPI   pip-requirements-parser + packaging for requirements files
+#               (with pip-compile/uv "# via" edges); tomllib, json,
+#               configparser, ast and packaging for pyproject.toml, Pipfile,
+#               setup.cfg, setup.py, poetry.lock, uv.lock, pdm.lock,
+#               Pipfile.lock, .python-version and runtime.txt
 #        Maven  Maven's DefaultModelBuilder, resolving parents and BOMs
 #               among the repository's own poms only
 #        Gradle tomllib for version catalogs, line parsers for lockfiles
@@ -112,7 +116,7 @@ while IFS=$'\t' read -r id ecosystem url sha notes; do
   fi
 done <"$e2e/corpus.tsv"
 [ "${#corpus[@]}" -gt 0 ] || {
-  say "no corpus entry matches '$filter' (use a repo id or npm, yarn, pnpm, bun, gomod, requirements, maven, gradle)"
+  say "no corpus entry matches '$filter' (use a repo id or npm, yarn, pnpm, bun, gomod, requirements, python, pipenv, maven, gradle)"
   exit 2
 }
 
@@ -156,7 +160,9 @@ clone_commit() { # <dir> <url> <sha>
 check_out_manifests() { # <dir> <sha>
   git -C "$1" sparse-checkout set --no-cone 'package-lock.json' 'npm-shrinkwrap.json' 'yarn.lock' 'pnpm-lock.yaml' \
     'bun.lock' 'package.json' 'go.mod' 'requirements*.txt' 'pom.xml' '*.gradle' '*.gradle.kts' 'gradle.properties' \
-    '*.lockfile' '*.versions.toml' 'gradle-wrapper.properties' </dev/null 2>/dev/null &&
+    '*.lockfile' '*.versions.toml' 'gradle-wrapper.properties' '*requirements*.txt' '*requirements*.in' \
+    '**/requirements/*.txt' '**/requirements/*.in' 'pyproject.toml' 'poetry.lock' 'uv.lock' 'pdm.lock' 'Pipfile' \
+    'Pipfile.lock' 'setup.cfg' 'setup.py' '.python-version' 'runtime.txt' </dev/null 2>/dev/null &&
     git -C "$1" -c advice.detachedHead=false checkout -q --detach "$2" </dev/null
 }
 
@@ -179,7 +185,8 @@ fetch_repo() { # <id> <url> <sha>
 # Prints "<ecosystem>\t<path>" for every manifest of the commit, using the
 # hook's documented rules: regular files (no symlinks) named package-lock.json,
 # npm-shrinkwrap.json, yarn.lock, pnpm-lock.yaml, bun.lock, go.mod,
-# requirements*.txt or pom.xml, outside the excluded directories (dependency,
+# requirements files, Python project files, pom.xml or Gradle build files,
+# outside the excluded directories (dependency,
 # virtualenv, cache and fixture directories) and not named like a secret.
 # Every package.json passing the same rules is listed as "package-json".
 list_manifests() { # <repo dir>
@@ -206,7 +213,10 @@ list_manifests() { # <repo dir>
       else if (name == "bun.lock") print "bun\t" path
       else if (name == "package.json") print "package-json\t" path
       else if (name == "go.mod") print "gomod\t" path
-      else if (name ~ /^requirements.*\.txt$/) print "requirements\t" path
+      else if (name ~ /^requirements.*\.(txt|in)$/ || name ~ /.[-_]requirements\.(txt|in)$/) print "requirements\t" path
+      else if (count > 1 && part[count - 1] == "requirements" && name ~ /.\.(txt|in)$/) print "requirements\t" path
+      else if (name ~ /^(pyproject\.toml|poetry\.lock|uv\.lock|pdm\.lock|Pipfile|setup\.cfg|setup\.py|\.python-version|runtime\.txt)$/) print "python\t" path
+      else if (name == "Pipfile.lock") print "pipenv\t" path
       else if (name == "pom.xml") print "maven\t" path
       else if (name ~ /.\.gradle(\.kts)?$/ || name == "gradle.properties" || name ~ /^((buildscript|settings)-)?gradle\.lockfile$/) print "gradle\t" path
       else if (count > 1 && part[count - 1] == "gradle" && name ~ /.\.versions\.toml$/) print "gradle\t" path
@@ -233,6 +243,7 @@ run_oracle() { # <ecosystem> <repo dir> <package.json list> <paths...>; records 
         "$go_image" go run /oracle/gomod-oracle.go /repo "$@"
       ;;
     requirements) docker_run "${mounts[@]}" "$python_image" python -I /oracle/requirements-oracle.py /repo "$@" ;;
+    python | pipenv) docker_run "${mounts[@]}" "$python_image" python -I /oracle/python-oracle.py "$ecosystem" /repo "$@" ;;
     maven)
       docker_run "${mounts[@]}" --entrypoint java "$maven_image" \
         -cp '/usr/share/maven/lib/*' /oracle/MavenOracle.java /repo "$@"
@@ -258,7 +269,7 @@ expected_records() { # <id> <repo dir> <manifests file> <out dir>; writes expect
   : >"$out/expected.raw"
   : >"$out/oracle.log"
   awk -F'\t' '$1 == "package-json" { print $2 }' "$manifests" >"$out/package-json.txt"
-  for ecosystem in npm yarn pnpm bun gomod requirements maven gradle; do
+  for ecosystem in npm yarn pnpm bun gomod requirements python pipenv maven gradle; do
     mapfile -t paths < <(awk -F'\t' -v e="$ecosystem" '$1 == e { print $2 }' "$manifests")
     [ "${#paths[@]}" -gt 0 ] || continue
     key=$( (printf '%s\n' "$id" "$(git -C "$repo" rev-parse HEAD)" "$oracle_key" "${paths[@]}" && cat "$out/package-json.txt" "$reviewed_records") | sha256sum | cut -c1-16)
@@ -284,8 +295,8 @@ expected_records() { # <id> <repo dir> <manifests file> <out dir>; writes expect
 # way the hook merges its graph: one node per kind/ecosystem/name/version,
 # direct if any manifest says so, all sources kept (comma-separated); edges
 # deduplicated, self-edges dropped (the hook never emits a node depending on
-# itself); a Maven package without a version is dropped when the same package
-# also has a version.
+# itself); a Maven or PyPI package without a version is dropped when the same
+# package also has a version.
 merge_expected() { # <raw> <out>
   awk -F'\t' -v OFS='\t' '
     $1 == "node" {
@@ -304,7 +315,7 @@ merge_expected() { # <raw> <out>
       }
       for (i = 1; i <= count; i++) {
         split(order[i], f, OFS)
-        if (f[2] == "Maven" && f[4] == "" && ((f[1] OFS f[2] OFS f[3]) in versioned)) continue
+        if ((f[2] == "Maven" || f[2] == "PyPI") && f[4] == "" && ((f[1] OFS f[2] OFS f[3]) in versioned)) continue
         print "node", order[i], direct[order[i]], sources[order[i]]
       }
       for (edge in edges) print "edge", edge

@@ -18,8 +18,9 @@
 # through `git ls-tree` and one `git cat-file --batch` per commit, never the
 # working tree, so uncommitted changes are ignored. Only the selected
 # manifests are read (a partial clone fetches just those), plus the
-# package.json files beside npm lockfiles and below yarn.lock files, which
-# tell direct dependencies apart where the lockfile does not. A commit pushed to
+# package.json files beside npm lockfiles and below yarn.lock files and the
+# Pipfile beside a Pipfile.lock, which tell direct dependencies apart where the
+# lockfile does not. A commit pushed to
 # several branches is scanned once. Manifests in subdirectories are found too;
 # files under node_modules, bower_components, jspm_packages, vendor,
 # third_party, Pods, Carthage, .yarn, .venv, venv, site-packages, __pycache__,
@@ -39,7 +40,22 @@
 #              file packages are not reported)
 #     Go       go.mod (modules, `// indirect`, replace directives, the `go`
 #              directive as runtime)
-#     Python   requirements*.txt (exactly pinned `name==version` lines)
+#     Python   requirements files (requirements*.txt, *-requirements.txt,
+#              *_requirements.txt, requirements/*.txt and the same as .in):
+#              exactly pinned `name==version` lines, `--hash` continuations,
+#              pip-compile and uv `# via` comments for edges and direct vs.
+#              transitive; poetry.lock, uv.lock (workspaces included),
+#              pdm.lock and Pipfile.lock: every locked package with its
+#              exact version and its dependencies, direct when the project
+#              (the pyproject.toml beside the lock, uv's workspace members,
+#              the Pipfile) declares it; pyproject.toml ([project] and
+#              optional dependencies, dependency groups, Poetry, PDM and uv
+#              tables), Pipfile, setup.cfg and literal lists in setup.py as
+#              direct packages, with a version only when pinned exactly;
+#              projects, workspace members and path, git and URL
+#              dependencies are not reported; the Python version from an
+#              exact requires-python or Poetry python constraint, Pipfile
+#              [requires], .python-version and runtime.txt as runtime python
 #     Maven    pom.xml, all of them together: the direct dependencies of
 #              every POM (profiles included) with parent POMs of the
 #              commit (relativePath, else groupId:artifactId), ${...}
