@@ -1,0 +1,399 @@
+# Kasper review findings
+
+Review date: 2026-11-10, at commit `59e1bff`. No code was changed for this review.
+
+Paths are relative to the repo root. Backend paths below `backend/src/main/kotlin/de/progeek/kasper/` are shortened to `kasper/...`.
+
+**What was run:**
+- `hook/test/run.sh`: 78/78 pass.
+- Frontend lint, typecheck and tests: 67 tests, all clean.
+- `npm audit --omit=dev`: 0 vulnerabilities.
+- Backend tests were not run.
+
+Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
+
+---
+
+## Top priorities
+
+1. **H: Re-releasing hook v1 blocks every developer's push.** Fix: immutable release ids, old releases kept online. See [Hook 1](#hook-client).
+2. **H: An SMTP outage of about 5 minutes permanently drops queued notifications.** It gives up after 5 attempts with no backoff and marks the rows as *sent*. See [Backend 1](#backend).
+3. **H: Email squatting.** An unverified extra address blocks the real owner from ever registering. See [Backend 2](#backend).
+4. **H: No rate limit on mail-sending endpoints.** Register, password reset and add-email can be abused to flood any inbox. See [Backend 3](#backend).
+5. **H: Kasper downtime blocks all `git push`.** This includes tags and branch deletions. The snippet download has no timeout and no local cache. See [Hook 2, 3](#hook-client).
+6. **M: Scan payloads are unbounded.** There is no `maxItems`/`maxLength`, and large `IN (...)` lists can exceed Postgres' bind-parameter limit. See [Backend 10](#backend).
+7. **M: No CI pipeline.** None of the tests run automatically. See [Repo 1](#repository-tooling-and-process).
+8. **M: The project's comment rules conflict.** `comments.md` contradicts `hook-script.md` and the whole existing codebase. See [Repo 2](#repository-tooling-and-process).
+
+---
+
+## Repository, tooling and process
+
+**1. M: No CI.**
+- **What's wrong:** There is no `.gitlab-ci.yml` or other pipeline. `just test`, `hook-lint`, `hook-test-portable`, frontend lint and typecheck, and the Docker builds only run when someone remembers to run them.
+- **Fix:** Add a pipeline that calls the existing `just` recipes (`test`, `hook-lint`, `hook-test-portable`, `frontend-build`, `docker-build` + `prod-smoke`).
+
+**2. M: The comment rules conflict.**
+- **What's wrong:** `.claude/rules/comments.md` says "Dont write any commends any where!".
+  - `hook-script.md` *requires* a header comment block in the hook script.
+  - The codebase has hundreds of comment lines: about 427 in backend Kotlin, about 337 in the frontend, plus the SQL migrations, Dockerfiles, nginx configs, `justfile`, compose files and `.envrc`.
+  - The file is also uncommitted and has typos.
+- **Fix:**
+  - Decide the scope (code only? config? the hook header?) and write it into the rule, with an exception for the hook header.
+  - Either remove existing comments in one dedicated change, or state that the rule applies to new code only.
+  - Rationale worth keeping (CSP choices, hardening in compose, Flyway notes) should move to README/docs before comments are removed.
+
+**3. M: No lint or format gate for the backend, and `just test` skips lint.**
+- **What's wrong:** There is no ktlint/detekt, and `just test` runs no frontend `lint`/`typecheck` (`frontend-build` does typecheck).
+- **Fix:** Add a `just lint` recipe (eslint, tsc, ktlint/detekt, shellcheck) and run it in CI.
+
+**4. M: The working tree is dirty.**
+- **What's wrong:** Several things are uncommitted or untracked:
+  - modified `.claude/agent-memory/implementer/*`
+  - untracked new memory files
+  - untracked `frontend/.claude/`
+  - untracked `hook/external.sh`
+  - untracked `.claude/rules/comments.md`
+- **Fix:** Commit what belongs in the repo and delete or ignore the rest. `hook/external.sh` should not be committed; see [Hook 9](#hook-client).
+
+**5. M: Hook releases live only in git-ignored `dist/`.**
+- **What's wrong:** Production mounts `./dist/hook` and "released hook versions must outlive image rebuilds", but nothing records them.
+  - A lost or rebuilt server directory, or a release made from a dirty tree, cannot be reproduced.
+  - Every pinned snippet then breaks.
+- **Fix:** See [Hook 8](#hook-client). Also back up `dist/hook` with the deployment.
+
+**6. M: Production has no database backup or restore story.**
+- **What's wrong:** `docker-compose.prod.yml` keeps everything in the `pgdata-prod` volume, and there is no backup recipe or documentation.
+- **Fix:** Add a `just prod-backup` (`pg_dump`) recipe or document the host-level backup, and test a restore.
+
+**7. L: Images are built on the deploy host only.**
+- **What's wrong:** `docker-build` + `prod-up --pull never` uses no registry and no image signing or scanning.
+- **Fix:** Fine for a single host. Once CI exists, build there, push to a registry, deploy by digest, and add a Trivy/Grype scan.
+
+**8. L: `prod-smoke` hardcodes `v1`.**
+- **What's wrong:** `justfile` `prod-smoke` uses `dist/hook/v1`, `hook-hash v1` and `/hook/v1/script.sh`.
+- **Fix:** Take a `VERSION` parameter like `hook-release` does.
+
+**9. L: The README is about 400 lines, and the supported-types table has single rows over 1,000 characters.**
+- **What's wrong:** It is hard to read and to keep in sync with `coverage.md` and `INTERFACE.md`.
+- **Fix:** Move the per-ecosystem detail to `docs/ecosystems.md` (or merge it into `coverage.md`) and keep the README to setup, architecture and the snippet.
+
+**10. L: The pre-push snippet is copied in four places.**
+- **Where:** README, the `hook/release.sh` heredoc, `frontend/src/config.ts`, and `hook/test/run.sh`.
+- **Fix:** Generate the copies from one source, or add a test that they are identical.
+
+**11. L: Commit message footer.**
+- **What's wrong:** Commits carry both a `Co-Authored-By` trailer and an "authored by claude" line after it, so the trailer is no longer the last paragraph and git tooling may not parse it as a trailer.
+- **Fix:** Optional: make "authored by claude" part of the trailer block, or accept the format.
+
+---
+
+## Backend
+
+### High
+
+**1. Outbox gives up too fast and hides failures.**
+- **Where:** `kasper/notification/OutboxMailer.kt:137-150`.
+- **What's wrong:** `mail-cron` runs every minute and `MAX_ATTEMPTS = 5` has no backoff, so a roughly 5-minute SMTP outage marks every queued mail as `sent_at`. They are lost, and they can't be told apart from delivered mail.
+- **Fix:** Add a `next_attempt_at` column with exponential backoff, plus a separate `failed_at` column. Distinguish "SMTP unreachable" from "this message is bad". The existing test locks in the current behaviour.
+
+**2. Email squatting.**
+- **Where:** `kasper/user/UserEmailService.kt:152-160`, `kasper/user/UserService.kt:74`, `V1__init.sql` (`user_email.email` UNIQUE).
+- **What's wrong:** An attacker adds `ceo@victim.com` as an unverified extra address. The real owner's registration then silently does nothing.
+- **Fix:** Unverified extras must not reserve the address. Use a partial unique index or expire them, and resolve uniqueness when the address is verified.
+
+**3. Unauthenticated mail sending is unthrottled.**
+- **Where:** `kasper/auth/AuthController.kt` (register, password-reset/request) and `kasper/user/MeController.kt` (add email).
+- **What's wrong:** These endpoints can be used to flood a victim's inbox, which also damages the sender domain's reputation.
+- **Fix:** Limit per target address and per IP, with the limiter state stored in the database.
+
+### Medium
+
+**4. Timing reveals whether an account exists.**
+- **Where:** `kasper/auth/AuthService.kt:128-134`, `kasper/auth/PasswordResetService.kt`.
+- **What's wrong:** Mail is sent synchronously over SMTP, but only on some branches.
+- **Fix:** Enqueue these mails through the outbox so every branch does the same work.
+
+**5. `409 email_taken` on add-email lets anyone check whether an address is registered.**
+- **Where:** `kasper/user/UserEmailService.kt:158`.
+- **Fix:** Answer uniformly.
+
+**6. A password reset doesn't end existing sessions.**
+- **Where:** `kasper/auth/PasswordResetService.kt`.
+- **Fix:** Add a credential version on the user and reject older sessions, or use Spring Session JDBC and delete the user's sessions.
+
+**7. The login limiter is keyed by `email|ip` only.**
+- **What's wrong:** Password spraying and distributed guessing are not limited.
+- **Fix:** Also limit per account and per IP.
+
+**8. Running more than one instance is unsafe.**
+- **What's wrong:** Sessions live in Tomcat memory, and both rate limiters are per instance. Restarts log everyone out.
+- **Fix:** Use `spring-session-jdbc` and DB-backed limits, or document that only one instance is supported.
+
+**9. Post-ingest events are lost on a crash.**
+- **Where:** `@ApplicationModuleListener` in `kasper/matching/ScanIngestedListener.kt`.
+- **What's wrong:** There is no event publication registry (`spring-modulith-starter-jdbc`). A crash or deploy right after ingest loses matching and the scan report.
+- **Fix:** Add `spring-modulith-starter-jdbc` with republish on restart.
+
+**10. Payloads are unbounded.**
+- **Where:** `schema/scan-v1.json`, `kasper/matching/MatchingRepository.kt`, `kasper/matching/ScanIngestedListener.kt`.
+- **What's wrong:**
+  - The schema has no `maxItems`/`maxLength`.
+  - `IN (:ids)` lists can exceed 65,535 bind parameters.
+  - A name longer than about 2.7 KB breaks the unique btree index and returns a 500.
+  - Any user can fill the global `technology` table and drive OSV traffic.
+  - Ingest has no concurrency bound.
+- **Fix:**
+  - Add schema limits.
+  - Chunk the lists or use `= ANY(?::bigint[])`.
+  - Cap tokens per user.
+  - Add a per-user ingest limit and a bulkhead.
+
+**11. Scheduled jobs can overlap.**
+- **Where:** `kasper/config/SchedulingConfig.kt`.
+- **What's wrong:** ShedLock's default `lockAtMostFor` of 30 minutes is shorter than the worst-case run of the OSV feed or outbox jobs, so a second instance can start the same job and send duplicate mails.
+- **Fix:** Set the limit per job and bound the work done per run; consider `FOR UPDATE SKIP LOCKED` for the outbox.
+
+**12. Data grows without limit.**
+- **What's wrong:**
+  - There is no retention for `scan`, sent `notification`, expired tokens or orphaned `technology` rows.
+  - `HookUpdateNoticeRepository.findLatestScannerVersionPerUser` runs `DISTINCT ON` over all scans every day.
+- **Fix:** Add a retention job and store the latest scanner version on `branch`/`users` at ingest time.
+
+### Low
+
+**13. Three jobs share `kasper.jobs.eol-cron`.**
+- **Where:** `kasper/matching/OsvJobs.kt` (`recheckStale`), `kasper/notification/HookVersionService.kt`.
+- **What's wrong:** Disabling EOL refresh silently disables the other two as well.
+- **Fix:** Give each job its own property.
+
+**14. The scan-report fingerprint check can race.**
+- **Where:** `kasper/notification/ScanReportService.kt`.
+- **What's wrong:** Read, compare and upsert run without a lock.
+- **Fix:** Use a conditional upsert with `RETURNING`.
+
+**15. Re-registering an unverified primary address overwrites the pending account's password and verification links.**
+- **Impact:** Griefing.
+
+**16. The global `technology.purl` is set by the first uploader.**
+- **Where:** `kasper/ingest/IngestRepository.kt`.
+- **What's wrong:** It is shown to every other user, which is mild cross-tenant data injection.
+- **Fix:** Derive the purl on the server.
+
+**17. Migration numbering is out of creation order.**
+- **What's wrong:** The migrations are V1, V2, V200, V201, and V2 was added last, so `spring.flyway.out-of-order: true` is needed. That setting hides skipped migrations in production, and the V1 header mentions a "V100+" range that doesn't exist.
+- **Fix:** Use strictly increasing versions from now on and disable out-of-order in production.
+
+**18. The ingest rate limit is checked after `authenticate`, which writes `last_used_at`.**
+- **Where:** `kasper/ingest/ScanController.kt`.
+- **Impact:** Rejected requests still cost a DB write.
+
+**19. Some lookups run one query per item (N+1).**
+- **Where:** `AlertService.effectiveMode`, `MatchingService.linkAdvisory`, `EolService.upsertEol`.
+- **Fix:** Batch with `unnest` like `IngestRepository`.
+
+**20. No retry or backoff in `OsvClient`/`EolClient`.**
+- **What's wrong:** One transient 5xx aborts a whole feed run.
+
+**21. Test gaps.**
+- No test that the session ID changes after login (session fixation).
+- No ShedLock or event-loss tests.
+
+**Checked and fine:**
+- Token hashing (256-bit tokens, SHA-256)
+- Single-use atomic token consumption
+- Dummy-hash login timing
+- SPA CSRF with only ingest exempt
+- Actuator exposes only health
+- Ownership checks
+- Credential stripping of remote URLs
+- Non-root image
+- Parameterised SQL
+- No secrets in config
+
+---
+
+## Frontend
+
+### Medium
+
+**1. A new token's secret can be lost.**
+- **Where:** `frontend/src/features/settings/TokensSection.tsx:50-66`.
+- **What's wrong:** A backdrop click or Escape while the create request is running closes the dialog and calls `create.reset()`. The server creates the token, but the user never sees the secret.
+- **Fix:** Block `onClose` while the request is pending, and clear the state in `TransitionProps.onExited`.
+
+**2. The page stays blank until the backend answers.**
+- **Where:** `frontend/src/main.tsx` (`await refreshCsrf()` before render, no timeout).
+- **What's wrong:** Even the landing page is blank when the backend is slow or down.
+- **Fix:** Don't await it; `send()` already fetches a token on demand.
+
+**3. Raw English backend messages appear in the German UI.**
+- **Where:** `frontend/src/components/errors.ts:9`, `frontend/src/features/app/RouteError.tsx:12`.
+- **Fix:** Map `err.code` to i18n keys and fall back to a generic translated message.
+
+**4. A 401 from a write doesn't send the user to login.**
+- **Where:** `frontend/src/queryClient.ts`.
+- **What's wrong:** Only the `QueryCache` handles 401, so an expired session during a save shows a generic error.
+- **Fix:** Add a `MutationCache` `onError` that refreshes `me`.
+
+**5. The CSRF retry fires on any 403.**
+- **Where:** `frontend/src/api/client.ts:93-99`.
+- **What's wrong:** Non-idempotent requests are sent twice on genuine permission errors.
+- **Fix:** Retry only on `invalid_csrf_token`.
+
+### Low
+
+**6. The "opens in new tab" label is never announced.**
+- **Where:** `frontend/src/features/repos/NodeDetailsDrawer.tsx:97`.
+- **What's wrong:** `aria-label` on `OpenInNewIcon` is hidden, because `SvgIcon` sets `aria-hidden`.
+- **Fix:** Use `titleAccess` or a visually hidden span.
+
+**7. The technology search re-filters on every keystroke.**
+- **Where:** `TechnologyTable.tsx`, `RepoDetailPage.tsx`.
+- **What's wrong:** Each keystroke writes `?q=` to the URL, re-renders the whole page and re-filters without memoization.
+- **Fix:** Use `useDeferredValue` or debounce, plus `useMemo`.
+
+**8. The notification form keeps stale data.**
+- **Where:** `NotificationsSection.tsx`.
+- **What's wrong:** The draft is copied once and never re-synced. Overrides for deleted repos are sent back on save.
+- **Fix:** Reset the form when the saved data changes, and filter overrides to current repos.
+
+**9. Tab ARIA wiring is incomplete.**
+- **Where:** `RepoDetailPage.tsx:341-359`.
+- **What's wrong:** `aria-controls` points at a panel that isn't rendered, and the ids are hardcoded.
+- **Fix:** Render both panels with `hidden`, or drop `aria-controls` on the inactive tab.
+
+**10. First-time visitors always get English.**
+- **Where:** `frontend/src/i18n/index.ts`.
+- **Fix:** Fall back to `navigator.languages`.
+
+**11. Advisory and hook URLs are used as `href` without a scheme allowlist.**
+- **Impact:** Low; React 19 and the CSP already block `javascript:` links.
+- **Fix:** Allow only http and https.
+
+**12. Signed-in users opening `/login` or `/register` still see the form.**
+- **Note:** There is no open redirect; `safeRedirect` is correct.
+
+**13. A stale lazy chunk after a deploy shows the crash page.**
+- **Fix:** Reload once on dynamic-import errors.
+
+**14. Lint and compiler settings are lenient.**
+- **What's wrong:** ESLint is not type-aware (no `recommendedTypeChecked`), has no `jsx-a11y`, and `noUncheckedIndexedAccess` is off.
+
+**15. Hardcoded `rgb(...)` gradients bypass the theme.**
+- **Where:** `frontend/src/features/auth/AuthLayout.tsx`.
+- **Fix:** Move them into theme tokens.
+
+**16. Test gaps.**
+- No tests for:
+  - the 401 → `/login` redirect
+  - `VerifyPage`
+  - the reset pages
+  - `EmailsSection`
+  - `NotificationsSection`
+  - `DashboardPage`
+  - the `queryClient` rules
+  - `errors.ts`
+
+**Checked and fine:**
+- MSW cannot ship: guarded by a DEV check, the build plugin and a Dockerfile assertion.
+- Strict CSP and nginx headers.
+- Non-root nginx image.
+- All dependencies pinned with 0 prod vulnerabilities; TypeScript is one major behind (6 → 7).
+- The en/de key parity test.
+
+---
+
+## Hook client
+
+### High
+
+**1. Re-releasing v1 blocks every push.**
+- **Where:** `hook/release.sh` (`--force`), `HOOK_SCANNER_VERSION="hook-v1"`.
+- **What's wrong:** "v1" is both the interface version and the only release id. Any fix changes the hash, and every pinned snippet then fails with "hash mismatch" until each developer re-copies the snippet. Scans also don't say which build produced them.
+- **Fix:** Use immutable release ids (`v1.3` or a content hash in the path), keep serving old releases, put the release id in `scanner.version`, and drop `--force`.
+
+**2. A Kasper outage blocks all pushes.**
+- **Where:** The snippet in README, `release.sh` and `frontend/src/config.ts`.
+- **What's wrong:** The snippet downloads the script before anything can decide that nothing is selected. Tag pushes and branch deletions also fail when the server is down, despite the INTERFACE promise "Nothing selected: exit 0, no network".
+- **Fix:**
+  - Cache the verified script by hash (`~/.cache/kasper/<hash>.sh`).
+  - Consider fail-open on 5xx or unreachable.
+  - Document `git push --no-verify` and a `KASPER_SKIP=1` switch.
+
+### Medium
+
+**3. The snippet's `curl` has no timeout.**
+- **What's wrong:** A hanging server makes `git push` hang indefinitely.
+- **Fix:** Add `--connect-timeout 10 --max-time 30`.
+
+**4. The snippet requires `sha256sum`.**
+- **What's wrong:** Stock macOS has `shasum -a 256`, although the README claims macOS support. `release.sh` already has the fallback.
+
+**5. The token can be sent over plain HTTP.**
+- **Where:** `hook/v1/script.sh` `server_base_url`.
+- **What's wrong:** A `KASPER_URL=http://…` value sends the Bearer token in cleartext.
+- **Fix:** Refuse non-https URLs except localhost.
+
+**6. awk programs are passed as one argv string each.**
+- **Where:** `run_graph_awk`.
+- **What's wrong:** Linux limits a single argument to 128 KB. The Gradle program is already 63 KB, Python 53 KB and NuGet 39 KB. This is the same failure class as the earlier whole-script size problem.
+- **Fix:** Use `awk -f` with temp files, or add a per-program size test.
+
+**7. 7,000 lines in one file with about 25 embedded awk programs, no comments and no awk lint.**
+- **Fix:** Keep the single-file deliverable, but build it from `hook/v1/src/*.sh` and `*.awk` in `release.sh`.
+
+**8. Releases are not reproducible.**
+- **What's wrong:** `release.sh` copies the working tree with no clean-tree check, and the released hash is recorded nowhere in git.
+- **Fix:** Require a clean tree, and track `<version> <sha256> <commit>` in `hook/releases.tsv`.
+
+**9. `hook/external.sh` (untracked, 1,036 lines) is an older alternate implementation.**
+- **What's wrong:** Nothing references it, and it fails 73 of the 78 contract cases (partly because it calls curl differently from what the test harness expects). It is also full of comments.
+- **Fix:** Delete it or keep it outside the repo.
+
+**10. The schema and INTERFACE.md disagree, although INTERFACE says they must match.**
+- No `additionalProperties: false` at the top level.
+- `kind` and `ecosystem` are free strings.
+- Stale Go-scanner wording: "scanner binary", "GOOS/GOARCH".
+- "Declared or resolved" versions versus INTERFACE's exact-only rule.
+- In user mode a missing email prints `""`, which fails `format: email`.
+
+### Low
+
+**11. The upload `--max-time 20` covers the whole transfer.**
+- **What's wrong:** A scan near 5 MB on a slow link times out and blocks the push.
+
+**12. Redirects and server errors are reported poorly.**
+- **What's wrong:** 3xx answers are not followed and give a misleading "HTTP 301". The response body is discarded, so 4xx/5xx details are lost.
+- **Fix:** Add a hint for 3xx and print a sanitised first line of the body.
+
+**13. `git config kasper.token` wins over `KASPER_TOKEN`.**
+- **What's wrong:** The env var can't override the config, which is the opposite of the usual convention. Changing it needs an INTERFACE change.
+
+**14. Credential stripping ignores query-string tokens.**
+- **Example:** `?private_token=…` in a remote URL is sent.
+
+**15. `collect_selected_inputs` is O(lockfiles × inputs) in a bash loop.**
+- **Fix:** Build a directory map in one awk pass.
+
+**16. No skip for unchanged manifest sets, and partial clones may fetch blobs one at a time (unverified).**
+
+**17. Test gaps in `hook/test/cases/`.**
+- No cases for:
+  - a hook-mode usage error (exit 2)
+  - INT/TERM (exit 130/143)
+  - 3xx and 5xx answers
+  - an http `KASPER_URL`
+  - snippet failure paths
+  - per-awk-program size
+
+**18. The `hook/e2e/run.sh` header lists oracles only up to Gradle.**
+- **What's missing:** cargo, composer, bundler, nuget, container and runtime.
+
+**Checked and fine:**
+- The token is never in argv (0600 header file, `curl --disable`, and tests assert this).
+- File names are never eval'd, and paths with control characters are skipped.
+- Commit SHAs are validated.
+- Secret-named files are never read.
+- bash 3.2 empty-array guards are in place.
+- Exactly one header comment.
