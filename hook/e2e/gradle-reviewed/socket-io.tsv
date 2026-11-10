@@ -1,0 +1,7 @@
+node	package	Maven	com.facebook.react:flipper-integration		true	examples/ReactNativeExample/android/app/build.gradle
+node	package	Maven	com.facebook.react:hermes-android		true	examples/ReactNativeExample/android/app/build.gradle
+node	package	Maven	com.facebook.react:react-android		true	examples/ReactNativeExample/android/app/build.gradle
+node	package	Maven	org.webkit:android-jsc		true	examples/ReactNativeExample/android/app/build.gradle
+node	package	Maven	com.android.tools.build:gradle		true	examples/ReactNativeExample/android/build.gradle
+node	package	Maven	com.facebook.react:react-native-gradle-plugin		true	examples/ReactNativeExample/android/build.gradle
+node	package	Maven	org.jetbrains.kotlin:kotlin-gradle-plugin		true	examples/ReactNativeExample/android/build.gradle

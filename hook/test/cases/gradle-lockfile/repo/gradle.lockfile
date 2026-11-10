@@ -1,0 +1,8 @@
+# This is a Gradle generated file for dependency locking.
+# Manual edits can break the build and are not advised.
+# This file is expected to be part of source control.
+com.fasterxml.jackson.core:jackson-annotations:2.17.1=compileClasspath,runtimeClasspath
+com.fasterxml.jackson.core:jackson-core:2.17.1=compileClasspath,runtimeClasspath
+com.fasterxml.jackson.core:jackson-databind:2.17.1=compileClasspath,runtimeClasspath
+org.slf4j:slf4j-api:2.0.13=compileClasspath,runtimeClasspath
+empty=annotationProcessor,testCompileClasspath

@@ -49,6 +49,25 @@
 #              (managed outside, a range, LATEST, RELEASE) is left out; the
 #              Java version and kotlin.version as runtimes (the commit's own
 #              modules, plugins and extensions are not reported)
+#     Gradle   *.gradle and *.gradle.kts build scripts (settings, buildSrc
+#              and included builds too), gradle.properties, version catalogs
+#              (gradle/*.versions.toml), lockfiles (gradle.lockfile,
+#              buildscript-/settings-gradle.lockfile and
+#              gradle/dependency-locks/*.lockfile) and
+#              gradle/wrapper/gradle-wrapper.properties, read as text, never
+#              run: dependencies declared in dependencies blocks (string, map
+#              and kotlin() notation, platform BOMs, classpath) and every
+#              catalog library as direct Maven packages; versions from
+#              string templates, local variables, ext/extra properties,
+#              gradle.properties and catalog versions; a version that stays
+#              unknown (a range, +, latest.*, an expression) is left out;
+#              catalog accessors such as libs.x are covered by the catalog
+#              itself, constraints blocks are ignored; locked packages are
+#              direct only when declared somewhere in the commit; the Spring
+#              Boot plugin as org.springframework.boot:spring-boot-gradle-plugin,
+#              Kotlin plugins and the catalog's kotlin version as runtime
+#              kotlin, toolchains and source/targetCompatibility as runtime
+#              java, the wrapper's distribution as runtime gradle
 #
 # What it sends: one JSON document per pushed branch (schema scan-v1: remote
 # URL without any user:password@ part, branch, commit, author email and the
@@ -96,7 +115,7 @@ readonly MAX_PAYLOAD_BYTES=5242880
 readonly UPLOAD_TIMEOUT_SECONDS=20
 readonly TAB=$'\t'
 
-ECOSYSTEMS="npm yarn pnpm bun gomod requirements maven"
+ECOSYSTEMS="npm yarn pnpm bun gomod requirements maven gradle"
 
 WORK_DIR=""
 SELECTED_INPUT_FILES=()
@@ -110,6 +129,7 @@ BUN_LOCKFILE_PROGRAM=""
 GOMOD_SCAN_PROGRAM=""
 REQUIREMENTS_SCAN_PROGRAM=""
 MAVEN_SCAN_PROGRAM=""
+GRADLE_SCAN_PROGRAM=""
 
 without_control_characters() {
     printf '%s' "$1" | tr -d '\001-\037\177'
@@ -2319,6 +2339,1159 @@ maven_scan_all() {
     KASPER_SKIPPED_FILES="$2" run_graph_awk "" "$MAVEN_SCAN_PROGRAM" "$1"
 }
 
+gradle_detect() {
+    awk '
+        {
+            segment_count = split($0, segments, "/")
+            name = segments[segment_count]
+            parent = segment_count > 1 ? segments[segment_count - 1] : ""
+            grandparent = segment_count > 2 ? segments[segment_count - 2] : ""
+            if (name ~ /.\.gradle(\.kts)?$/ || name == "gradle.properties" || name ~ /^((buildscript|settings)-)?gradle\.lockfile$/) print
+            else if (parent == "gradle" && name ~ /.\.versions\.toml$/) print
+            else if (grandparent == "gradle" && parent == "dependency-locks" && name ~ /.\.lockfile$/) print
+            else if (grandparent == "gradle" && parent == "wrapper" && name == "gradle-wrapper.properties") print
+        }
+    '
+}
+
+gradle_scan_program() {
+    cat <<'AWK'
+BEGIN {
+    FS = "\t"
+    SKIPPED_FILES = ENVIRON["KASPER_SKIPPED_FILES"]
+    UNRESOLVED = sprintf("%c", 1)
+    LITERAL_DOLLAR = sprintf("%c", 2)
+    KEY_SEPARATOR = sprintf("%c", 29)
+    MAX_EXPANSION_DEPTH = 10
+    MAX_EXPANSION_LENGTH = 4096
+    DOUBLE_QUOTE_STOPS = "[\\\\\"$]"
+    SINGLE_QUOTE_STOPS = "[\\\\\047]"
+    TEMPLATE_STOPS = "[{}\"\047]"
+    OPENER_OF[")"] = "("
+    OPENER_OF["]"] = "["
+    OPENER_OF["}"] = "{"
+    split("if else for while when try return throw val var def const constraints components modules attributesSchema artifactTypes registerTransform add create register println print project platform enforcedPlatform testFixtures kotlin files fileTree gradleApi localGroovy gradleTestKit module ext extra apply configurations dependencies listOf setOf arrayOf mutableListOf require check error assert it this super null true false version group name exclude because force transitive", words, " ")
+    for (position in words) NOT_A_CONFIGURATION[words[position]] = 1
+    split("strictly require prefer", RICH_VERSION_PREFERENCES, " ")
+}
+{
+    file_count++
+    file_path[file_count] = $1
+    file_data[file_count] = $2
+}
+END {
+    if (failed) exit 1
+    index_files()
+    for (file = 1; file <= file_count; file++) {
+        if (file_kind[file] == "properties") read_properties(file)
+        else if (file_kind[file] == "catalog") read_catalog(file)
+        else if (file_kind[file] == "script") read_script(file)
+    }
+    for (file = 1; file <= file_count; file++) {
+        if (file_kind[file] == "script" && !file_broken[file]) walk_script(file, "definitions")
+    }
+    for (file = 1; file <= file_count; file++) {
+        if (file_broken[file]) continue
+        if (file_kind[file] == "script") walk_script(file, "report")
+        else if (file_kind[file] == "catalog") report_catalog(file)
+        else if (file_kind[file] == "wrapper") report_wrapper(file)
+    }
+    for (file = 1; file <= file_count; file++) {
+        if (file_kind[file] == "lockfile") report_lockfile(file)
+    }
+}
+function file_name_of(path) {
+    sub(/.*\//, "", path)
+    return path
+}
+function directory_prefix(path) {
+    sub(/[^\/]*$/, "", path)
+    return path
+}
+function parent_directory(directory) {
+    sub(/[^\/]*\/$/, "", directory)
+    return directory
+}
+function index_files(   file, name, directory, accessor) {
+    for (file = 1; file <= file_count; file++) {
+        name = file_name_of(file_path[file])
+        directory = directory_prefix(file_path[file])
+        file_directory[file] = directory
+        file_is_kotlin[file] = (name ~ /\.kts$/)
+        if (name ~ /\.gradle(\.kts)?$/) file_kind[file] = "script"
+        else if (name == "gradle.properties") file_kind[file] = "properties"
+        else if (name ~ /\.versions\.toml$/) file_kind[file] = "catalog"
+        else if (name ~ /\.lockfile$/) file_kind[file] = "lockfile"
+        else file_kind[file] = "wrapper"
+        if (file_kind[file] == "script" && name ~ /^settings\.gradle(\.kts)?$/) settings_directory[directory] = 1
+        else if (file_kind[file] == "script" && (directory in scripts_in_directory)) scripts_in_directory[directory] = scripts_in_directory[directory] " " file
+        else if (file_kind[file] == "script") scripts_in_directory[directory] = file
+        if (file_kind[file] == "catalog") {
+            accessor = name
+            sub(/\.versions\.toml$/, "", accessor)
+            directory = parent_directory(directory)
+            if (!((directory, accessor) in catalog_at)) catalog_at[directory, accessor] = file
+        }
+    }
+}
+function is_build_root(directory,   name) {
+    if (directory == "" || (directory in settings_directory)) return 1
+    name = directory
+    sub(/\/$/, "", name)
+    return file_name_of(name) == "buildSrc"
+}
+function skip_file(file, message) {
+    print tsv_safe(file_path[file]) "\t" tsv_safe(message) > SKIPPED_FILES
+    file_broken[file] = 1
+}
+function literal_template(text) {
+    gsub(/\$/, LITERAL_DOLLAR, text)
+    return text
+}
+function is_resolved(text) {
+    return !index(text, UNRESOLVED)
+}
+function is_coordinate(text) {
+    return text ~ /^[A-Za-z0-9_.-]+$/
+}
+function is_exact_gradle_version(version) {
+    return version != "" && version !~ /[(),+ \t$]/ && !index(version, "[") && !index(version, "]") && is_resolved(version) && !index(version, LITERAL_DOLLAR) && version !~ /^latest\./
+}
+function declared_version(version,   at, preferred) {
+    at = index(version, "!!")
+    if (at) {
+        preferred = substr(version, at + 2)
+        if (is_exact_gradle_version(preferred)) return preferred
+        version = substr(version, 1, at - 1)
+    }
+    return is_exact_gradle_version(version) ? version : ""
+}
+function emit_runtime(name, version) {
+    SCAN_SOURCE = file_path[current_file]
+    emit_node("runtime", "runtime", name, version, "", "")
+}
+function emit_gradle_package(group, artifact, version, direct) {
+    SCAN_SOURCE = file_path[current_file]
+    emit_node("package", "Maven", group ":" artifact, version, purl("maven", group "/" artifact, version), direct)
+}
+function report_declared_package(group, artifact, version) {
+    declared_coordinates[group ":" artifact] = 1
+    emit_gradle_package(group, artifact, version, "true")
+    if (group ":" artifact == "org.jetbrains.kotlin:kotlin-gradle-plugin" && version != "") emit_runtime("kotlin", version)
+}
+function report_plugin(identifier, version) {
+    if (version == "") return
+    if (identifier == "org.springframework.boot") report_declared_package("org.springframework.boot", "spring-boot-gradle-plugin", version)
+    else if (identifier ~ /^org\.jetbrains\.kotlin\./) emit_runtime("kotlin", version)
+}
+function report_java_version(version) {
+    if (version ~ /^1\.[0-9]+$/) version = substr(version, 3)
+    if (version ~ /^[0-9]+$/) emit_runtime("java", version)
+}
+function read_properties(file,   line, status, pending) {
+    pending = ""
+    while ((status = (getline line < file_data[file])) > 0) {
+        sub(/\r$/, "", line)
+        sub(/^[ \t\f]+/, "", line)
+        if (pending == "" && (line == "" || line ~ /^[#!]/)) continue
+        if (ends_with_odd_backslashes(line)) {
+            pending = pending substr(line, 1, length(line) - 1)
+            continue
+        }
+        take_property(file_directory[file], pending line)
+        pending = ""
+    }
+    close(file_data[file])
+    if (pending != "") take_property(file_directory[file], pending)
+    if (status < 0) skip_file(file, "cannot read the file")
+}
+function ends_with_odd_backslashes(text,   count) {
+    count = 0
+    while (count < length(text) && substr(text, length(text) - count, 1) == "\\") count++
+    return count % 2 == 1
+}
+function take_property(directory, line,   key, value) {
+    match(line, /^([^=: \t\f\\]|\\.)*/)
+    key = properties_unescape(substr(line, 1, RLENGTH))
+    value = substr(line, RLENGTH + 1)
+    sub(/^[ \t\f]*/, "", value)
+    if (substr(value, 1, 1) == "=" || substr(value, 1, 1) == ":") value = substr(value, 2)
+    sub(/^[ \t\f]*/, "", value)
+    if (key != "") property_template[directory, key] = literal_template(properties_unescape(value))
+}
+function properties_unescape(text,   result, at, character) {
+    result = ""
+    while ((at = index(text, "\\")) > 0) {
+        character = substr(text, at + 1, 1)
+        if (character == "t") character = "\t"
+        else if (character == "n") character = "\n"
+        else if (character == "r") character = "\r"
+        else if (character == "f") character = "\f"
+        result = result substr(text, 1, at - 1) character
+        text = substr(text, at + 2)
+    }
+    return result text
+}
+function read_script(file,   line, status) {
+    current_file = file
+    first_token[file] = token_count + 1
+    lexer_mode = ""
+    lexer_error = ""
+    lexer_line = 0
+    while (lexer_error == "" && (status = (getline line < file_data[file])) > 0) {
+        lexer_line++
+        sub(/\r$/, "", line)
+        tokenize_script_line(line)
+        if (lexer_mode != "string") add_newline()
+    }
+    close(file_data[file])
+    if (status < 0) lexer_error = "cannot read the file"
+    else if (lexer_error == "" && lexer_mode == "comment") lexer_error = "unterminated comment starting on line " lexer_start_line
+    else if (lexer_error == "" && lexer_mode == "string") lexer_error = "unterminated string starting on line " lexer_start_line
+    last_token[file] = token_count
+    if (lexer_error == "") match_brackets(file)
+    if (lexer_error != "") {
+        token_count = first_token[file] - 1
+        last_token[file] = token_count
+        skip_file(file, lexer_error)
+        return
+    }
+    add_token("end", "", "")
+}
+function add_token(type, text, quote) {
+    token_count++
+    token_type[token_count] = type
+    token_text[token_count] = text
+    token_quote[token_count] = quote
+}
+function add_newline() {
+    if (token_count >= first_token[current_file] && token_type[token_count] != "newline") add_token("newline", "", "")
+}
+function tokenize_script_line(rest,   character, end_at) {
+    while (rest != "") {
+        if (lexer_mode == "comment") {
+            rest = rest_after_comment(rest)
+            continue
+        }
+        if (lexer_mode == "string") {
+            end_at = index(rest, lexer_quote)
+            if (!end_at) {
+                lexer_text = lexer_text rest "\n"
+                return
+            }
+            while (substr(rest, end_at + 3, 1) == substr(lexer_quote, 1, 1)) end_at++
+            add_token("string", lexer_text substr(rest, 1, end_at - 1), lexer_quote)
+            rest = substr(rest, end_at + 3)
+            lexer_mode = ""
+            continue
+        }
+        if (match(rest, /^[ \t\f]+/)) {
+            rest = substr(rest, RLENGTH + 1)
+            continue
+        }
+        character = substr(rest, 1, 1)
+        if (match(rest, /^[A-Za-z_][A-Za-z0-9_]*/)) {
+            add_token("word", substr(rest, 1, RLENGTH), "")
+            rest = substr(rest, RLENGTH + 1)
+        } else if (match(rest, /^[0-9][0-9A-Za-z_.]*/)) {
+            add_token("number", substr(rest, 1, RLENGTH), "")
+            rest = substr(rest, RLENGTH + 1)
+        } else if (character == "\"" || character == "\047") {
+            if (substr(rest, 1, 3) == character character character) {
+                lexer_mode = "string"
+                lexer_quote = character character character
+                lexer_text = ""
+                lexer_start_line = lexer_line
+                rest = substr(rest, 4)
+                continue
+            }
+            end_at = closing_quote(rest, 2, character)
+            if (!end_at) {
+                lexer_error = "unterminated string on line " lexer_line
+                return
+            }
+            add_token("string", substr(rest, 2, end_at - 2), character)
+            rest = substr(rest, end_at + 1)
+        } else if (character == "`") {
+            end_at = index(substr(rest, 2), "`")
+            if (!end_at) {
+                lexer_error = "unterminated backtick name on line " lexer_line
+                return
+            }
+            add_token("word", substr(rest, 2, end_at - 1), "`")
+            rest = substr(rest, end_at + 2)
+        } else if (substr(rest, 1, 2) == "//") {
+            return
+        } else if (substr(rest, 1, 2) == "/*") {
+            lexer_mode = "comment"
+            comment_depth = 1
+            lexer_start_line = lexer_line
+            rest = substr(rest, 3)
+        } else if (character == "/" && starts_slashy_string() && (end_at = closing_slash(rest))) {
+            add_token("string", substr(rest, 2, end_at - 2), "/")
+            rest = substr(rest, end_at + 1)
+        } else {
+            add_token("symbol", character, "")
+            rest = substr(rest, 2)
+        }
+    }
+}
+function starts_slashy_string(   previous) {
+    if (file_is_kotlin[current_file]) return 0
+    if (token_count < first_token[current_file]) return 1
+    previous = token_text[token_count]
+    if (token_type[token_count] == "newline") return 1
+    if (token_type[token_count] == "word") return previous == "return"
+    return token_type[token_count] == "symbol" && index("(=,[{:!&|?;~+-*", previous) > 0
+}
+function closing_slash(text,   position) {
+    for (position = 2; position <= length(text); position++) {
+        if (substr(text, position, 1) == "\\") position++
+        else if (substr(text, position, 1) == "/") return position > 2 ? position : 0
+    }
+    return 0
+}
+function rest_after_comment(rest,   found) {
+    found = file_is_kotlin[current_file] ? match(rest, /\/\*|\*\//) : match(rest, /\*\//)
+    if (!found) return ""
+    if (substr(rest, RSTART, 2) == "/*") comment_depth++
+    else if (--comment_depth == 0) lexer_mode = ""
+    return substr(rest, RSTART + 2)
+}
+function closing_quote(text, position, quote,   character) {
+    while (1) {
+        if (!match(substr(text, position), quote == "\"" ? DOUBLE_QUOTE_STOPS : SINGLE_QUOTE_STOPS)) return 0
+        position += RSTART - 1
+        character = substr(text, position, 1)
+        if (character == "\\") position += 2
+        else if (character == quote) return position
+        else if (substr(text, position + 1, 1) == "{") {
+            position = template_end(text, position + 2)
+            if (!position) return 0
+            position++
+        } else position++
+    }
+}
+function template_end(text, position,   depth, character, closing) {
+    depth = 1
+    while (1) {
+        if (!match(substr(text, position), TEMPLATE_STOPS)) return 0
+        position += RSTART - 1
+        character = substr(text, position, 1)
+        if (character == "{") depth++
+        else if (character == "}") {
+            if (--depth == 0) return position
+        } else {
+            closing = closing_quote(text, position + 1, character)
+            if (!closing) return 0
+            position = closing
+        }
+        position++
+    }
+}
+function match_brackets(file,   position, depth, stack, text) {
+    depth = 0
+    for (position = first_token[file]; position <= last_token[file]; position++) {
+        if (token_type[position] != "symbol") continue
+        text = token_text[position]
+        if (text == "(" || text == "[" || text == "{") stack[++depth] = position
+        else if (text in OPENER_OF) {
+            if (depth == 0 || token_text[stack[depth]] != OPENER_OF[text]) {
+                lexer_error = "unbalanced brackets"
+                return
+            }
+            partner[stack[depth]] = position
+            partner[position] = stack[depth]
+            depth--
+        }
+    }
+    if (depth > 0) lexer_error = "unbalanced brackets"
+}
+function is_symbol(position, text) {
+    return token_type[position] == "symbol" && token_text[position] == text
+}
+function is_word(position, text) {
+    return token_type[position] == "word" && token_text[position] == text
+}
+function is_assignment(position) {
+    return is_symbol(position, "=") && !is_symbol(position + 1, "=")
+}
+function walk_script(file, phase,   position, type, text) {
+    current_file = file
+    block_depth = 0
+    for (position = first_token[file]; position <= last_token[file]; position++) {
+        type = token_type[position]
+        text = token_text[position]
+        if (type == "symbol" && text == "{") {
+            block_name[++block_depth] = name_of_block(position)
+            continue
+        }
+        if (type == "symbol" && text == "}") {
+            block_depth--
+            continue
+        }
+        if (phase == "report") look_for_java_version(position)
+        if (type == "newline" || !starts_statement(position)) continue
+        if (phase == "definitions") read_definition(position)
+        else read_statement(position)
+    }
+}
+function name_of_block(position,   previous) {
+    previous = position - 1
+    while (previous >= first_token[current_file] && token_type[previous] == "newline") previous--
+    if (previous < first_token[current_file]) return ""
+    if (is_symbol(previous, ")")) previous = partner[previous] - 1
+    return chain_ending_at(previous)
+}
+function chain_ending_at(position,   name) {
+    if (position < first_token[current_file] || token_type[position] != "word") return ""
+    name = token_text[position]
+    while (position - 2 >= first_token[current_file] && is_symbol(position - 1, ".") && token_type[position - 2] == "word") {
+        position -= 2
+        name = token_text[position] "." name
+    }
+    return name
+}
+function starts_statement(position,   previous) {
+    if (position == first_token[current_file]) return 1
+    previous = position - 1
+    return token_type[previous] == "newline" || is_symbol(previous, ";") || is_symbol(previous, "{") || is_symbol(previous, "}")
+}
+function enclosing_block(   level) {
+    for (level = block_depth; level >= 1; level--) {
+        if (block_name[level] != "if" && block_name[level] != "else") {
+            enclosing_level = level
+            return block_name[level]
+        }
+    }
+    enclosing_level = 0
+    return ""
+}
+function last_segment(name) {
+    sub(/.*\./, "", name)
+    return name
+}
+function statement_end(start,   position, last, text) {
+    last = start - 1
+    for (position = start; position <= last_token[current_file]; position++) {
+        if (token_type[position] == "newline") {
+            if (last >= start && (is_symbol(last, ",") || is_symbol(last, "+") || is_symbol(last, "="))) continue
+            break
+        }
+        if (token_type[position] == "symbol") {
+            text = token_text[position]
+            if (text == "(" || text == "[") {
+                position = partner[position]
+                last = position
+                continue
+            }
+            if (text == ";" || text == ")" || text == "]" || text == "}" || text == "{") break
+        }
+        last = position
+    }
+    return last
+}
+function split_arguments(first, last, starts, ends,   position, count, start, text) {
+    count = 0
+    start = first
+    for (position = first; position <= last; position++) {
+        if (token_type[position] != "symbol") continue
+        text = token_text[position]
+        if (text == "(" || text == "[" || text == "{") position = partner[position]
+        else if (text == ",") {
+            starts[++count] = start
+            ends[count] = position - 1
+            start = position + 1
+        }
+    }
+    starts[++count] = start
+    ends[count] = last
+    for (position = 1; position <= count; position++) {
+        while (starts[position] <= ends[position] && token_type[starts[position]] == "newline") starts[position]++
+        while (starts[position] <= ends[position] && token_type[ends[position]] == "newline") ends[position]--
+    }
+    return count
+}
+function read_definition(position,   start, word, name) {
+    if (token_type[position] != "word") return
+    start = position
+    while (token_text[start] == "const" || token_text[start] == "private" || token_text[start] == "internal") start++
+    word = token_text[start]
+    if ((word == "val" || word == "var" || word == "def" || word == "String") && token_type[start + 1] == "word") {
+        name = token_text[start + 1]
+        position = start + 2
+        if (is_symbol(position, ":")) {
+            position++
+            while (token_type[position] == "word" || is_symbol(position, ".") || is_symbol(position, "?")) position++
+        }
+        if (is_assignment(position)) define("local", name, expression_template(position + 1, statement_end(position + 1)))
+        else if (is_word(position, "by") && is_word(position + 1, "extra") && is_symbol(position + 2, "(")) define("ext", name, expression_template(position + 3, partner[position + 2] - 1))
+        return
+    }
+    if (token_type[start] == "word" && is_assignment(start + 1) && (("local" KEY_SEPARATOR current_file KEY_SEPARATOR word) in definition)) {
+        define("local", word, expression_template(start + 2, statement_end(start + 2)))
+        return
+    }
+    if (last_segment(enclosing_block()) == "ext") {
+        if (token_type[start] == "word" && is_assignment(start + 1)) define("ext", token_text[start], expression_template(start + 2, statement_end(start + 2)))
+        else if (is_word(start, "set") && is_symbol(start + 1, "(")) define_from_set_call(start + 1)
+        return
+    }
+    while ((is_word(start, "project") || is_word(start, "rootProject")) && is_symbol(start + 1, ".")) start += 2
+    if (!is_word(start, "ext") && !is_word(start, "extra")) return
+    position = start + 1
+    if (is_symbol(position, ".") && is_word(position + 1, "set") && is_symbol(position + 2, "(")) {
+        define_from_set_call(position + 2)
+        return
+    }
+    if (is_symbol(position, ".") && token_type[position + 1] == "word") {
+        name = token_text[position + 1]
+        position += 2
+    } else if (is_symbol(position, "[") && token_type[position + 1] == "string" && is_symbol(position + 2, "]")) {
+        name = plain_string(position + 1)
+        position += 3
+    } else return
+    if (name != "" && is_assignment(position)) define("ext", name, expression_template(position + 1, statement_end(position + 1)))
+}
+function define_from_set_call(open,   starts, ends, count, name) {
+    count = split_arguments(open + 1, partner[open] - 1, starts, ends)
+    if (count != 2 || starts[1] != ends[1] || token_type[starts[1]] != "string") return
+    name = plain_string(starts[1])
+    if (name != "") define("ext", name, expression_template(starts[2], ends[2]))
+}
+function define(scope, name, template,   key) {
+    key = scope KEY_SEPARATOR current_file KEY_SEPARATOR name
+    if ((key in definition) && definition[key] != template) definition[key] = UNRESOLVED
+    else definition[key] = template
+}
+function plain_string(position,   text) {
+    if (token_type[position] != "string") return ""
+    text = token_text[position]
+    if (substr(token_quote[position], 1, 1) == "\"" && index(text, "$")) return ""
+    return unescape_string(text)
+}
+function unescape_string(text,   result, at) {
+    result = ""
+    while ((at = index(text, "\\")) > 0) {
+        result = result substr(text, 1, at - 1) escaped_character(substr(text, at + 1, 1))
+        text = substr(text, at + 2)
+    }
+    return result text
+}
+function escaped_character(character) {
+    if (character == "n") return "\n"
+    if (character == "t") return "\t"
+    if (character == "$") return LITERAL_DOLLAR
+    return character
+}
+function string_template(position,   text, quote, result, rest, end_at, found) {
+    text = token_text[position]
+    quote = token_quote[position]
+    if (substr(quote, 1, 1) == "\047") return literal_template(unescape_string(text))
+    result = ""
+    while (1) {
+        if (quote == "\"\"\"" && file_is_kotlin[current_file]) found = match(text, /\$/)
+        else found = match(text, /[\\$]/)
+        if (!found) break
+        result = result substr(text, 1, RSTART - 1)
+        rest = substr(text, RSTART + 1)
+        if (substr(text, RSTART, 1) == "\\") {
+            result = result escaped_character(substr(rest, 1, 1))
+            text = substr(rest, 2)
+        } else if (substr(rest, 1, 1) == "{") {
+            end_at = template_end(rest, 2)
+            if (!end_at) return result UNRESOLVED
+            result = result "${" substr(rest, 2, end_at - 2) "}"
+            text = substr(rest, end_at + 1)
+        } else if (file_is_kotlin[current_file] ? match(rest, /^[A-Za-z_][A-Za-z0-9_]*/) : match(rest, /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*/)) {
+            result = result "${" substr(rest, 1, RLENGTH) "}"
+            text = substr(rest, RLENGTH + 1)
+        } else {
+            result = result LITERAL_DOLLAR
+            text = rest
+        }
+    }
+    return result text
+}
+function source_text(first, last,   position, result, type, previous_type) {
+    result = ""
+    previous_type = ""
+    for (position = first; position <= last; position++) {
+        type = token_type[position]
+        if (type == "newline") continue
+        if ((type == "word" || type == "number") && (previous_type == "word" || previous_type == "number")) result = result " "
+        if (type == "string") result = result token_quote[position] token_text[position] token_quote[position]
+        else result = result token_text[position]
+        previous_type = type
+    }
+    return result
+}
+function expression_template(first, last,   position, term_start, result) {
+    if (first > last) return UNRESOLVED
+    result = ""
+    term_start = first
+    for (position = first; position <= last; position++) {
+        if (is_symbol(position, "(") || is_symbol(position, "[")) position = partner[position]
+        else if (is_symbol(position, "+")) {
+            result = result term_template(term_start, position - 1)
+            term_start = position + 1
+        }
+    }
+    return result term_template(term_start, last)
+}
+function term_template(first, last) {
+    while (first <= last && token_type[first] == "newline") first++
+    while (first <= last && token_type[last] == "newline") last--
+    if (first > last) return UNRESOLVED
+    if (first == last && token_type[first] == "string") return string_template(first)
+    if (first == last && token_type[first] == "number") return literal_template(token_text[first])
+    if (token_type[first] == "word") return "${" source_text(first, last) "}"
+    return UNRESOLVED
+}
+function value_of(first, last,   value) {
+    value = expand(expression_template(first, last), current_file, 0)
+    gsub(LITERAL_DOLLAR, "$", value)
+    return value
+}
+function expand(template, file, depth,   result, start, end_at) {
+    if (depth > MAX_EXPANSION_DEPTH) return UNRESOLVED
+    result = ""
+    while ((start = index(template, "${")) > 0) {
+        end_at = template_end(template, start + 2)
+        if (!end_at) return result UNRESOLVED
+        result = result substr(template, 1, start - 1) resolve_reference(substr(template, start + 2, end_at - start - 2), file, depth + 1)
+        if (length(result) > MAX_EXPANSION_LENGTH) return UNRESOLVED
+        template = substr(template, end_at + 1)
+    }
+    return result template
+}
+function resolve_reference(text, file, depth,   inner, catalog, closing) {
+    sub(/[ \t]+as[ \t]+String[?]?[ \t]*$/, "", text)
+    gsub(/[ \t\n]+/, "", text)
+    while (sub(/(!!|\.get\(\)|\.toString\(\)|\.toInt\(\))$/, "", text)) {}
+    if (text ~ /^JavaVersion\.VERSION_[0-9_]+$/) {
+        sub(/^JavaVersion\.VERSION_/, "", text)
+        gsub(/_/, ".", text)
+        return text
+    }
+    if (text ~ /^(JavaLanguageVersion\.of|JavaVersion\.toVersion)\(.*\)$/) {
+        sub(/^[^(]*\(/, "", text)
+        return atom_value(substr(text, 1, length(text) - 1), file, depth)
+    }
+    if (match(text, /^[A-Za-z_][A-Za-z0-9_]*\.versions\./)) {
+        inner = substr(text, RLENGTH + 1)
+        catalog = visible_catalog(file, substr(text, 1, index(text, ".") - 1))
+        if (catalog) return catalog_version_by_accessor(catalog, inner)
+    }
+    while (sub(/^(project|rootProject|settings)\./, "", text)) {}
+    if (match(text, /^(ext|extra|properties|extensions\.extraProperties)\./)) text = substr(text, RLENGTH + 1)
+    else if (match(text, /^(ext|extra|properties)\[/) || match(text, /^(property|findProperty|providers\.gradleProperty|ext\.get|extra\.get)\(/)) {
+        closing = (substr(text, RLENGTH, 1) == "[") ? "]" : ")"
+        inner = substr(text, RLENGTH + 1)
+        if (substr(inner, length(inner), 1) != closing) return UNRESOLVED
+        text = quoted_name(substr(inner, 1, length(inner) - 1))
+        if (text == "") return UNRESOLVED
+        return lookup(text, file, depth)
+    }
+    if (text ~ /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/) return lookup(text, file, depth)
+    return UNRESOLVED
+}
+function quoted_name(text) {
+    if (text ~ /^"[A-Za-z0-9_.-]+"$/ || text ~ /^\047[A-Za-z0-9_.-]+\047$/) return substr(text, 2, length(text) - 2)
+    return ""
+}
+function atom_value(text, file, depth) {
+    if (text ~ /^"[A-Za-z0-9_.-]*"$/ || text ~ /^\047[A-Za-z0-9_.-]*\047$/) return substr(text, 2, length(text) - 2)
+    if (text ~ /^[0-9]+(\.[0-9]+)?$/) return text
+    return resolve_reference(text, file, depth + 1)
+}
+function lookup(name, file, depth,   key, directory, count, members, position, script) {
+    key = "local" KEY_SEPARATOR file KEY_SEPARATOR name
+    if (key in definition) return expand(definition[key], file, depth)
+    key = "ext" KEY_SEPARATOR file KEY_SEPARATOR name
+    if (key in definition) return expand(definition[key], file, depth)
+    directory = file_directory[file]
+    while (1) {
+        if (directory in scripts_in_directory) {
+            count = split(scripts_in_directory[directory], members, " ")
+            for (position = 1; position <= count; position++) {
+                script = members[position] + 0
+                key = "ext" KEY_SEPARATOR script KEY_SEPARATOR name
+                if (script != file && (key in definition)) return expand(definition[key], script, depth)
+            }
+        }
+        if ((directory, name) in property_template) return expand(property_template[directory, name], file, depth)
+        if (is_build_root(directory)) return UNRESOLVED
+        directory = parent_directory(directory)
+    }
+}
+function visible_catalog(file, accessor,   directory) {
+    directory = file_directory[file]
+    while (1) {
+        if ((directory, accessor) in catalog_at) return catalog_at[directory, accessor]
+        if (directory == "") return 0
+        directory = parent_directory(directory)
+    }
+}
+function read_statement(position,   context) {
+    context = enclosing_block()
+    if (last_segment(context) == "dependencies") read_declaration(position)
+    else if (context == "plugins") read_plugin(position)
+    else if (context == "imports" && enclosing_level > 1 && block_name[enclosing_level - 1] == "dependencyManagement" && is_word(position, "mavenBom")) read_configuration_arguments(position + 1)
+}
+function read_declaration(position,   configuration) {
+    if (token_type[position] == "word") configuration = token_text[position]
+    else if (token_type[position] == "string" && token_quote[position] == "\"" && is_symbol(position + 1, "(")) configuration = token_text[position]
+    else return
+    if (configuration !~ /^[a-z][A-Za-z0-9]*$/ || (configuration in NOT_A_CONFIGURATION)) return
+    read_configuration_arguments(position + 1)
+}
+function read_configuration_arguments(position) {
+    if (is_symbol(position, "(")) read_dependency_arguments(position + 1, partner[position] - 1)
+    else if (token_type[position] == "string" || token_type[position] == "word") read_dependency_arguments(position, statement_end(position))
+}
+function read_dependency_arguments(first, last,   starts, ends, count, argument, field, named, field_first, field_last) {
+    count = split_arguments(first, last, starts, ends)
+    named = 0
+    for (argument = 1; argument <= count; argument++) {
+        if (token_type[starts[argument]] != "word" || !(is_symbol(starts[argument] + 1, ":") || is_assignment(starts[argument] + 1))) continue
+        named = 1
+        field = token_text[starts[argument]]
+        field_first[field] = starts[argument] + 2
+        field_last[field] = ends[argument]
+    }
+    if (named) {
+        if (("group" in field_first) && ("name" in field_first)) report_map_dependency(field_first, field_last)
+        return
+    }
+    for (argument = 1; argument <= count; argument++) read_dependency_argument(starts[argument], ends[argument])
+}
+function report_map_dependency(field_first, field_last,   group, artifact, version) {
+    group = value_of(field_first["group"], field_last["group"])
+    artifact = value_of(field_first["name"], field_last["name"])
+    if (!is_coordinate(group) || !is_coordinate(artifact)) return
+    version = ("version" in field_first) ? declared_version(value_of(field_first["version"], field_last["version"])) : ""
+    report_declared_package(group, artifact, version)
+}
+function read_dependency_argument(first, last,   word) {
+    if (first > last) return
+    word = token_type[first] == "word" ? token_text[first] : ""
+    if ((word == "platform" || word == "enforcedPlatform" || word == "testFixtures") && is_symbol(first + 1, "(") && partner[first + 1] == last) read_dependency_arguments(first + 2, last - 1)
+    else if (word == "kotlin" && is_symbol(first + 1, "(") && partner[first + 1] == last) read_kotlin_module(first + 2, last - 1)
+    else if (word != "" && is_symbol(first + 1, ".") && visible_catalog(current_file, word)) return
+    else report_notation(value_of(first, last))
+}
+function read_kotlin_module(first, last,   starts, ends, count, module) {
+    count = split_arguments(first, last, starts, ends)
+    if (count > 2) return
+    module = value_of(starts[1], ends[1])
+    if (is_coordinate(module)) report_declared_package("org.jetbrains.kotlin", "kotlin-" module, count == 2 ? declared_version(value_of(starts[2], ends[2])) : "")
+}
+function report_notation(notation,   at, parts, count) {
+    at = index(notation, "@")
+    if (at) notation = substr(notation, 1, at - 1)
+    count = split(notation, parts, ":")
+    if (count < 2 || count > 4 || !is_coordinate(parts[1]) || !is_coordinate(parts[2])) return
+    report_declared_package(parts[1], parts[2], count >= 3 ? declared_version(parts[3]) : "")
+}
+function read_plugin(position,   word, identifier, after, version_first, version_last) {
+    word = token_type[position] == "word" ? token_text[position] : ""
+    if ((word == "id" || word == "kotlin") && is_symbol(position + 1, "(")) {
+        identifier = partner[position + 1] == position + 3 ? plain_string(position + 2) : ""
+        after = partner[position + 1] + 1
+    } else if (word == "id" && token_type[position + 1] == "string") {
+        identifier = plain_string(position + 1)
+        after = position + 2
+    } else return
+    if (identifier == "") return
+    if (word == "kotlin") identifier = "org.jetbrains.kotlin." identifier
+    if (is_word(after, "version") && is_symbol(after + 1, "(")) {
+        version_first = after + 2
+        version_last = partner[after + 1] - 1
+    } else if (is_word(after, "version")) {
+        version_first = after + 1
+        version_last = plugin_version_end(version_first)
+    } else if (is_symbol(after, ".") && is_word(after + 1, "version") && is_symbol(after + 2, "(")) {
+        version_first = after + 3
+        version_last = partner[after + 2] - 1
+    } else return
+    report_plugin(identifier, declared_version(value_of(version_first, version_last)))
+}
+function plugin_version_end(start,   last, position) {
+    last = statement_end(start)
+    for (position = start; position <= last; position++) {
+        if (is_symbol(position, "(")) position = partner[position]
+        else if (is_word(position, "apply")) return position - 1
+    }
+    return last
+}
+function look_for_java_version(position,   word, start) {
+    if (token_type[position] != "word") return
+    word = token_text[position]
+    if (word == "JavaLanguageVersion" && is_symbol(position + 1, ".") && is_word(position + 2, "of") && is_symbol(position + 3, "(")) report_java_version(value_of(position + 4, partner[position + 3] - 1))
+    else if (word == "jvmToolchain" && is_symbol(position + 1, "(")) report_java_version(value_of(position + 2, partner[position + 1] - 1))
+    else if (word == "sourceCompatibility" || word == "targetCompatibility") {
+        start = position + 1
+        if (is_assignment(start)) start++
+        else if (token_type[start] != "word" && token_type[start] != "string" && token_type[start] != "number") return
+        report_java_version(value_of(start, statement_end(start)))
+    }
+}
+function report_wrapper(file,   line, status, url, version) {
+    current_file = file
+    url = ""
+    while ((status = (getline line < file_data[file])) > 0) {
+        sub(/\r$/, "", line)
+        if (match(line, /^[ \t\f]*distributionUrl[ \t\f]*[=:][ \t\f]*/)) url = substr(line, RLENGTH + 1)
+    }
+    close(file_data[file])
+    if (status < 0) {
+        skip_file(file, "cannot read the file")
+        return
+    }
+    gsub(/\\/, "", url)
+    sub(/[ \t\f]+$/, "", url)
+    if (url == "") return
+    version = file_name_of(url)
+    if (version !~ /^gradle-[0-9][0-9A-Za-z.+-]*-(bin|all)\.zip$/) {
+        skip_file(file, "distributionUrl does not name a Gradle distribution")
+        return
+    }
+    sub(/^gradle-/, "", version)
+    sub(/-(bin|all)\.zip$/, "", version)
+    emit_runtime("gradle", version)
+}
+function report_lockfile(file,   line, status, line_number, entry, parts, legacy, problem, first_entry, position) {
+    current_file = file
+    legacy = file_path[file] ~ /(^|\/)gradle\/dependency-locks\/[^\/]*\.lockfile$/
+    first_entry = lock_entry_count + 1
+    problem = ""
+    line_number = 0
+    while (problem == "" && (status = (getline line < file_data[file])) > 0) {
+        line_number++
+        sub(/\r$/, "", line)
+        if (line ~ /^[ \t]*(#.*)?$/) continue
+        entry = line
+        if (!legacy) {
+            if (!index(entry, "=")) {
+                problem = "line " line_number " is not a group:artifact:version=configurations entry"
+                break
+            }
+            entry = substr(entry, 1, index(entry, "=") - 1)
+            if (entry == "empty") continue
+        }
+        if (split(entry, parts, ":") != 3 || !is_coordinate(parts[1]) || !is_coordinate(parts[2]) || parts[3] !~ /^[A-Za-z0-9_.+-]+$/) {
+            problem = "line " line_number " is not a group:artifact:version entry"
+            break
+        }
+        lock_entry_count++
+        lock_entry_group[lock_entry_count] = parts[1]
+        lock_entry_artifact[lock_entry_count] = parts[2]
+        lock_entry_version[lock_entry_count] = parts[3]
+    }
+    close(file_data[file])
+    if (status < 0) problem = "cannot read the file"
+    if (problem != "") {
+        skip_file(file, problem)
+        return
+    }
+    for (position = first_entry; position <= lock_entry_count; position++) {
+        emit_gradle_package(lock_entry_group[position], lock_entry_artifact[position], lock_entry_version[position], ((lock_entry_group[position] ":" lock_entry_artifact[position]) in declared_coordinates) ? "true" : "false")
+    }
+}
+function read_catalog(catalog,   line, status) {
+    toml_token_count = 0
+    toml_error = ""
+    toml_line = 0
+    while (toml_error == "" && (status = (getline line < file_data[catalog])) > 0) {
+        toml_line++
+        sub(/\r$/, "", line)
+        tokenize_toml_line(line)
+    }
+    close(file_data[catalog])
+    if (status < 0) {
+        skip_file(catalog, "cannot read the file")
+        return
+    }
+    if (toml_error == "") parse_toml(catalog)
+    if (toml_error != "") skip_file(catalog, "invalid TOML: " toml_error)
+    else index_catalog(catalog)
+}
+function toml_fail(message) {
+    if (toml_error == "") toml_error = message " on line " toml_line
+}
+function add_toml_token(type, text) {
+    toml_token_count++
+    toml_token_type[toml_token_count] = type
+    toml_token_text[toml_token_count] = text
+    toml_token_line[toml_token_count] = toml_line
+}
+function tokenize_toml_line(rest,   character, end_at) {
+    while (rest != "") {
+        if (match(rest, /^[ \t]+/)) {
+            rest = substr(rest, RLENGTH + 1)
+            continue
+        }
+        character = substr(rest, 1, 1)
+        if (character == "#") break
+        if (character == "\"" || character == "\047") {
+            if (substr(rest, 1, 3) == character character character) {
+                toml_fail("multi-line strings are not supported")
+                return
+            }
+            if (character == "\"") end_at = closing_toml_quote(rest)
+            else end_at = index(substr(rest, 2), "\047") + 1
+            if (end_at < 2) {
+                toml_fail("unterminated string")
+                return
+            }
+            add_toml_token("string", character == "\"" ? json_unescape(substr(rest, 2, end_at - 2)) : substr(rest, 2, end_at - 2))
+            rest = substr(rest, end_at + 1)
+        } else if (match(rest, /^[A-Za-z0-9_+-]+/)) {
+            add_toml_token("bare", substr(rest, 1, RLENGTH))
+            rest = substr(rest, RLENGTH + 1)
+        } else if (index("[]{}=,.", character)) {
+            add_toml_token("symbol", character)
+            rest = substr(rest, 2)
+        } else {
+            toml_fail("unexpected character")
+            return
+        }
+    }
+    add_toml_token("newline", "")
+}
+function closing_toml_quote(text,   position) {
+    position = 2
+    while (match(substr(text, position), /[\\"]/)) {
+        position += RSTART - 1
+        if (substr(text, position, 1) == "\"") return position
+        position += 2
+    }
+    return 0
+}
+function toml_is(type) {
+    return toml_position <= toml_token_count && toml_token_type[toml_position] == type
+}
+function toml_is_symbol(text) {
+    return toml_is("symbol") && toml_token_text[toml_position] == text
+}
+function toml_parse_error(message) {
+    if (toml_error == "") toml_error = message " on line " (toml_position <= toml_token_count ? toml_token_line[toml_position] : toml_line)
+}
+function skip_toml_newlines() {
+    while (toml_is("newline")) toml_position++
+}
+function parse_toml(catalog,   table, path) {
+    toml_position = 1
+    table = ""
+    while (toml_error == "" && toml_position <= toml_token_count) {
+        if (toml_is("newline")) {
+            toml_position++
+            continue
+        }
+        if (toml_is_symbol("[")) {
+            toml_position++
+            if (toml_is_symbol("[")) {
+                toml_parse_error("arrays of tables are not supported")
+                return
+            }
+            table = parse_toml_key()
+            if (toml_error != "") return
+            if (!toml_is_symbol("]")) {
+                toml_parse_error("expected ]")
+                return
+            }
+            toml_position++
+            if (((catalog, table) in toml_header) || ((catalog, table) in toml_type)) {
+                toml_parse_error("table defined twice")
+                return
+            }
+            toml_header[catalog, table] = 1
+        } else {
+            path = parse_toml_key()
+            if (toml_error != "") return
+            if (!toml_is_symbol("=")) {
+                toml_parse_error("expected =")
+                return
+            }
+            toml_position++
+            parse_toml_value(catalog, (table == "" ? "" : table KEY_SEPARATOR) path)
+            if (toml_error != "") return
+        }
+        if (toml_position <= toml_token_count && !toml_is("newline")) toml_parse_error("expected the end of the line")
+    }
+}
+function parse_toml_key(   key) {
+    if (!toml_is("string") && !(toml_is("bare") && toml_token_text[toml_position] ~ /^[A-Za-z0-9_-]+$/)) {
+        toml_parse_error("expected a key")
+        return ""
+    }
+    key = toml_token_text[toml_position++]
+    while (toml_is_symbol(".")) {
+        toml_position++
+        if (!toml_is("string") && !(toml_is("bare") && toml_token_text[toml_position] ~ /^[A-Za-z0-9_-]+$/)) {
+            toml_parse_error("expected a key")
+            return ""
+        }
+        key = key KEY_SEPARATOR toml_token_text[toml_position++]
+    }
+    return key
+}
+function parse_toml_value(catalog, path,   element, key, value) {
+    if (toml_is("string")) {
+        store_toml(catalog, path, "string", toml_token_text[toml_position++])
+        return
+    }
+    if (toml_is("bare")) {
+        value = toml_token_text[toml_position++]
+        while (toml_is_symbol(".") && toml_position < toml_token_count && toml_token_type[toml_position + 1] == "bare") {
+            value = value "." toml_token_text[toml_position + 1]
+            toml_position += 2
+        }
+        store_toml(catalog, path, "other", value)
+        return
+    }
+    if (toml_is_symbol("[")) {
+        store_toml(catalog, path, "array", "")
+        toml_position++
+        element = 0
+        while (toml_error == "") {
+            skip_toml_newlines()
+            if (toml_is_symbol("]")) break
+            parse_toml_value(catalog, path KEY_SEPARATOR (++element))
+            skip_toml_newlines()
+            if (toml_is_symbol(",")) toml_position++
+            else if (!toml_is_symbol("]")) toml_parse_error("expected , or ]")
+        }
+        toml_position++
+        return
+    }
+    if (toml_is_symbol("{")) {
+        store_toml(catalog, path, "table", "")
+        toml_position++
+        if (toml_is_symbol("}")) {
+            toml_position++
+            return
+        }
+        while (toml_error == "") {
+            if (toml_is("newline")) {
+                toml_parse_error("an inline table spans more than one line")
+                return
+            }
+            key = parse_toml_key()
+            if (toml_error != "") return
+            if (!toml_is_symbol("=")) {
+                toml_parse_error("expected =")
+                return
+            }
+            toml_position++
+            parse_toml_value(catalog, path KEY_SEPARATOR key)
+            if (toml_is_symbol("}")) break
+            if (toml_is_symbol(",")) toml_position++
+            else if (toml_is("newline")) toml_parse_error("an inline table spans more than one line")
+            else toml_parse_error("expected , or }")
+        }
+        toml_position++
+        return
+    }
+    toml_parse_error("expected a value")
+}
+function store_toml(catalog, path, type, value) {
+    if (((catalog, path) in toml_type) || ((catalog, path) in toml_header)) {
+        toml_parse_error("duplicate key")
+        return
+    }
+    toml_type[catalog, path] = type
+    toml_value[catalog, path] = value
+    if (type == "string") toml_entry[catalog, ++toml_entry_count[catalog]] = path
+}
+function accessor_path(alias) {
+    gsub(/[-_]/, ".", alias)
+    return alias
+}
+function index_catalog(catalog,   position, path, segments, count, kind, field, part) {
+    for (position = 1; position <= toml_entry_count[catalog]; position++) {
+        path = toml_entry[catalog, position]
+        count = split(path, segments, KEY_SEPARATOR)
+        if (count < 2) continue
+        if (segments[1] == "versions") kind = "version"
+        else if (segments[1] == "libraries") kind = "library"
+        else if (segments[1] == "plugins") kind = "plugin"
+        else continue
+        field = ""
+        for (part = 3; part <= count; part++) field = field (part > 3 ? "." : "") segments[part]
+        if (!((catalog, kind, segments[2]) in catalog_alias_seen)) {
+            catalog_alias_seen[catalog, kind, segments[2]] = 1
+            catalog_alias[catalog, kind, ++catalog_alias_count[catalog, kind]] = segments[2]
+            if (kind == "version") catalog_version_alias[catalog, accessor_path(segments[2])] = segments[2]
+        }
+        catalog_field[catalog, kind, segments[2], field] = toml_value[catalog, path]
+    }
+}
+function catalog_named_version(catalog, alias) {
+    if ((catalog, "version", alias, "") in catalog_field) return declared_version(catalog_field[catalog, "version", alias, ""])
+    return rich_version(catalog, "version", alias, "")
+}
+function rich_version(catalog, kind, alias, prefix,   position, key) {
+    for (position = 1; position <= 3; position++) {
+        key = (prefix == "" ? "" : prefix ".") RICH_VERSION_PREFERENCES[position]
+        if (((catalog, kind, alias, key) in catalog_field) && is_exact_gradle_version(catalog_field[catalog, kind, alias, key])) return catalog_field[catalog, kind, alias, key]
+    }
+    return ""
+}
+function catalog_entry_version(catalog, kind, alias) {
+    if ((catalog, kind, alias, "version") in catalog_field) return declared_version(catalog_field[catalog, kind, alias, "version"])
+    if ((catalog, kind, alias, "version.ref") in catalog_field) return catalog_named_version(catalog, catalog_field[catalog, kind, alias, "version.ref"])
+    return rich_version(catalog, kind, alias, "version")
+}
+function catalog_version_by_accessor(catalog, path,   version) {
+    path = accessor_path(path)
+    if (!((catalog, path) in catalog_version_alias)) return UNRESOLVED
+    version = catalog_named_version(catalog, catalog_version_alias[catalog, path])
+    return version == "" ? UNRESOLVED : version
+}
+function report_catalog(catalog,   position, alias, version) {
+    current_file = catalog
+    for (position = 1; position <= catalog_alias_count[catalog, "library"]; position++) report_catalog_library(catalog, catalog_alias[catalog, "library", position])
+    for (position = 1; position <= catalog_alias_count[catalog, "plugin"]; position++) report_catalog_plugin(catalog, catalog_alias[catalog, "plugin", position])
+    if ((catalog, "version", "kotlin") in catalog_alias_seen) {
+        version = catalog_named_version(catalog, "kotlin")
+        if (version != "") emit_runtime("kotlin", version)
+    }
+}
+function report_catalog_library(catalog, alias,   parts, count, group, artifact, version) {
+    if ((catalog, "library", alias, "") in catalog_field) {
+        count = split(catalog_field[catalog, "library", alias, ""], parts, ":")
+        if (count < 2 || count > 3) return
+        group = parts[1]
+        artifact = parts[2]
+        version = count == 3 ? declared_version(parts[3]) : ""
+    } else {
+        if ((catalog, "library", alias, "module") in catalog_field) {
+            if (split(catalog_field[catalog, "library", alias, "module"], parts, ":") != 2) return
+            group = parts[1]
+            artifact = parts[2]
+        } else {
+            group = catalog_field[catalog, "library", alias, "group"]
+            artifact = catalog_field[catalog, "library", alias, "name"]
+        }
+        version = catalog_entry_version(catalog, "library", alias)
+    }
+    if (is_coordinate(group) && is_coordinate(artifact)) report_declared_package(group, artifact, version)
+}
+function report_catalog_plugin(catalog, alias,   parts, count) {
+    if ((catalog, "plugin", alias, "") in catalog_field) {
+        count = split(catalog_field[catalog, "plugin", alias, ""], parts, ":")
+        if (count == 2) report_plugin(parts[1], declared_version(parts[2]))
+    } else if ((catalog, "plugin", alias, "id") in catalog_field) report_plugin(catalog_field[catalog, "plugin", alias, "id"], catalog_entry_version(catalog, "plugin", alias))
+}
+AWK
+}
+
+gradle_scan_all() {
+    KASPER_SKIPPED_FILES="$2" run_graph_awk "" "$GRADLE_SCAN_PROGRAM" "$1"
+}
+
 commit_file_index_program() {
     cat <<'AWK'
 BEGIN {
@@ -2535,6 +3708,7 @@ $(bun_lockfile_program)"
     GOMOD_SCAN_PROGRAM=$(gomod_scan_program)
     REQUIREMENTS_SCAN_PROGRAM=$(requirements_scan_program)
     MAVEN_SCAN_PROGRAM=$(maven_scan_program)
+    GRADLE_SCAN_PROGRAM=$(gradle_scan_program)
 }
 
 scan_commit() {

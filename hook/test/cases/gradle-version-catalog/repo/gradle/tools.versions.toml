@@ -1,0 +1,2 @@
+[libraries]
+ktlint = "com.pinterest.ktlint:ktlint-cli:1.4.1"

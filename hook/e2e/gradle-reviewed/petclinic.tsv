@@ -1,0 +1,27 @@
+node	package	Maven	com.github.ben-manes.caffeine:caffeine		true	build.gradle
+node	package	Maven	com.h2database:h2		true	build.gradle
+node	package	Maven	com.mysql:mysql-connector-j		true	build.gradle
+node	package	Maven	com.puppycrawl.tools:checkstyle	12.3.1	true	build.gradle
+node	package	Maven	io.spring.javaformat:spring-javaformat-checkstyle	0.0.47	true	build.gradle
+node	package	Maven	jakarta.xml.bind:jakarta.xml.bind-api		true	build.gradle
+node	package	Maven	javax.cache:cache-api		true	build.gradle
+node	package	Maven	org.postgresql:postgresql		true	build.gradle
+node	package	Maven	org.springframework.boot:spring-boot-devtools		true	build.gradle
+node	package	Maven	org.springframework.boot:spring-boot-docker-compose		true	build.gradle
+node	package	Maven	org.springframework.boot:spring-boot-gradle-plugin	4.1.0	true	build.gradle
+node	package	Maven	org.springframework.boot:spring-boot-starter-actuator		true	build.gradle
+node	package	Maven	org.springframework.boot:spring-boot-starter-cache		true	build.gradle
+node	package	Maven	org.springframework.boot:spring-boot-starter-data-jpa		true	build.gradle
+node	package	Maven	org.springframework.boot:spring-boot-starter-data-jpa-test		true	build.gradle
+node	package	Maven	org.springframework.boot:spring-boot-starter-restclient-test		true	build.gradle
+node	package	Maven	org.springframework.boot:spring-boot-starter-thymeleaf		true	build.gradle
+node	package	Maven	org.springframework.boot:spring-boot-starter-validation		true	build.gradle
+node	package	Maven	org.springframework.boot:spring-boot-starter-webmvc		true	build.gradle
+node	package	Maven	org.springframework.boot:spring-boot-starter-webmvc-test		true	build.gradle
+node	package	Maven	org.springframework.boot:spring-boot-testcontainers		true	build.gradle
+node	package	Maven	org.testcontainers:testcontainers-junit-jupiter		true	build.gradle
+node	package	Maven	org.testcontainers:testcontainers-mysql		true	build.gradle
+node	package	Maven	org.webjars.npm:bootstrap	5.3.8	true	build.gradle
+node	package	Maven	org.webjars.npm:font-awesome	4.7.0	true	build.gradle
+node	package	Maven	org.webjars:webjars-locator-lite	1.1.3	true	build.gradle
+node	runtime	runtime	java	17		build.gradle

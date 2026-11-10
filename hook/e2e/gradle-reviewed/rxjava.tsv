@@ -1,0 +1,10 @@
+node	package	Maven	com.google.guava:guava	33.8.0-jre	true	build.gradle
+node	package	Maven	org.junit.jupiter:junit-jupiter	6.1.3	true	build.gradle
+node	package	Maven	org.junit.platform:junit-platform-commons	6.1.3	true	build.gradle
+node	package	Maven	org.junit.platform:junit-platform-launcher	6.1.3	true	build.gradle
+node	package	Maven	org.mockito:mockito-core	5.23.0	true	build.gradle
+node	package	Maven	org.mockito:mockito-junit-jupiter	5.24.0	true	build.gradle
+node	package	Maven	org.reactivestreams:reactive-streams-tck	1.0.4	true	build.gradle
+node	package	Maven	org.reactivestreams:reactive-streams-tck-flow	1.0.4	true	build.gradle
+node	package	Maven	org.testng:testng	7.12.0	true	build.gradle
+node	runtime	runtime	java	26		build.gradle

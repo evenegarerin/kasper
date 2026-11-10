@@ -22,6 +22,9 @@
 #        PyPI   pip-requirements-parser + packaging
 #        Maven  Maven's DefaultModelBuilder, resolving parents and BOMs
 #               among the repository's own poms only
+#        Gradle tomllib for version catalogs, line parsers for lockfiles
+#               and the wrapper, hand-reviewed build script records from
+#               hook/e2e/gradle-reviewed/<id>.tsv
 #   4. runs `script.sh --user-mode` twice (timed; both outputs must be
 #      byte-identical) and validates the JSON with check-payload.py;
 #   5. diffs expected and actual records for the whole repository (identical
@@ -109,7 +112,7 @@ while IFS=$'\t' read -r id ecosystem url sha notes; do
   fi
 done <"$e2e/corpus.tsv"
 [ "${#corpus[@]}" -gt 0 ] || {
-  say "no corpus entry matches '$filter' (use a repo id or npm, yarn, pnpm, bun, gomod, requirements, maven)"
+  say "no corpus entry matches '$filter' (use a repo id or npm, yarn, pnpm, bun, gomod, requirements, maven, gradle)"
   exit 2
 }
 
@@ -152,7 +155,8 @@ clone_commit() { # <dir> <url> <sha>
 # the oracles read, in one batch. Cached clones get the current patterns too.
 check_out_manifests() { # <dir> <sha>
   git -C "$1" sparse-checkout set --no-cone 'package-lock.json' 'npm-shrinkwrap.json' 'yarn.lock' 'pnpm-lock.yaml' \
-    'bun.lock' 'package.json' 'go.mod' 'requirements*.txt' 'pom.xml' </dev/null 2>/dev/null &&
+    'bun.lock' 'package.json' 'go.mod' 'requirements*.txt' 'pom.xml' '*.gradle' '*.gradle.kts' 'gradle.properties' \
+    '*.lockfile' '*.versions.toml' 'gradle-wrapper.properties' </dev/null 2>/dev/null &&
     git -C "$1" -c advice.detachedHead=false checkout -q --detach "$2" </dev/null
 }
 
@@ -204,6 +208,10 @@ list_manifests() { # <repo dir>
       else if (name == "go.mod") print "gomod\t" path
       else if (name ~ /^requirements.*\.txt$/) print "requirements\t" path
       else if (name == "pom.xml") print "maven\t" path
+      else if (name ~ /.\.gradle(\.kts)?$/ || name == "gradle.properties" || name ~ /^((buildscript|settings)-)?gradle\.lockfile$/) print "gradle\t" path
+      else if (count > 1 && part[count - 1] == "gradle" && name ~ /.\.versions\.toml$/) print "gradle\t" path
+      else if (count > 2 && part[count - 2] == "gradle" && part[count - 1] == "dependency-locks" && name ~ /.\.lockfile$/) print "gradle\t" path
+      else if (count > 2 && part[count - 2] == "gradle" && part[count - 1] == "wrapper" && name == "gradle-wrapper.properties") print "gradle\t" path
     }' | sort
 }
 
@@ -229,18 +237,31 @@ run_oracle() { # <ecosystem> <repo dir> <package.json list> <paths...>; records 
       docker_run "${mounts[@]}" --entrypoint java "$maven_image" \
         -cp '/usr/share/maven/lib/*' /oracle/MavenOracle.java /repo "$@"
       ;;
+    gradle)
+      docker_run "${mounts[@]}" -v "$reviewed_records:/reviewed.tsv:ro" "$python_image" \
+        python -I /oracle/gradle-oracle.py /repo /reviewed.tsv "$@"
+      ;;
   esac
+}
+
+reviewed_records_of() {
+  if [ -f "$e2e/gradle-reviewed/$1.tsv" ]; then
+    printf '%s\n' "$e2e/gradle-reviewed/$1.tsv"
+  else
+    printf '%s\n' /dev/null
+  fi
 }
 
 expected_records() { # <id> <repo dir> <manifests file> <out dir>; writes expected.raw
   local id=$1 repo=$2 manifests=$3 out=$4 ecosystem key cached paths
+  reviewed_records=$(reviewed_records_of "$id")
   : >"$out/expected.raw"
   : >"$out/oracle.log"
   awk -F'\t' '$1 == "package-json" { print $2 }' "$manifests" >"$out/package-json.txt"
-  for ecosystem in npm yarn pnpm bun gomod requirements maven; do
+  for ecosystem in npm yarn pnpm bun gomod requirements maven gradle; do
     mapfile -t paths < <(awk -F'\t' -v e="$ecosystem" '$1 == e { print $2 }' "$manifests")
     [ "${#paths[@]}" -gt 0 ] || continue
-    key=$( (printf '%s\n' "$id" "$(git -C "$repo" rev-parse HEAD)" "$oracle_key" "${paths[@]}" && cat "$out/package-json.txt") | sha256sum | cut -c1-16)
+    key=$( (printf '%s\n' "$id" "$(git -C "$repo" rev-parse HEAD)" "$oracle_key" "${paths[@]}" && cat "$out/package-json.txt" "$reviewed_records") | sha256sum | cut -c1-16)
     cached="$cache/oracle/$id.$ecosystem.$key"
     if [ ! -f "$cached.tsv" ]; then
       mkdir -p "$cache/oracle"

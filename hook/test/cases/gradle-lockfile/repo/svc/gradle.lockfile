@@ -1,0 +1,2 @@
+org.yaml:snakeyaml:2.2=runtimeClasspath
+com.google.guava:guava:33.2.1-jre=runtimeClasspath

@@ -1,0 +1,2 @@
+node	runtime	runtime	java	17		build-logic/convention/build.gradle.kts
+node	runtime	runtime	java	17		lint/build.gradle.kts

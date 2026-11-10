@@ -1,0 +1,6 @@
+[versions]
+kotlin = "2.1.0"
+
+[libraries]
+broken = { module = "org.example:never-reported",
+  version = "1.0" }

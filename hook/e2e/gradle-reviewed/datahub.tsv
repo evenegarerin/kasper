@@ -1,0 +1,113 @@
+node	package	Maven	com.github.node-gradle:gradle-node-plugin	7.0.2	true	build.gradle
+node	package	Maven	com.palantir.gradle.gitversion:gradle-git-version	3.0.0	true	build.gradle
+node	package	Maven	io.acryl.gradle.plugin:gradle-avro-plugin	0.2.0	true	build.gradle
+node	package	Maven	io.codearte.gradle.nexus:gradle-nexus-staging-plugin	0.30.0	true	build.gradle
+node	package	Maven	org.apache.avro:avro-compiler	1.11.5	true	build.gradle
+node	package	Maven	org.gradle.playframework:gradle-playframework	0.14	true	build.gradle
+node	package	Maven	org.springframework.boot:spring-boot-gradle-plugin	4.0.8	true	build.gradle
+node	package	Maven	com.fasterxml.jackson.core:jackson-databind	2.21.7	true	buildSrc/build.gradle
+node	package	Maven	com.fasterxml.jackson.dataformat:jackson-dataformat-yaml	2.21.7	true	buildSrc/build.gradle
+node	package	Maven	com.github.java-json-tools:json-schema-validator	2.2.14	true	buildSrc/build.gradle
+node	package	Maven	com.google.guava:guava	33.7.2-jre	true	buildSrc/build.gradle
+node	package	Maven	commons-io:commons-io	2.17.0	true	buildSrc/build.gradle
+node	package	Maven	io.acryl:json-schema-avro	0.2.3	true	buildSrc/build.gradle
+node	package	Maven	org.projectlombok:lombok	1.18.42	true	buildSrc/build.gradle
+node	package	Maven	com.google.guava:guava	33.7.2-jre	true	contrib/metadata-model-extensions/datahub-demo-dataset-governance-validator/build.gradle
+node	package	Maven	jakarta.annotation:jakarta.annotation-api	3.0.0	true	contrib/metadata-model-extensions/datahub-demo-dataset-governance-validator/build.gradle
+node	package	Maven	org.junit.jupiter:junit-jupiter	5.9.2	true	contrib/metadata-model-extensions/datahub-demo-dataset-governance-validator/build.gradle
+node	package	Maven	org.mockito:mockito-core	4.11.0	true	contrib/metadata-model-extensions/datahub-demo-dataset-governance-validator/build.gradle
+node	package	Maven	org.mockito:mockito-junit-jupiter	4.11.0	true	contrib/metadata-model-extensions/datahub-demo-dataset-governance-validator/build.gradle
+node	package	Maven	org.slf4j:slf4j-api	1.7.36	true	contrib/metadata-model-extensions/datahub-demo-dataset-governance-validator/build.gradle
+node	runtime	runtime	java	21		contrib/metadata-model-extensions/datahub-demo-dataset-governance-validator/build.gradle
+node	package	Maven	com.nimbusds:nimbus-jose-jwt	9.47	true	datahub-frontend/play.gradle
+node	package	Maven	com.squareup.okhttp3:mockwebserver	5.0.0-alpha.14	true	datahub-frontend/play.gradle
+node	package	Maven	no.nav.security:mock-oauth2-server	2.1.9	true	datahub-frontend/play.gradle
+node	package	Maven	org.junit-pioneer:junit-pioneer	1.9.1	true	datahub-frontend/play.gradle
+node	package	Maven	org.playframework:play-bom_2.13	3.0.10	true	datahub-frontend/play.gradle
+node	package	Maven	org.playframework:play-java_2.13		true	datahub-frontend/play.gradle
+node	package	Maven	org.seleniumhq.selenium:htmlunit-driver	2.67.0	true	datahub-frontend/play.gradle
+node	package	Maven	software.amazon.awssdk:regions		true	datahub-graphql-core/build.gradle
+node	package	Maven	software.amazon.awssdk:s3		true	datahub-graphql-core/build.gradle
+node	package	Maven	software.amazon.awssdk:sts		true	datahub-graphql-core/build.gradle
+node	package	Maven	software.amazon.awssdk:auth		true	datahub-upgrade/build.gradle
+node	package	Maven	uk.org.webcompere:system-stubs-testng	2.1.7	true	datahub-upgrade/build.gradle
+node	package	Maven	io.acryl:json-schema-avro	0.2.2	true	entity-registry/build.gradle
+node	package	Maven	org.yaml:snakeyaml	1.33	true	entity-registry/custom-test-model/build.gradle
+node	package	Maven	uk.org.webcompere:system-stubs-testng	2.1.6	true	metadata-auth/auth-api/build.gradle
+node	package	Maven	commons-collections:commons-collections	3.2.2	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	io.delta:delta-core_2.12	1.0.0	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	io.delta:delta-core_2.13	2.4.0	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	io.github.spark-redshift-community:spark-redshift_2.12	6.2.0-spark_3.5	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	io.github.spark-redshift-community:spark-redshift_2.13	6.6.1-spark_4.0	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	io.openlineage:openlineage-spark_2.12	1.53.0	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	io.openlineage:openlineage-spark_2.13	1.53.0	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	org.apache.iceberg:iceberg-aws	1.6.1	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	org.apache.iceberg:iceberg-spark3-runtime	0.12.1	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	org.apache.iceberg:iceberg-spark-runtime-3.5_2.12	1.6.1	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	org.apache.logging.log4j:log4j-api	2.17.1	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	org.apache.spark:spark-hive_2.13	3.5.0	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	org.apache.spark:spark-sql_2.12	3.5.0	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	org.apache.spark:spark-sql_2.13	3.5.0	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	org.apache.spark:spark-sql_2.13	4.0.0	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	org.apache.spark:spark-sql-kafka-0-10_2.13	4.0.0	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	org.apache.velocity:velocity-engine-core	2.3	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	org.junit:junit-bom	5.12.2	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	org.junit.jupiter:junit-jupiter-api		true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	org.junit.jupiter:junit-jupiter-api	5.12.2	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	org.junit.jupiter:junit-jupiter-engine		true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	org.junit.jupiter:junit-jupiter-engine	5.12.2	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	org.junit.platform:junit-platform-launcher		true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	org.junit.platform:junit-platform-launcher	1.12.2	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	org.slf4j:slf4j-log4j12	2.0.7	true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	software.amazon.awssdk:apache-client		true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	software.amazon.awssdk:dynamodb		true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	software.amazon.awssdk:glue		true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	software.amazon.awssdk:kms		true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	software.amazon.awssdk:s3		true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	software.amazon.awssdk:sts		true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	software.amazon.awssdk:url-connection-client		true	metadata-integration/java/acryl-spark-lineage/build.gradle
+node	runtime	runtime	java	21		metadata-integration/java/acryl-spark-lineage/build.gradle
+node	package	Maven	commons-beanutils:commons-beanutils	1.11.0	true	metadata-integration/java/acryl-spark-lineage/spark-smoke-test/test-spark-lineage/build.gradle
+node	package	Maven	org.apache.spark:spark-sql_2.11	2.4.8	true	metadata-integration/java/acryl-spark-lineage/spark-smoke-test/test-spark-lineage/build.gradle
+node	package	Maven	org.xerial.snappy:snappy-java	1.1.10.7	true	metadata-integration/java/acryl-spark-lineage/spark-smoke-test/test-spark-lineage/build.gradle
+node	package	Maven	org.ow2.asm:asm	9.5	true	metadata-integration/java/datahub-client/build.gradle
+node	package	Maven	com.google.protobuf:protobuf-java	4.32.0	true	metadata-integration/java/datahub-protobuf-example/build.gradle
+node	package	Maven	io.acryl:datahub-protobuf	1.1.0	true	metadata-integration/java/datahub-protobuf-example/build.gradle
+node	package	Maven	info.picocli:picocli	4.7.5	true	metadata-integration/java/datahub-schematron/cli/build.gradle
+node	package	Maven	info.picocli:picocli-codegen	4.7.5	true	metadata-integration/java/datahub-schematron/cli/build.gradle
+node	package	Maven	org.mockito:mockito-core	5.3.1	true	metadata-integration/java/datahub-schematron/lib/build.gradle
+node	package	Maven	org.apache.logging.log4j:log4j-api	2.17.1	true	metadata-integration/java/examples/build.gradle
+node	package	Maven	org.apache.logging.log4j:log4j-core	2.17.1	true	metadata-integration/java/examples/build.gradle
+node	package	Maven	io.openlineage:openlineage-java	1.53.0	true	metadata-integration/java/openlineage-converter/build.gradle
+node	package	Maven	com.cohere:cohere-java	1.5.0	true	metadata-io/build.gradle
+node	package	Maven	com.openai:openai-java	0.18.0	true	metadata-io/build.gradle
+node	package	Maven	net.datafaker:datafaker	1.9.0	true	metadata-io/build.gradle
+node	package	Maven	net.objecthunter:exp4j	0.4.8	true	metadata-io/build.gradle
+node	package	Maven	software.amazon.awssdk:bedrockruntime		true	metadata-io/build.gradle
+node	package	Maven	org.yaml:snakeyaml	1.33	true	metadata-models-custom/build.gradle
+node	package	Maven	nl.basjes.parse.useragent:yauaa	8.2.0	true	metadata-operation-context/build.gradle
+node	package	Maven	com.google.auth:google-auth-library-oauth2-http	1.30.0	true	metadata-service/factories/build.gradle
+node	package	Maven	com.google.cloud:google-cloud-storage	2.46.0	true	metadata-service/factories/build.gradle
+node	package	Maven	software.amazon.awssdk:bedrockruntime		true	metadata-service/factories/build.gradle
+node	package	Maven	software.amazon.awssdk:regions		true	metadata-service/factories/build.gradle
+node	package	Maven	software.amazon.awssdk:s3		true	metadata-service/factories/build.gradle
+node	package	Maven	software.amazon.awssdk:sts		true	metadata-service/factories/build.gradle
+node	package	Maven	org.apache.iceberg:iceberg-aws	1.7.1	true	metadata-service/iceberg-catalog/build.gradle
+node	package	Maven	org.apache.iceberg:iceberg-core	1.7.1	true	metadata-service/iceberg-catalog/build.gradle
+node	package	Maven	software.amazon.awssdk:iam-policy-builder	2.54.16	true	metadata-service/iceberg-catalog/build.gradle
+node	package	Maven	software.amazon.awssdk:sts	2.54.16	true	metadata-service/iceberg-catalog/build.gradle
+node	package	Maven	com.networknt:json-schema-validator	1.5.7	true	metadata-service/openapi-servlet/build.gradle
+node	package	Maven	io.acryl:json-schema-avro	0.2.3	true	metadata-service/openapi-servlet/build.gradle
+node	package	Maven	io.github.deblockt:json-diff	1.1.0	true	metadata-service/openapi-servlet/build.gradle
+node	package	Maven	io.openlineage:openlineage-java	1.53.0	true	metadata-service/openapi-servlet/build.gradle
+node	package	Maven	com.google.code.findbugs:jsr305	3.0.2	true	metadata-service/plugin/src/test/sample-test-plugins/build.gradle
+node	package	Maven	org.junit.jupiter:junit-jupiter-api	5.8.1	true	metadata-service/plugin/src/test/sample-test-plugins/build.gradle
+node	package	Maven	org.junit.jupiter:junit-jupiter-engine	5.8.1	true	metadata-service/plugin/src/test/sample-test-plugins/build.gradle
+node	package	Maven	io.micrometer:micrometer-core	1.16.6	true	metadata-service/rate-limit/build.gradle
+node	package	Maven	com.github.java-json-tools:json-patch	1.13	true	metadata-service/services/build.gradle
+node	package	Maven	javax.xml.bind:jaxb-api	2.3.1	true	metadata-service/war/build.gradle
+node	package	Maven	org.apache.iceberg:iceberg-core	1.6.1	true	metadata-service/war/build.gradle
+node	package	Maven	org.glassfish.jaxb:jaxb-runtime	2.3.8	true	metadata-service/war/build.gradle
+node	package	Maven	com.google.cloud:google-cloud-storage	2.46.0	true	metadata-utils/build.gradle
+node	package	Maven	software.amazon.awssdk:s3		true	metadata-utils/build.gradle
+node	package	Maven	software.amazon.awssdk:sts		true	metadata-utils/build.gradle

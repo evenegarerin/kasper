@@ -45,7 +45,7 @@ just test             # backend, frontend and hook tests
 just hook-test        # hook script tests (hook/test/cases) with the host's bash and awk
 just hook-test-portable  # the same under bash 3.2 with busybox awk and mawk (Docker)
 just hook-lint        # shellcheck the hook scripts (Docker)
-just hook-e2e         # end-to-end: hook scans of pinned real repos vs. npm/yarn/pnpm/bun/Go/pip/Maven tooling (network + Docker, slow)
+just hook-e2e         # end-to-end: hook scans of pinned real repos vs. npm/yarn/pnpm/bun/Go/pip/Maven/Gradle tooling (network + Docker, slow)
 just hook-release     # copy hook/v1/script.sh to dist/hook/v1/script.sh, print the snippet hash
 just hook-hash        # print the snippet hash of dist/hook/v1/script.sh
 just down             # stop Docker services (data is kept)
@@ -101,7 +101,9 @@ command-line argument.
    files that look like secrets (`.env*`, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `.dockercfg`, `.htpasswd`, `credentials*`, `secret`/`secrets` with any extension, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.kdbx`; matched on the file name, ignoring case) are never read.
 3. **Dependencies.** Each manifest is parsed by a small awk program; files that can't be parsed are
    skipped with a warning. All `pom.xml` files of the commit go to one awk run, so parents,
-   properties, `dependencyManagement` and BOM imports resolve across the repo's modules.
+   properties, `dependencyManagement` and BOM imports resolve across the repo's modules; all Gradle
+   files go to one awk run too, so `gradle.properties`, `ext` properties and version catalogs
+   resolve across projects. Build scripts are read as text and never run.
 4. **Graph.** Every technology and dependency edge is appended to a graph as it is found; identical
    technologies from several files are merged into one node, and a Maven package found without a
    version is dropped when the same package is also found with one. A node's id depends only on the
@@ -127,6 +129,7 @@ Supported project types:
 | Go | `go.mod` | required modules (`// indirect` = transitive, Go's own rule), `replace` directives applied (a local-path replacement keeps the module without a version), and the `go` directive as runtime `go` |
 | Python | `requirements*.txt` | exactly pinned `name==version` lines, names normalised per PEP 503 |
 | Maven | `pom.xml` (all POMs of the commit together) | direct dependencies of every POM, profiles included, with parent POMs, `${...}` properties, `dependencyManagement` and imported BOMs resolved across the repo's POMs; a parent or BOM from outside the repo (e.g. `spring-boot-starter-parent`) as a package with its version, and dependencies it manages without a version; the Java version as runtime `java` and `kotlin.version` as runtime `kotlin` |
+| Gradle | `*.gradle`, `*.gradle.kts`, `gradle.properties`, `gradle/*.versions.toml`, `gradle.lockfile` (and `buildscript-`/`settings-gradle.lockfile`, `gradle/dependency-locks/*.lockfile`), `gradle/wrapper/gradle-wrapper.properties` | dependencies declared in `dependencies` blocks of Groovy and Kotlin DSL scripts (string, map and `kotlin()` notation, `platform`/`enforcedPlatform`, `classpath`) and every version-catalog library, as direct Maven packages; versions from string templates, local variables, `ext`/`extra` properties, `gradle.properties` and catalog versions (rich versions use the first exact `strictly`/`require`/`prefer`), left out when they stay unknown (ranges, `+`, `latest.*`, expressions); locked packages, direct only when declared somewhere in the commit; the Spring Boot plugin as `org.springframework.boot:spring-boot-gradle-plugin`, Kotlin plugins as runtime `kotlin`, toolchains and `source`/`targetCompatibility` as runtime `java`, the wrapper's distribution as runtime `gradle` |
 
 The contract every hook version must keep (modes, configuration, output, exit codes) is in
 [hook/INTERFACE.md](hook/INTERFACE.md). See [coverage.md](coverage.md) for the limits of each type, what isn't supported yet, and an
@@ -166,11 +169,15 @@ v1 read `package.json` files); they are read in the same batch and passed via `c
 The project rule `.claude/rules/hook-script.md` applies: the script has a
 single header comment and no other comments.
 
-**End-to-end test.** `just hook-e2e [<repo id | npm | yarn | pnpm | bun | gomod | requirements | maven>]` runs user mode
+**End-to-end test.** `just hook-e2e [<repo id | npm | yarn | pnpm | bun | gomod | requirements | maven | gradle>]` runs user mode
 on real open-source repositories pinned to fixed commits in `hook/e2e/corpus.tsv` and compares the
 result with each ecosystem's own tooling in pinned Docker images: npm's arborist, `@yarnpkg/lockfile` and `@yarnpkg/parsers` for yarn, `js-yaml` for pnpm,
 `jsonc-parser` for bun, `go mod edit -json`,
-pip's requirements parser and Maven's model builder (parents and BOMs resolved among the repo's own POMs). It also checks that the JSON is
+pip's requirements parser, Maven's model builder (parents and BOMs resolved among the repo's own POMs) and, for Gradle,
+Python's `tomllib` for version catalogs plus line parsers for lockfiles and the wrapper. Gradle build scripts are programs
+that cannot be evaluated offline, so their expected records are hand-reviewed lists in `hook/e2e/gradle-reviewed/<id>.tsv`
+(oracle record lines; `unreviewed<TAB><path>` lines name scripts whose records were recorded from the hook without a
+line-by-line review). It also checks that the JSON is
 valid with canonical purls, that two runs are byte-identical, the run time, and that bash 3.2 with
 busybox awk and mawk print the same bytes. Deliberate differences are listed with a reason in
 `hook/e2e/allowlist.tsv`; anything else fails. It needs network access (first run) and Docker,

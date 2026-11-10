@@ -1,0 +1,3 @@
+{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"38b05d58fcbd7af16a26c5983aa9a0b5e23fa03d"},"technologies":[
+{"id":"pkg:maven/org.slf4j/slf4j-api@2.0.13","kind":"package","ecosystem":"Maven","name":"org.slf4j:slf4j-api","version":"2.0.13","purl":"pkg:maven/org.slf4j/slf4j-api@2.0.13","direct":true,"source":"good/build.gradle"}
+]}

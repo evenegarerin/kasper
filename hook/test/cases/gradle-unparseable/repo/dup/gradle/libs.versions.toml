@@ -1,0 +1,3 @@
+[libraries]
+first = "org.example:never-reported:1.0"
+first = "org.example:never-reported:2.0"

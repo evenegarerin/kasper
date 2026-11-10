@@ -1,0 +1,17 @@
+plugins {
+    id 'java-library'
+    id 'org.springframework.boot' version '2.7.18' apply false
+    id "org.jetbrains.kotlin.jvm" version "1.9.24"
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(11)
+    }
+}
+
+dependencies {
+    api "com.google.guava:guava:${rootProject.ext.guavaVersion}"
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:${kotlin_version}"
+    testImplementation 'org.mockito:mockito-core:5.11.0'
+}

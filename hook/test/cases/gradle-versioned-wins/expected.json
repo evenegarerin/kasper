@@ -1,0 +1,5 @@
+{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"16966c4ff2341ef0f71c510c070eee8bc22d2ad5"},"technologies":[
+{"id":"pkg:maven/com.google.guava/guava@33.3.1-jre","kind":"package","ecosystem":"Maven","name":"com.google.guava:guava","version":"33.3.1-jre","purl":"pkg:maven/com.google.guava/guava@33.3.1-jre","direct":true,"source":"gradle-module/build.gradle.kts"},
+{"id":"pkg:maven/org.flywaydb/flyway-core","kind":"package","ecosystem":"Maven","name":"org.flywaydb:flyway-core","purl":"pkg:maven/org.flywaydb/flyway-core","direct":true,"source":"gradle-module/build.gradle.kts"},
+{"id":"pkg:maven/org.postgresql/postgresql@42.7.4","kind":"package","ecosystem":"Maven","name":"org.postgresql:postgresql","version":"42.7.4","purl":"pkg:maven/org.postgresql/postgresql@42.7.4","direct":true,"source":"maven-module/pom.xml"}
+]}

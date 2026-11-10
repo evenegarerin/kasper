@@ -1,0 +1,12 @@
+plugins {
+    id 'java'
+}
+
+dependencyLocking {
+    lockAllConfigurations()
+}
+
+dependencies {
+    implementation 'com.fasterxml.jackson.core:jackson-databind:2.+'
+    implementation 'org.slf4j:slf4j-api:2.0.13'
+}
