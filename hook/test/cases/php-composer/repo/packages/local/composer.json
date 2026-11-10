@@ -1,0 +1,6 @@
+{
+    "name": "acme/local",
+    "require": {
+        "nesbot/carbon": "^3.0"
+    }
+}

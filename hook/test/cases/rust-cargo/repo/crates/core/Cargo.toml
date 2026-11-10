@@ -1,0 +1,11 @@
+[package]
+name = "app-core"
+version = "0.3.0"
+edition = "2021"
+
+[dependencies]
+serde.workspace = true
+syn = "2"
+
+[dev-dependencies]
+quote = "1"

@@ -238,8 +238,6 @@ object EolProducts {
         nuget("bootstrap") to "bootstrap",
     )
 
-    private val PYPI_NAME_SEPARATORS = Regex("[-_.]+")
-
     fun productFor(kind: String, ecosystem: String, name: String): String? = when (kind) {
         "runtime" -> RUNTIMES[name.trim().lowercase()]
         "container-image" -> imageProduct(name)
@@ -261,7 +259,7 @@ object EolProducts {
     }
 
     private fun packageKey(ecosystem: String, name: String): String = when (ecosystem) {
-        "PyPI" -> name.trim().lowercase().replace(PYPI_NAME_SEPARATORS, "-")
+        "PyPI" -> OsvEcosystems.normalizePypiName(name.trim())
         "Packagist", "NuGet" -> name.trim().lowercase()
         else -> name.trim()
     }

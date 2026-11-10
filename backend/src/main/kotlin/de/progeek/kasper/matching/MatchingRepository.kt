@@ -32,14 +32,23 @@ class MatchingRepository(private val jdbc: JdbcClient) {
     /** Ids of OSV-matchable technologies (OSV ecosystem, known version) with one of the [names] in [ecosystem]. */
     fun findMatchableIds(ecosystem: String, names: Collection<String>): List<Long> {
         if (names.isEmpty()) return emptyList()
-        val caseInsensitive = OsvEcosystems.hasCaseInsensitiveNames(ecosystem)
-        val nameColumn = if (caseInsensitive) "lower(name)" else "name"
-        val lookupNames = if (caseInsensitive) names.map { it.lowercase() }.distinct() else names
-        return jdbc.sql("SELECT id FROM technology WHERE ecosystem = :ecosystem AND $nameColumn IN (:names) AND version <> '' ORDER BY id")
+        val lookupNames = names.flatMap { listOf(it) + OsvEcosystems.storedNamesQueriedAs(ecosystem, it) }
+            .map { OsvEcosystems.foldName(ecosystem, it) }
+            .distinct()
+        return jdbc.sql(matchableIdsSql(ecosystem))
             .param("ecosystem", ecosystem)
             .param("names", lookupNames)
             .query(Long::class.javaObjectType)
             .list().filterNotNull()
+    }
+
+    internal fun matchableIdsSql(ecosystem: String): String {
+        val nameKey = when (OsvEcosystems.nameFolding(ecosystem)) {
+            OsvNameFolding.EXACT -> "name"
+            OsvNameFolding.LOWERCASE -> "lower(name)"
+            OsvNameFolding.PEP_503 -> "regexp_replace(lower(name), '[-_.]+', '-', 'g')"
+        }
+        return "SELECT id FROM technology WHERE ecosystem = :ecosystem AND $nameKey IN (:names) AND version <> '' ORDER BY id"
     }
 
     /** OSV-matchable technologies never checked or last checked before [before], least recently checked first. */

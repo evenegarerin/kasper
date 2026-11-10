@@ -16,6 +16,9 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
     @Autowired
     lateinit var jobs: OsvJobs
 
+    @Autowired
+    lateinit var repository: MatchingRepository
+
     private fun cursor(name: String): String? =
         jdbc.sql("SELECT value FROM job_cursor WHERE name = :n").param("n", name).query(String::class.java).optional().orElse(null)
 
@@ -164,5 +167,86 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
         val alert = notificationsOf(user.id).single()
         assertEquals(NotificationKind.ALERT, alert.kind)
         assertEquals(listOf(stale), alert.payload.path("items").values().map { node: JsonNode -> node.path("technology").path("id").asLong() })
+    }
+
+    @Test
+    fun `PyPI feed advisories re-match stored names by PEP 503 normalisation`() {
+        jdbc.sql("DELETE FROM job_cursor WHERE name = 'osv:PyPI'").update()
+        val suffix = unique("p").removePrefix("p-")
+        val django = technology("package", "PyPI", "Django-$suffix", "3.2.0")
+        val zope = technology("package", "PyPI", "zope-interface-$suffix", "5.0.0")
+        val unrelated = technology("package", "PyPI", "zopeinterface-$suffix", "5.0.0")
+        serveFeed("PyPI", "2026-11-01T10:00:00Z,GHSA-init-pypi")
+        jobs.processFeed("PyPI")
+
+        val djangoId = "GHSA-${unique("django")}"
+        val zopeId = "PYSEC-${unique("zope")}"
+        serveFeed("PyPI", "2026-11-02T11:00:00Z,$zopeId", "2026-11-02T10:00:00Z,$djangoId", "2026-11-01T10:00:00Z,GHSA-init-pypi")
+        serveVulns(
+            mapOf(
+                djangoId to vulnJson(djangoId, "django-$suffix", ecosystem = "PyPI"),
+                zopeId to vulnJson(zopeId, "zope.interface-$suffix", ecosystem = "PyPI"),
+            ),
+        )
+        serveQueryBatch { pkg, _ ->
+            when (OsvEcosystems.normalizePypiName(pkg)) {
+                "django-$suffix" -> listOf(djangoId to "2026-11-02T10:00:00Z")
+                "zope-interface-$suffix" -> listOf(zopeId to "2026-11-02T11:00:00Z")
+                else -> emptyList()
+            }
+        }
+        jobs.processFeed("PyPI")
+
+        assertEquals(listOf(djangoId), advisoryLinks(django))
+        assertEquals(listOf(zopeId), advisoryLinks(zope))
+        assertEquals(emptyList(), advisoryLinks(unrelated))
+        assertEquals(null, lastCheckedAt(unrelated))
+        val queried = requestsTo("POST", "/osv/v1/querybatch")
+            .flatMap { jsonMapper.readTree(it.body).path("queries").values() }
+            .map { it.path("package").path("name").asString() }
+        assertEquals(setOf("Django-$suffix", "zope-interface-$suffix"), queried.toSet())
+    }
+
+    @Test
+    fun `Packagist feed advisories for magento community-edition re-match the stored product metapackage`() {
+        jdbc.sql("DELETE FROM job_cursor WHERE name = 'osv:Packagist'").update()
+        val version = unique("2.4.7-p")
+        val magento = technology("package", "Packagist", "magento/product-community-edition", version)
+        serveFeed("Packagist", "2026-11-01T10:00:00Z,GHSA-init-magento")
+        jobs.processFeed("Packagist")
+
+        val advisoryId = "GHSA-${unique("magento")}"
+        serveFeed("Packagist", "2026-11-02T10:00:00Z,$advisoryId", "2026-11-01T10:00:00Z,GHSA-init-magento")
+        serveVulns(mapOf(advisoryId to vulnJson(advisoryId, "magento/community-edition", ecosystem = "Packagist")))
+        serveQueryBatch { pkg, queried ->
+            if (pkg == "magento/community-edition" && queried == version) listOf(advisoryId to "2026-11-02T10:00:00Z") else emptyList()
+        }
+        jobs.processFeed("Packagist")
+
+        assertEquals(listOf(advisoryId), advisoryLinks(magento))
+    }
+
+    @Test
+    fun `case-insensitive and PEP 503 feed lookups use the folded-name indexes`() {
+        val expected = mapOf(
+            "NuGet" to ("technology_ecosystem_lower_name_idx" to "(lower(name) = ANY"),
+            "Packagist" to ("technology_ecosystem_lower_name_idx" to "(lower(name) = ANY"),
+            "PyPI" to ("technology_ecosystem_pep503_name_idx" to "(regexp_replace(lower(name)"),
+            "npm" to ("technology_ecosystem_name_idx" to "(name = ANY"),
+        )
+        expected.forEach { (ecosystem, indexAndCondition) ->
+            val (index, condition) = indexAndCondition
+            val plan = transactionTemplate.execute {
+                jdbc.sql("SET LOCAL enable_seqscan = off").update()
+                jdbc.sql("EXPLAIN " + repository.matchableIdsSql(ecosystem))
+                    .param("ecosystem", ecosystem)
+                    .param("names", listOf("a-b", "c-d"))
+                    .query(String::class.java)
+                    .list().filterNotNull()
+            }.orEmpty()
+            val described = plan.joinToString("\n")
+            assertTrue(plan.any { index in it }, "$ecosystem plan does not use $index:\n$described")
+            assertTrue(plan.any { "Index Cond" in it && condition in it }, "$ecosystem plan does not search $index by name:\n$described")
+        }
     }
 }

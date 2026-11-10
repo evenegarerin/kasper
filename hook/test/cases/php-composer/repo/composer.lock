@@ -1,0 +1,131 @@
+{
+    "_readme": [
+        "This file locks the dependencies of your project to a known state",
+        "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
+        "This file is @generated automatically"
+    ],
+    "content-hash": "0123456789abcdef0123456789abcdef",
+    "packages": [
+        {
+            "name": "acme/local",
+            "version": "dev-main",
+            "dist": {"type": "path", "url": "packages/local", "reference": "abc"},
+            "require": {"nesbot/carbon": "^3.0"},
+            "type": "library",
+            "transport-options": {"relative": true}
+        },
+        {
+            "name": "acme/artifact",
+            "version": "1.0.0",
+            "dist": {"type": "zip", "url": "artifacts/artifact-1.0.0.zip", "shasum": "f00"},
+            "require": {"psr/log": "^3.0"},
+            "type": "library"
+        },
+        {
+            "name": "foo/bar",
+            "version": "dev-master",
+            "source": {"type": "git", "url": "https://github.com/foo/bar.git", "reference": "0123"},
+            "require": {"psr/log": "^3.0"},
+            "default-branch": true,
+            "type": "library"
+        },
+        {
+            "name": "baz/qux",
+            "version": "1.0.x-dev",
+            "source": {"type": "git", "url": "https://github.com/baz/qux.git", "reference": "4567"},
+            "type": "library"
+        },
+        {
+            "name": "laravel/framework",
+            "version": "v11.0.0",
+            "source": {"type": "git", "url": "https://github.com/laravel/framework.git", "reference": "1"},
+            "dist": {"type": "zip", "url": "https://api.github.com/repos/laravel/framework/zipball/1", "reference": "1", "shasum": ""},
+            "require": {
+                "php": "^8.2",
+                "ext-mbstring": "*",
+                "composer-runtime-api": "^2.2",
+                "monolog/monolog": "^3.0",
+                "nesbot/carbon": "^3.0",
+                "symfony/console": "^7.0",
+                "psr/log-implementation": "1.0|2.0|3.0"
+            },
+            "replace": {
+                "illuminate/support": "self.version",
+                "illuminate/collections": "self.version"
+            },
+            "provide": {
+                "psr/container-implementation": "1.1|2.0"
+            },
+            "type": "library",
+            "extra": {"branch-alias": {"dev-master": "11.x-dev"}},
+            "autoload": {"files": ["src/Illuminate/Collections/helpers.php"], "psr-4": {"Illuminate\\": "src/Illuminate/"}},
+            "description": "The Laravel Framework, \"quoted\", with commas, and braces {}",
+            "time": "2024-03-12T14:00:00+00:00"
+        },
+        {
+            "name": "Monolog/Monolog",
+            "version": "3.5.0",
+            "dist": {"type": "zip", "url": "https://api.github.com/repos/Seldaek/monolog/zipball/2", "reference": "2", "shasum": ""},
+            "require": {"php": ">=8.1", "psr/log": "^2.0 || ^3.0"},
+            "provide": {"psr/log-implementation": "3.0.0"},
+            "type": "library"
+        },
+        {
+            "name": "nesbot/carbon",
+            "version": "3.1.1",
+            "require": {"php": "^8.1", "illuminate/collections": "^11", "symfony/polyfill-mbstring": "^1.0", "ext-json": "*"},
+            "type": "library"
+        },
+        {
+            "name": "psr/log",
+            "version": "3.0.0",
+            "type": "library"
+        },
+        {
+            "name": "spatie/laravel-package-tools",
+            "version": "1.16.3",
+            "require": {"php": "^8.0", "illuminate/contracts": "^9.28|^10.0|^11.0", "illuminate/support": "^11.0"},
+            "type": "library"
+        },
+        {
+            "name": "symfony/console",
+            "version": "v7.0.4",
+            "require": {"php": ">=8.2", "symfony/polyfill-mbstring": "~1.0", "ext-mbstring": "*"},
+            "type": "library"
+        },
+        {
+            "name": "symfony/polyfill-mbstring",
+            "version": "v1.29.0",
+            "provide": {"ext-mbstring": "*"},
+            "type": "library"
+        }
+    ],
+    "packages-dev": [
+        {
+            "name": "phpunit/phpunit",
+            "version": "10.5.13",
+            "require": {"php": ">=8.1", "ext-dom": "*", "sebastian/diff": "^5.0", "lib-libxml": "*", "composer-plugin-api": "^2.0"},
+            "type": "library"
+        },
+        {
+            "name": "sebastian/diff",
+            "version": "5.1.1",
+            "require": {"php": ">=8.1"},
+            "type": "library"
+        }
+    ],
+    "aliases": [],
+    "minimum-stability": "stable",
+    "stability-flags": {"foo/bar": 20},
+    "prefer-stable": true,
+    "prefer-lowest": false,
+    "platform": {
+        "php": "^8.2",
+        "ext-json": "*"
+    },
+    "platform-dev": [],
+    "platform-overrides": {
+        "php": "8.2.15"
+    },
+    "plugin-api-version": "2.6.0"
+}

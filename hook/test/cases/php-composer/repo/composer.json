@@ -1,0 +1,22 @@
+{
+    "name": "acme/shop",
+    "type": "project",
+    "require": {
+        "php": "^8.2",
+        "ext-json": "*",
+        "Laravel/Framework": "^11.0",
+        "acme/local": "*",
+        "foo/bar": "dev-master",
+        "illuminate/support": "^11.0"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^10.5"
+    },
+    "repositories": [
+        {"type": "path", "url": "packages/local"},
+        {"type": "artifact", "url": "artifacts/"}
+    ],
+    "config": {
+        "platform": {"php": "8.2.15"}
+    }
+}

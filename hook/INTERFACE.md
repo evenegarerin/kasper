@@ -49,7 +49,7 @@ files or edges. Dependency edges are expressed only through `dependsOn`.
 
 | kind | ecosystem | name | version |
 |---|---|---|---|
-| `package` | the OSV ecosystem: `npm`, `PyPI`, `Maven`, `Go`, `crates.io` | the package name in that ecosystem; Maven as `groupId:artifactId` | the resolved package version |
+| `package` | the OSV ecosystem: `npm`, `PyPI`, `Maven`, `Go`, `crates.io`, `Packagist`, `RubyGems`, `NuGet` | the package name in that ecosystem; Maven as `groupId:artifactId`, Packagist as lowercase `vendor/name`, NuGet as the package id as written | the resolved package version; Packagist without a leading `v`, RubyGems without a platform suffix |
 | `container-image` | `docker` | the image reference without tag or digest (`node`, `ghcr.io/acme/app`) | the tag, `latest` if none |
 | `runtime` | `runtime` | the endoflife.date product: `nodejs`, `python`, `go`, `java`, … | the version as declared (`18`, `3.12`, `21`) |
 
@@ -71,8 +71,8 @@ Rules for the content:
   secret files (`.env*` and the like) are never read.
 - `repository.remoteUrl` never contains `user:password@`.
 
-An ecosystem that isn't listed here (for example RubyGems or NuGet) needs an interface update first,
-so the backend knows how to match it.
+An ecosystem that isn't listed here (for example Hex, Pub or CocoaPods) needs an interface update
+first, so the backend knows how to match it.
 
 **Messages.** Written only to stderr, as `kasper: <text>` or `kasper: warning: <text>`. They never
 contain the token or control characters.

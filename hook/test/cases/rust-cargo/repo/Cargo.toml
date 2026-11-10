@@ -1,0 +1,21 @@
+[workspace]
+members = ["crates/core"]
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+
+[package]
+name = "app"
+version = "0.3.0"
+edition = "2021"
+rust-version = "1.70"
+
+[dependencies]
+serde = { workspace = true }
+core-lib = { path = "crates/core", package = "app-core" }
+helper = { path = "vendor-helper" }
+gitdep = { git = "https://github.com/example/gitdep", branch = "main" }
+rand = { version = "0.8", registry-index = "sparse+https://index.crates.io/" }
+
+[build-dependencies]
+syn1 = { package = "syn", version = "1" }

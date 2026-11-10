@@ -1,0 +1,5 @@
+{
+    "packages": [{"name": "psr/log", "version": "3.0.2"}],
+    "packages-dev": [],
+    "platform": {"php": ">=8.3"}
+}

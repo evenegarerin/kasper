@@ -212,4 +212,24 @@ class MatchingServiceIntegrationTest : TechnologyGraphTest() {
         assertEquals(composerName.lowercase(), advisory(advisories.getValue("Packagist")).packageName)
         assertEquals("RUSTSEC", advisory(advisories.getValue("crates.io")).source)
     }
+
+    @Test
+    fun `Magento product metapackage is queried as magento community-edition`() {
+        val version = unique("2.4.6-p")
+        val magento = technology("package", "Packagist", "magento/product-community-edition", version)
+        val advisoryId = "GHSA-${unique("magento")}"
+        serveQueryBatch { name, queried ->
+            if (name == "magento/community-edition" && queried == version) listOf(advisoryId to "2026-05-01T00:00:00Z") else emptyList()
+        }
+        serveVulns(mapOf(advisoryId to vulnJson(advisoryId, "magento/community-edition", ecosystem = "Packagist")))
+
+        val matches = matching.matchTechnologies(listOf(magento))
+
+        assertEquals(listOf(NewAdvisoryMatch(magento, advisoryId)), matches)
+        val sent = requestsTo("POST", "/osv/v1/querybatch").filter { version in it.body }
+            .flatMap { jsonMapper.readTree(it.body).path("queries").values() }
+            .map { it.path("package").path("name").asString() }
+        assertEquals(listOf("magento/community-edition"), sent)
+        assertEquals("magento/community-edition", advisory(advisoryId).packageName)
+    }
 }

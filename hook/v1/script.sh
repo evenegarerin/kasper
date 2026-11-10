@@ -18,14 +18,14 @@
 # through `git ls-tree` and one `git cat-file --batch` per commit, never the
 # working tree, so uncommitted changes are ignored. Only the selected
 # manifests are read (a partial clone fetches just those), plus the
-# package.json files beside npm lockfiles and below yarn.lock files and the
-# Pipfile beside a Pipfile.lock, which tell direct dependencies apart where the
-# lockfile does not. A commit pushed to
-# several branches is scanned once. Manifests in subdirectories are found too;
-# files under node_modules, bower_components, jspm_packages, vendor,
-# third_party, Pods, Carthage, .yarn, .venv, venv, site-packages, __pycache__,
-# .git, testdata, __fixtures__, test/fixtures, tests/fixtures and
-# spec/fixtures directories are not. Files whose name looks like a secret
+# package.json files beside npm lockfiles and below yarn.lock files, the
+# Pipfile beside a Pipfile.lock and the composer.json beside a composer.lock,
+# which tell direct dependencies apart where the lockfile does not. A commit
+# pushed to several branches is scanned once. Manifests in subdirectories are
+# found too; files under node_modules, bower_components, jspm_packages,
+# vendor, third_party, Pods, Carthage, .yarn, .venv, venv, site-packages,
+# __pycache__, .git, testdata, __fixtures__, test/fixtures, tests/fixtures
+# and spec/fixtures directories are not. Files whose name looks like a secret
 # (.env*, .npmrc, .pypirc, .netrc, .git-credentials, .dockercfg, .htpasswd,
 # credentials*, secret or secrets with any extension, *.pem, *.key, *.p12,
 # *.pfx, *.jks, *.keystore, *.kdbx; any case) are never read.
@@ -84,6 +84,23 @@
 #              Kotlin plugins and the catalog's kotlin version as runtime
 #              kotlin, toolchains and source/targetCompatibility as runtime
 #              java, the wrapper's distribution as runtime gradle
+#     Rust     Cargo.lock (lockfile versions 1 to 4): every package from a
+#              registry (registry+ or sparse+ source) as a crates.io package
+#              with its exact version and its dependencies, direct when a
+#              workspace member or path package of the lockfile depends on
+#              it; workspace members, path packages and git packages are not
+#              reported, and Cargo.toml (rust-version is only a minimum) is
+#              not read
+#     PHP      composer.lock: every package in packages and packages-dev as
+#              a Packagist package (lowercase vendor/name, a leading v of the
+#              version dropped) with its dependencies from require, resolved
+#              through replace and provide (php, ext-*, lib-* and
+#              composer-*-api are platform requirements), direct when the
+#              composer.json beside the lock requires it or a path package
+#              of the lock does; path and artifact repository packages and
+#              branch versions (dev-*, *-dev) are not reported; an exact php
+#              version from platform-overrides, else config.platform of the
+#              composer.json, else the lock's platform, as runtime php
 #     Docker   Dockerfile, Containerfile, Dockerfile.*, *.Dockerfile and
 #              *.dockerfile: the image of every FROM and COPY --from (build
 #              stages named with AS, scratch and stage numbers are not
@@ -158,7 +175,7 @@ readonly MAX_PAYLOAD_BYTES=5242880
 readonly UPLOAD_TIMEOUT_SECONDS=20
 readonly TAB=$'\t'
 
-ECOSYSTEMS="npm yarn pnpm bun gomod requirements pipenv python maven gradle container runtime"
+ECOSYSTEMS="npm yarn pnpm bun gomod requirements pipenv python maven gradle cargo composer container runtime"
 
 WORK_DIR=""
 SELECTED_INPUT_FILES=()
@@ -175,6 +192,8 @@ PYTHON_SCAN_PROGRAM=""
 PIPENV_LOCKFILE_PROGRAM=""
 MAVEN_SCAN_PROGRAM=""
 GRADLE_SCAN_PROGRAM=""
+CARGO_LOCKFILE_PROGRAM=""
+COMPOSER_LOCKFILE_PROGRAM=""
 CONTAINER_SCAN_PROGRAM=""
 RUNTIME_SCAN_PROGRAM=""
 RUNTIME_PACKAGE_JSON_PROGRAM=""
@@ -532,6 +551,23 @@ package_json_paths_for_lockfiles() {
                     if (directory == "" || ENVIRON["KASPER_PACKAGE_JSON_SCOPE"] == "beside") break
                     sub(/[^\/]*\/$/, "", directory)
                 }
+            }
+        }
+    '
+}
+
+paths_beside_lockfiles() {
+    KASPER_SIBLING_NAME="$1" KASPER_LOCKFILE_NAME="$2" awk '
+        {
+            match($0, /[^\/]*$/)
+            file_name = substr($0, RSTART)
+            directory = substr($0, 1, RSTART - 1)
+            if (file_name == ENVIRON["KASPER_SIBLING_NAME"]) sibling_directory[++sibling_count] = directory
+            else if (file_name == ENVIRON["KASPER_LOCKFILE_NAME"]) lockfile_directory[directory] = 1
+        }
+        END {
+            for (position = 1; position <= sibling_count; position++) {
+                if (sibling_directory[position] in lockfile_directory) print sibling_directory[position] ENVIRON["KASPER_SIBLING_NAME"]
             }
         }
     '
@@ -2969,20 +3005,7 @@ pipenv_detect() {
 }
 
 pipenv_inputs() {
-    awk '
-        {
-            match($0, /[^\/]*$/)
-            file_name = substr($0, RSTART)
-            directory = substr($0, 1, RSTART - 1)
-            if (file_name == "Pipfile") pipfile_directory[++pipfile_count] = directory
-            else if (file_name == "Pipfile.lock") lockfile_directory[directory] = 1
-        }
-        END {
-            for (position = 1; position <= pipfile_count; position++) {
-                if (pipfile_directory[position] in lockfile_directory) print pipfile_directory[position] "Pipfile"
-            }
-        }
-    '
+    paths_beside_lockfiles Pipfile Pipfile.lock
 }
 
 pipenv_lockfile_program() {
@@ -4482,6 +4505,270 @@ gradle_scan_all() {
     KASPER_SKIPPED_FILES="$2" run_graph_awk "" "$GRADLE_SCAN_PROGRAM" "$1"
 }
 
+cargo_detect() {
+    paths_with_file_name_matching '^Cargo\.lock$'
+}
+
+cargo_lockfile_program() {
+    cat <<'AWK'
+BEGIN {
+    TOML_DISCARDED_PATHS["metadata"] = 1
+    TOML_DISCARD_COUNT = 1
+    lock_problem = toml_read("lock", ENVIRON["KASPER_CARGO_LOCK_DATA"])
+    if (lock_problem != "") fail(lock_problem)
+    if ((("lock", "version") in toml_type) && !(toml_is_type("lock", "version", "other") && toml_value["lock", "version"] ~ /^[1-4]$/)) fail("unsupported Cargo.lock version " toml_value["lock", "version"])
+    if (!toml_is_type("lock", "package", "table_array")) fail("no [[package]] entries")
+    for (element = 1; element <= toml_child_count["lock", "package"]; element++) add_cargo_entry(toml_join("package", element), "")
+    if (toml_is_type("lock", "root", "table")) add_cargo_entry("root", "project")
+    emit_cargo_graph()
+}
+function cargo_package_key(entry) {
+    return node_key("package", "crates.io", cargo_entry_name[entry], cargo_entry_version[entry])
+}
+function cargo_source_role(source) {
+    if (source == "") return "project"
+    if (source ~ /^(registry|sparse)\+/) return "package"
+    return "other"
+}
+function add_cargo_entry(base, role,   entry, dependencies, position, element) {
+    entry = ++cargo_entry_count
+    cargo_entry_name[entry] = toml_string("lock", base KEY_SEPARATOR "name")
+    cargo_entry_version[entry] = toml_string("lock", base KEY_SEPARATOR "version")
+    cargo_entry_source[entry] = toml_string("lock", base KEY_SEPARATOR "source")
+    if (role == "") role = cargo_source_role(cargo_entry_source[entry])
+    if (role == "package" && (cargo_entry_name[entry] == "" || cargo_entry_version[entry] == "")) role = "other"
+    cargo_entry_role[entry] = role
+    cargo_entries_named[cargo_entry_name[entry]] = cargo_entries_named[cargo_entry_name[entry]] " " entry
+    cargo_entry_dependency_count[entry] = 0
+    dependencies = base KEY_SEPARATOR "dependencies"
+    if (!toml_is_type("lock", dependencies, "array")) return
+    for (position = 1; position <= toml_child_count["lock", dependencies]; position++) {
+        element = toml_join(dependencies, position)
+        if (toml_is_type("lock", element, "string")) cargo_entry_dependency[entry, ++cargo_entry_dependency_count[entry]] = toml_value["lock", element]
+    }
+}
+function resolved_cargo_entry(reference,   fields, field_count, source, candidates, candidate_count, position, candidate) {
+    field_count = split(reference, fields, " ")
+    if (field_count < 1 || field_count > 3) return 0
+    source = fields[3]
+    if (field_count == 3 && source ~ /^\(.*\)$/) source = substr(source, 2, length(source) - 2)
+    candidate_count = split(cargo_entries_named[fields[1]], candidates, " ")
+    for (position = 1; position <= candidate_count; position++) {
+        candidate = candidates[position]
+        if (field_count >= 2 && cargo_entry_version[candidate] != fields[2]) continue
+        if (field_count == 3 && cargo_entry_source[candidate] != source) continue
+        return candidate
+    }
+    return 0
+}
+function emit_cargo_graph(   entry, position, target, key, edge, direct_is_known, direct) {
+    direct_is_known = 0
+    for (entry = 1; entry <= cargo_entry_count; entry++) {
+        if (cargo_entry_role[entry] != "project") continue
+        direct_is_known = 1
+        for (position = 1; position <= cargo_entry_dependency_count[entry]; position++) {
+            target = resolved_cargo_entry(cargo_entry_dependency[entry, position])
+            if (target && cargo_entry_role[target] == "package") cargo_direct_key[cargo_package_key(target)] = 1
+        }
+    }
+    for (entry = 1; entry <= cargo_entry_count; entry++) {
+        if (cargo_entry_role[entry] != "package") continue
+        key = cargo_package_key(entry)
+        for (position = 1; position <= cargo_entry_dependency_count[entry]; position++) {
+            target = resolved_cargo_entry(cargo_entry_dependency[entry, position])
+            if (!target || cargo_entry_role[target] != "package") continue
+            edge = key "\t" cargo_package_key(target)
+            if (edge in cargo_edge_emitted) continue
+            cargo_edge_emitted[edge] = 1
+            printf "edge\t%s\n", edge
+        }
+        if (key in cargo_node_emitted) continue
+        cargo_node_emitted[key] = 1
+        direct = direct_is_known ? ((key in cargo_direct_key) ? "true" : "false") : ""
+        emit_node("package", "crates.io", cargo_entry_name[entry], cargo_entry_version[entry], purl("cargo", cargo_entry_name[entry], cargo_entry_version[entry]), direct)
+    }
+}
+AWK
+}
+
+cargo_scan() {
+    KASPER_CARGO_LOCK_DATA="$2" run_graph_awk "$1" "$CARGO_LOCKFILE_PROGRAM"
+}
+
+composer_detect() {
+    paths_with_file_name_matching '^composer\.lock$'
+}
+
+composer_inputs() {
+    paths_beside_lockfiles composer.json composer.lock
+}
+
+composer_lockfile_program() {
+    cat <<'AWK'
+BEGIN {
+    manifest_data = ENVIRON["KASPER_COMPOSER_JSON_DATA"]
+    lock_source = SCAN_SOURCE
+}
+function json_file_started(name) {
+    reading_manifest = (manifest_data != "" && name == manifest_data)
+}
+function json_file_invalid(message) {
+    if (!reading_manifest) fail(message)
+    json_file_abandoned = 1
+}
+function json_file_finished() {
+    if (reading_manifest) manifest_read = 1
+    else lock_read = 1
+}
+function json_child_role(parent, type,   role, key) {
+    role = container_role[parent]
+    key = container_key[parent]
+    if (reading_manifest) {
+        if (role == "root" && type == "object" && (key == "require" || key == "require-dev")) return "declarations"
+        if (role == "root" && type == "object" && key == "config") return "config"
+        if (role == "config" && type == "object" && key == "platform") return "config_platform"
+        return "ignored"
+    }
+    if (role == "root" && type == "array" && (key == "packages" || key == "packages-dev")) return "package_list"
+    if (role == "package_list" && type == "object") return "package"
+    if (role == "package" && type == "object" && (key == "require" || key == "replace" || key == "provide" || key == "dist")) return key
+    if (role == "root" && type == "object" && (key == "platform" || key == "platform-overrides")) return key
+    return "ignored"
+}
+function json_container_opened(role) {
+    if (role != "package") return
+    package_count++
+    package_name[package_count] = ""
+    package_version[package_count] = ""
+    package_dist_type[package_count] = ""
+    package_dist_url[package_count] = ""
+    package_link_count[package_count] = 0
+}
+function json_key_read(role, key,   link) {
+    if (role == "declarations") manifest_declared[tolower(key)] = 1
+    else if (role == "require" || role == "replace" || role == "provide") {
+        link = ++package_link_count[package_count]
+        package_link_kind[package_count, link] = role
+        package_link_name[package_count, link] = tolower(key)
+    }
+}
+function json_scalar_read(parent, type, value,   role, key) {
+    role = container_role[parent]
+    key = container_key[parent]
+    if (type != "string") return
+    if (role == "package") {
+        if (key == "name") package_name[package_count] = tolower(value)
+        else if (key == "version") package_version[package_count] = value
+    } else if (role == "dist") {
+        if (key == "type") package_dist_type[package_count] = value
+        else if (key == "url") package_dist_url[package_count] = value
+    } else if (key == "php") {
+        if (role == "platform") lock_platform_php = value
+        else if (role == "platform-overrides") lock_platform_override_php = value
+        else if (role == "config_platform") manifest_platform_php = value
+    }
+}
+function is_composer_dev_version(version) {
+    version = tolower(version)
+    sub(/\+.*$/, "", version)
+    return version ~ /^dev-/ || version ~ /dev$/
+}
+function composer_package_role(position,   dist_type) {
+    if (package_name[position] == "" || package_version[position] == "") return "other"
+    dist_type = package_dist_type[position]
+    if (dist_type == "path") return "project"
+    if ((dist_type == "zip" || dist_type == "tar") && !index(package_dist_url[position], "://")) return "other"
+    if (is_composer_dev_version(package_version[position])) return "other"
+    return "package"
+}
+function composer_package_key(position) {
+    return node_key("package", "Packagist", package_name[position], package_exact_version[position])
+}
+function resolve_composer_requirement(name) {
+    resolved_count = 0
+    if (!index(name, "/")) return 0
+    if (name in package_named) {
+        if (package_role[package_named[name]] == "package") resolved_position[++resolved_count] = package_named[name]
+        return resolved_count
+    }
+    if (name in package_providers) resolved_count = split(substr(package_providers[name], 2), resolved_position, " ")
+    return resolved_count
+}
+function exact_php_version(version) {
+    version = trim(version)
+    sub(/^v/, "", version)
+    return version ~ /^[0-9]+(\.[0-9]+)*$/ ? version : ""
+}
+function json_input_finished(   position, link, name, target, key, edge, direct) {
+    if (!lock_read) fail("invalid JSON: unexpected end of input")
+    for (position = 1; position <= package_count; position++) {
+        package_role[position] = composer_package_role(position)
+        package_exact_version[position] = package_version[position]
+        if (package_exact_version[position] ~ /^[vV][0-9]/) package_exact_version[position] = substr(package_exact_version[position], 2)
+        if (package_name[position] != "" && !(package_name[position] in package_named)) package_named[package_name[position]] = position
+    }
+    for (position = 1; position <= package_count; position++) {
+        if (package_role[position] != "package") continue
+        for (link = 1; link <= package_link_count[position]; link++) {
+            if (package_link_kind[position, link] == "require") continue
+            name = package_link_name[position, link]
+            if (!(name in package_providers)) package_providers[name] = ""
+            if (index(package_providers[name] " ", " " position " ")) continue
+            package_providers[name] = package_providers[name] " " position
+        }
+    }
+    if (manifest_read) {
+        for (name in manifest_declared) {
+            for (target = resolve_composer_requirement(name); target > 0; target--) composer_direct_key[composer_package_key(resolved_position[target])] = 1
+        }
+        for (position = 1; position <= package_count; position++) {
+            if (package_role[position] != "project") continue
+            for (link = 1; link <= package_link_count[position]; link++) {
+                if (package_link_kind[position, link] != "require") continue
+                for (target = resolve_composer_requirement(package_link_name[position, link]); target > 0; target--) composer_direct_key[composer_package_key(resolved_position[target])] = 1
+            }
+        }
+    }
+    for (position = 1; position <= package_count; position++) {
+        if (package_role[position] != "package") continue
+        key = composer_package_key(position)
+        for (link = 1; link <= package_link_count[position]; link++) {
+            if (package_link_kind[position, link] != "require") continue
+            for (target = resolve_composer_requirement(package_link_name[position, link]); target > 0; target--) {
+                if (resolved_position[target] == position) continue
+                edge = key "\t" composer_package_key(resolved_position[target])
+                if (edge in composer_edge_emitted) continue
+                composer_edge_emitted[edge] = 1
+                printf "edge\t%s\n", edge
+            }
+        }
+        if (key in composer_node_emitted) continue
+        composer_node_emitted[key] = 1
+        direct = manifest_read ? ((key in composer_direct_key) ? "true" : "false") : ""
+        emit_node("package", "Packagist", package_name[position], package_exact_version[position], purl("composer", package_name[position], package_exact_version[position]), direct)
+    }
+    if (exact_php_version(lock_platform_override_php) != "") emit_runtime_version("php", exact_php_version(lock_platform_override_php))
+    else if (manifest_read && exact_php_version(manifest_platform_php) != "") {
+        SCAN_SOURCE = ENVIRON["KASPER_COMPOSER_JSON_PATH"]
+        emit_runtime_version("php", exact_php_version(manifest_platform_php))
+        SCAN_SOURCE = lock_source
+    } else if (exact_php_version(lock_platform_php) != "") emit_runtime_version("php", exact_php_version(lock_platform_php))
+}
+AWK
+}
+
+composer_scan() {
+    local directory
+    directory=$(directory_prefix_of "$1")
+    collect_selected_inputs "$directory" composer.json
+    if [ "${#SELECTED_INPUT_FILES[@]}" -gt 0 ]; then
+        KASPER_COMPOSER_JSON_PATH="${directory}composer.json" KASPER_COMPOSER_JSON_DATA="${SELECTED_INPUT_FILES[0]}" \
+            run_graph_awk "$1" "$COMPOSER_LOCKFILE_PROGRAM" "${SELECTED_INPUT_FILES[0]}" "$2"
+    else
+        run_graph_awk "$1" "$COMPOSER_LOCKFILE_PROGRAM" "$2"
+    fi
+}
+
 container_detect() {
     awk '
         {
@@ -5522,6 +5809,11 @@ $(pipenv_lockfile_program)"
     MAVEN_SCAN_PROGRAM=$(maven_scan_program)
     GRADLE_SCAN_PROGRAM="$toml_reader_library
 $(gradle_scan_program)"
+    CARGO_LOCKFILE_PROGRAM="$toml_reader_library
+$(cargo_lockfile_program)"
+    COMPOSER_LOCKFILE_PROGRAM="$json_reader_library
+$runtime_version_library
+$(composer_lockfile_program)"
     CONTAINER_SCAN_PROGRAM="$(image_reference_library)
 $(container_scan_program)"
     RUNTIME_SCAN_PROGRAM="$toml_reader_library

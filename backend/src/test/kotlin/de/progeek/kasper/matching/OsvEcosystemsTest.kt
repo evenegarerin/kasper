@@ -30,7 +30,29 @@ class OsvEcosystemsTest {
         assertFalse(OsvEcosystems.sameName("RubyGems", "rails", "Rails"))
         assertFalse(OsvEcosystems.sameName("crates.io", "tokio", "Tokio"))
         assertFalse(OsvEcosystems.sameName("NuGet", "Newtonsoft.Json", null))
-        assertTrue(OsvEcosystems.hasCaseInsensitiveNames("NuGet"))
-        assertFalse(OsvEcosystems.hasCaseInsensitiveNames("nuget"))
+        assertEquals(OsvNameFolding.LOWERCASE, OsvEcosystems.nameFolding("NuGet"))
+        assertEquals(OsvNameFolding.EXACT, OsvEcosystems.nameFolding("nuget"))
+    }
+
+    @Test
+    fun `PyPI names compare by PEP 503 normalisation and are queried as stored`() {
+        assertTrue(OsvEcosystems.sameName("PyPI", "django", "Django"))
+        assertTrue(OsvEcosystems.sameName("PyPI", "zope.interface", "zope-interface"))
+        assertTrue(OsvEcosystems.sameName("PyPI", "Zope__Interface", "zope.-interface"))
+        assertFalse(OsvEcosystems.sameName("PyPI", "zopeinterface", "zope-interface"))
+        assertEquals("zope-interface", OsvEcosystems.foldName("PyPI", "Zope._Interface"))
+        assertEquals("Zope.Interface", OsvEcosystems.queryName("PyPI", "Zope.Interface"))
+        assertEquals(OsvNameFolding.PEP_503, OsvEcosystems.nameFolding("PyPI"))
+    }
+
+    @Test
+    fun `Magento product metapackage is queried under the name OSV files its advisories under`() {
+        assertEquals("magento/community-edition", OsvEcosystems.queryName("Packagist", "magento/product-community-edition"))
+        assertEquals("magento/community-edition", OsvEcosystems.queryName("Packagist", "Magento/Product-Community-Edition"))
+        assertEquals("magento/product-enterprise-edition", OsvEcosystems.queryName("Packagist", "magento/product-enterprise-edition"))
+        assertEquals(listOf("magento/product-community-edition"), OsvEcosystems.storedNamesQueriedAs("Packagist", "Magento/Community-Edition"))
+        assertEquals(emptyList(), OsvEcosystems.storedNamesQueriedAs("npm", "magento/community-edition"))
+        assertEquals(emptyList(), OsvEcosystems.storedNamesQueriedAs("Packagist", "laravel/framework"))
+        assertTrue(OsvEcosystems.sameName("Packagist", "magento/community-edition", "magento/product-community-edition"))
     }
 }

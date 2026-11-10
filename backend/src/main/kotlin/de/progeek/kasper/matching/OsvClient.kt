@@ -15,18 +15,41 @@ import java.time.format.DateTimeParseException
 object OsvEcosystems {
     val ALL: Set<String> = setOf("npm", "Maven", "PyPI", "Go", "crates.io", "Packagist", "RubyGems", "NuGet")
 
-    private val CASE_INSENSITIVE_NAMES: Set<String> = setOf("Packagist", "NuGet")
+    private val PYPI_NAME_SEPARATORS = Regex("[-_.]+")
 
-    fun hasCaseInsensitiveNames(ecosystem: String): Boolean = ecosystem in CASE_INSENSITIVE_NAMES
+    private val QUERY_NAME_ALIASES: Map<Pair<String, String>, String> = mapOf(
+        ("Packagist" to "magento/product-community-edition") to "magento/community-edition",
+    )
 
-    fun queryName(ecosystem: String, name: String): String = when (ecosystem) {
-        "Packagist" -> name.lowercase()
-        else -> name
+    fun nameFolding(ecosystem: String): OsvNameFolding = when (ecosystem) {
+        "PyPI" -> OsvNameFolding.PEP_503
+        "Packagist", "NuGet" -> OsvNameFolding.LOWERCASE
+        else -> OsvNameFolding.EXACT
+    }
+
+    fun foldName(ecosystem: String, name: String): String = when (nameFolding(ecosystem)) {
+        OsvNameFolding.PEP_503 -> normalizePypiName(name)
+        OsvNameFolding.LOWERCASE -> name.lowercase()
+        OsvNameFolding.EXACT -> name
+    }
+
+    fun normalizePypiName(name: String): String = name.lowercase().replace(PYPI_NAME_SEPARATORS, "-")
+
+    fun queryName(ecosystem: String, name: String): String =
+        QUERY_NAME_ALIASES[ecosystem to foldName(ecosystem, name)]
+            ?: if (ecosystem == "Packagist") name.lowercase() else name
+
+    fun storedNamesQueriedAs(ecosystem: String, osvName: String): List<String> {
+        val folded = foldName(ecosystem, osvName)
+        return QUERY_NAME_ALIASES.filter { (stored, alias) -> stored.first == ecosystem && foldName(ecosystem, alias) == folded }
+            .map { (stored, _) -> stored.second }
     }
 
     fun sameName(ecosystem: String, left: String, right: String?): Boolean =
-        right != null && left.equals(right, ignoreCase = hasCaseInsensitiveNames(ecosystem))
+        right != null && foldName(ecosystem, queryName(ecosystem, left)) == foldName(ecosystem, queryName(ecosystem, right))
 }
+
+enum class OsvNameFolding { EXACT, LOWERCASE, PEP_503 }
 
 data class OsvQuery(val ecosystem: String, val name: String, val version: String)
 
