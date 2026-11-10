@@ -13,7 +13,19 @@ import java.time.format.DateTimeParseException
 
 /** OSV package ecosystems Kasper matches. Ingest writes these exact names into `technology.ecosystem`. */
 object OsvEcosystems {
-    val ALL: Set<String> = setOf("npm", "Maven", "PyPI", "Go", "crates.io")
+    val ALL: Set<String> = setOf("npm", "Maven", "PyPI", "Go", "crates.io", "Packagist", "RubyGems", "NuGet")
+
+    private val CASE_INSENSITIVE_NAMES: Set<String> = setOf("Packagist", "NuGet")
+
+    fun hasCaseInsensitiveNames(ecosystem: String): Boolean = ecosystem in CASE_INSENSITIVE_NAMES
+
+    fun queryName(ecosystem: String, name: String): String = when (ecosystem) {
+        "Packagist" -> name.lowercase()
+        else -> name
+    }
+
+    fun sameName(ecosystem: String, left: String, right: String?): Boolean =
+        right != null && left.equals(right, ignoreCase = hasCaseInsensitiveNames(ecosystem))
 }
 
 data class OsvQuery(val ecosystem: String, val name: String, val version: String)

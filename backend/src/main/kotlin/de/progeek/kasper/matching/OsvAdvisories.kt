@@ -34,7 +34,7 @@ object OsvAdvisories {
             val name = pkg.path("name").textOrNull()
             if (eco != null && name != null) eco to name else null
         }
-        val matched = packages.firstOrNull { (eco, name) -> eco.equals(ecosystem, ignoreCase = true) && name == packageName }
+        val matched = packages.firstOrNull { (eco, name) -> eco.equals(ecosystem, ignoreCase = true) && OsvEcosystems.sameName(ecosystem, name, packageName) }
             ?: packages.firstOrNull { (eco, _) -> eco.equals(ecosystem, ignoreCase = true) }
             ?: packages.firstOrNull()
             ?: (ecosystem to packageName.orEmpty())

@@ -159,6 +159,9 @@ object EolProducts {
     private fun maven(name: String) = PackageRef("Maven", name)
     private fun npm(name: String) = PackageRef("npm", name)
     private fun pypi(name: String) = PackageRef("PyPI", name)
+    private fun gem(name: String) = PackageRef("RubyGems", name)
+    private fun composer(name: String) = PackageRef("Packagist", name.lowercase())
+    private fun nuget(name: String) = PackageRef("NuGet", name.lowercase())
 
     private val PACKAGES = mapOf(
         maven("org.springframework.boot:spring-boot-starter-parent") to "spring-boot",
@@ -200,6 +203,39 @@ object EolProducts {
         pypi("wagtail") to "wagtail",
         pypi("numpy") to "numpy",
         pypi("ansible-core") to "ansible-core",
+        gem("rails") to "rails",
+        gem("railties") to "rails",
+        gem("jekyll") to "jekyll",
+        gem("bootstrap") to "bootstrap",
+        composer("laravel/framework") to "laravel",
+        composer("symfony/symfony") to "symfony",
+        composer("symfony/http-kernel") to "symfony",
+        composer("drupal/core") to "drupal",
+        composer("magento/community-edition") to "magento",
+        composer("magento/product-community-edition") to "magento",
+        composer("magento/product-enterprise-edition") to "magento",
+        composer("typo3/cms") to "typo3",
+        composer("typo3/cms-core") to "typo3",
+        composer("concrete5/core") to "concrete-cms",
+        composer("craftcms/cms") to "craft-cms",
+        composer("contao/core-bundle") to "contao",
+        composer("cakephp/cakephp") to "cakephp",
+        composer("shopware/core") to "shopware",
+        composer("sylius/sylius") to "sylius",
+        composer("statamic/cms") to "statamic",
+        composer("neos/neos") to "neos",
+        composer("silverstripe/framework") to "silverstripe",
+        composer("getkirby/cms") to "kirby",
+        composer("api-platform/core") to "api-platform",
+        composer("livewire/livewire") to "livewire",
+        composer("twig/twig") to "twig",
+        composer("guzzlehttp/guzzle") to "guzzle",
+        composer("drush/drush") to "drush",
+        composer("twbs/bootstrap") to "bootstrap",
+        nuget("Umbraco.Cms") to "umbraco",
+        nuget("UmbracoCms.Core") to "umbraco",
+        nuget("jQuery") to "jquery",
+        nuget("bootstrap") to "bootstrap",
     )
 
     private val PYPI_NAME_SEPARATORS = Regex("[-_.]+")
@@ -226,6 +262,7 @@ object EolProducts {
 
     private fun packageKey(ecosystem: String, name: String): String = when (ecosystem) {
         "PyPI" -> name.trim().lowercase().replace(PYPI_NAME_SEPARATORS, "-")
+        "Packagist", "NuGet" -> name.trim().lowercase()
         else -> name.trim()
     }
 }

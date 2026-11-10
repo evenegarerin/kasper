@@ -129,6 +129,29 @@ class EolServiceIntegrationTest : TechnologyGraphTest() {
     }
 
     @Test
+    fun `PHP, Ruby and dotnet framework packages get end-of-life rows`() {
+        val today = LocalDate.now(ZoneOffset.UTC)
+        val patch = Random.nextInt(1_000_000, 9_999_999)
+        val laravel = technology("package", "Packagist", "laravel/framework", "10.48.$patch")
+        val rails = technology("package", "RubyGems", "rails", "7.1.$patch")
+        val umbraco = technology("package", "NuGet", "Umbraco.Cms", "13.5.$patch")
+        val efCore = technology("package", "NuGet", "Microsoft.EntityFrameworkCore", "8.0.$patch")
+        val user = createUser()
+        use(createBranch(createRepository(user.id)), laravel, rails, umbraco, efCore)
+        stub.on("GET", "/eol/laravel.json") { stub.json("""[{"cycle":"11","eol":"2026-03-12"},{"cycle":"10","eol":"${today.minusDays(3)}"}]""") }
+        stub.on("GET", "/eol/rails.json") { stub.json("""[{"cycle":"7.2","eol":"2026-08-09"},{"cycle":"7.1","eol":"${today.plusDays(20)}"}]""") }
+        stub.on("GET", "/eol/umbraco.json") { stub.json("""[{"cycle":"17","eol":false},{"cycle":"13","eol":"${today.minusDays(1)}"}]""") }
+
+        val transitions = eolService.checkTechnologies(listOf(laravel, rails, umbraco, efCore))
+
+        assertEquals(setOf(laravel, umbraco), transitions.toSet())
+        assertEquals(EolRow("laravel", "10", today.minusDays(3), true), eolRow(laravel))
+        assertEquals(EolRow("rails", "7.1", today.plusDays(20), false), eolRow(rails))
+        assertEquals(EolRow("umbraco", "13", today.minusDays(1), true), eolRow(umbraco))
+        assertEquals(null, eolRow(efCore))
+    }
+
+    @Test
     fun `refresh deletes rows of technologies that no longer match and keeps them when the API fails`() {
         val today = LocalDate.now(ZoneOffset.UTC)
         val patch = Random.nextInt(1_000_000, 9_999_999)

@@ -99,6 +99,46 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
     }
 
     @Test
+    fun `PHP, Ruby and dotnet feeds keep their own cursors and match NuGet names case-insensitively`() {
+        val ecosystems = listOf("Packagist", "RubyGems", "NuGet")
+        ecosystems.forEach { jdbc.sql("DELETE FROM job_cursor WHERE name = :n").param("n", "osv:$it").update() }
+        val suffix = unique("f").removePrefix("f-")
+        val nugetCanonical = "Acme.Feed.$suffix"
+        val composerName = "acme/feed-$suffix"
+        val gemName = "feed-$suffix"
+        val nuget = technology("package", "NuGet", nugetCanonical.lowercase(), "1.0.0")
+        val composer = technology("package", "Packagist", composerName, "1.0.0")
+        val gem = technology("package", "RubyGems", gemName, "1.0.0")
+        val gemOtherCase = technology("package", "RubyGems", gemName.uppercase(), "1.0.0")
+
+        ecosystems.forEach { serveFeed(it, "2026-11-01T10:00:00Z,GHSA-init-$it") }
+        jobs.processFeeds()
+        ecosystems.forEach { assertEquals("2026-11-01T10:00:00Z", cursor("osv:$it"), it) }
+        assertEquals(emptyList(), stub.requests.filter { it.path.startsWith("/osv/v1/vulns/GHSA-init") })
+
+        val ids = ecosystems.associateWith { "GHSA-${unique(it.lowercase())}" }
+        val osvNames = mapOf("Packagist" to composerName, "RubyGems" to gemName, "NuGet" to nugetCanonical)
+        ecosystems.forEach { serveFeed(it, "2026-11-02T10:00:00Z,${ids.getValue(it)}", "2026-11-01T10:00:00Z,GHSA-init-$it") }
+        serveVulns(ecosystems.associate { ids.getValue(it) to vulnJson(ids.getValue(it), osvNames.getValue(it), ecosystem = it) })
+        serveQueryBatch { pkg, _ ->
+            when {
+                pkg.equals(nugetCanonical, ignoreCase = true) -> listOf(ids.getValue("NuGet") to "2026-11-02T10:00:00Z")
+                pkg == composerName -> listOf(ids.getValue("Packagist") to "2026-11-02T10:00:00Z")
+                pkg == gemName -> listOf(ids.getValue("RubyGems") to "2026-11-02T10:00:00Z")
+                else -> emptyList()
+            }
+        }
+        jobs.processFeeds()
+
+        ecosystems.forEach { assertEquals("2026-11-02T10:00:00Z", cursor("osv:$it"), it) }
+        assertEquals(listOf(ids.getValue("NuGet")), advisoryLinks(nuget))
+        assertEquals(listOf(ids.getValue("Packagist")), advisoryLinks(composer))
+        assertEquals(listOf(ids.getValue("RubyGems")), advisoryLinks(gem))
+        assertEquals(emptyList(), advisoryLinks(gemOtherCase))
+        assertEquals(null, lastCheckedAt(gemOtherCase))
+    }
+
+    @Test
     fun `recheck job re-matches technologies not checked for a week`() {
         val name = unique("stale")
         val stale = npm(name, "1.0.0")

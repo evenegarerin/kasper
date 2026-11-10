@@ -139,4 +139,77 @@ class MatchingServiceIntegrationTest : TechnologyGraphTest() {
         assertEquals(listOf(1000, 1), sizes)
         assertTrue(ids.all { lastCheckedAt(it) != null })
     }
+
+    @Test
+    fun `PHP, Ruby, dotnet and Rust packages are matched with OSV ecosystem names and normalised package names`() {
+        val suffix = unique("x").removePrefix("x-")
+        val composerName = "Acme/Http-$suffix"
+        val gemName = "acme_gem-$suffix"
+        val nugetCanonical = "Acme.Json.$suffix"
+        val crateName = "acme_crate-$suffix"
+        val composer = technology("package", "Packagist", composerName, "2.1.0")
+        val gem = technology("package", "RubyGems", gemName, "1.0.0")
+        val gemOtherCase = technology("package", "RubyGems", gemName.uppercase(), "1.0.0")
+        val nuget = technology("package", "NuGet", nugetCanonical.lowercase(), "12.0.1")
+        val crate = technology("package", "crates.io", crateName, "0.3.0")
+        val advisories = mapOf(
+            "Packagist" to "GHSA-${unique("php")}",
+            "RubyGems" to "GHSA-${unique("gem")}",
+            "NuGet" to "GHSA-${unique("nuget")}",
+            "crates.io" to "RUSTSEC-${unique("rust")}",
+        )
+        val osvNames = mapOf(
+            "Packagist" to composerName.lowercase(),
+            "RubyGems" to gemName,
+            "NuGet" to nugetCanonical,
+            "crates.io" to crateName,
+        )
+        stub.on("POST", "/osv/v1/querybatch") { request ->
+            val queries = jsonMapper.readTree(request.body).path("queries")
+            val results = queries.joinToString(",") { query ->
+                val ecosystem = query.path("package").path("ecosystem").asString()
+                val name = query.path("package").path("name").asString()
+                val osvName = osvNames[ecosystem]
+                val matches = osvName != null && name.equals(osvName, ignoreCase = ecosystem == "NuGet")
+                if (matches) """{"vulns":[{"id":"${advisories.getValue(ecosystem)}","modified":"2026-05-01T00:00:00Z"}]}""" else "{}"
+            }
+            stub.json("""{"results":[$results]}""")
+        }
+        serveVulns(advisories.entries.associate { (ecosystem, id) -> id to vulnJson(id, osvNames.getValue(ecosystem), ecosystem = ecosystem) })
+
+        val matches = matching.matchTechnologies(listOf(composer, gem, gemOtherCase, nuget, crate))
+
+        assertEquals(
+            setOf(
+                NewAdvisoryMatch(composer, advisories.getValue("Packagist")),
+                NewAdvisoryMatch(gem, advisories.getValue("RubyGems")),
+                NewAdvisoryMatch(nuget, advisories.getValue("NuGet")),
+                NewAdvisoryMatch(crate, advisories.getValue("crates.io")),
+            ),
+            matches.toSet(),
+        )
+        assertEquals(emptyList(), advisoryLinks(gemOtherCase))
+        assertNotNull(lastCheckedAt(gemOtherCase))
+
+        val sent = requestsTo("POST", "/osv/v1/querybatch").filter { suffix in it.body }
+            .flatMap { jsonMapper.readTree(it.body).path("queries").values() }
+            .map { it.path("package").path("ecosystem").asString() to it.path("package").path("name").asString() }
+        assertEquals(
+            setOf(
+                "Packagist" to composerName.lowercase(),
+                "RubyGems" to gemName,
+                "RubyGems" to gemName.uppercase(),
+                "NuGet" to nugetCanonical.lowercase(),
+                "crates.io" to crateName,
+            ),
+            sent.toSet(),
+        )
+
+        val nugetAdvisory = advisory(advisories.getValue("NuGet"))
+        assertEquals("NuGet", nugetAdvisory.ecosystem)
+        assertEquals(nugetCanonical, nugetAdvisory.packageName)
+        assertEquals("Packagist", advisory(advisories.getValue("Packagist")).ecosystem)
+        assertEquals(composerName.lowercase(), advisory(advisories.getValue("Packagist")).packageName)
+        assertEquals("RUSTSEC", advisory(advisories.getValue("crates.io")).source)
+    }
 }

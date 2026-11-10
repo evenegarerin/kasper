@@ -30,7 +30,7 @@ class MatchingService(
             .filter { it.ecosystem in OsvEcosystems.ALL && it.version.isNotEmpty() }
         if (technologies.isEmpty()) return emptyList()
 
-        val results = osv.queryBatch(technologies.map { OsvQuery(it.ecosystem, it.name, it.version) })
+        val results = osv.queryBatch(technologies.map { OsvQuery(it.ecosystem, OsvEcosystems.queryName(it.ecosystem, it.name), it.version) })
         val refsByTechnology = technologies.zip(results)
         val stored = repository.findAdvisoryModifiedAt(results.flatten().map { it.id }.toSet())
 

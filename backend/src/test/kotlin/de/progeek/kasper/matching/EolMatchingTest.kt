@@ -193,6 +193,74 @@ class EolMatchingTest {
     }
 
     @Test
+    fun `PHP, Ruby and dotnet framework packages map by ecosystem and name`() {
+        assertEquals("rails", pkg("RubyGems", "rails"))
+        assertEquals("rails", pkg("RubyGems", "railties"))
+        assertEquals("jekyll", pkg("RubyGems", "jekyll"))
+        assertEquals("bootstrap", pkg("RubyGems", "bootstrap"))
+        assertEquals("laravel", pkg("Packagist", "laravel/framework"))
+        assertEquals("laravel", pkg("Packagist", "Laravel/Framework"))
+        assertEquals("symfony", pkg("Packagist", "symfony/symfony"))
+        assertEquals("symfony", pkg("Packagist", "symfony/http-kernel"))
+        assertEquals("drupal", pkg("Packagist", "drupal/core"))
+        assertEquals("magento", pkg("Packagist", "magento/product-community-edition"))
+        assertEquals("magento", pkg("Packagist", "magento/community-edition"))
+        assertEquals("typo3", pkg("Packagist", "typo3/cms-core"))
+        assertEquals("concrete-cms", pkg("Packagist", "concrete5/core"))
+        assertEquals("craft-cms", pkg("Packagist", "craftcms/cms"))
+        assertEquals("contao", pkg("Packagist", "contao/core-bundle"))
+        assertEquals("cakephp", pkg("Packagist", "cakephp/cakephp"))
+        assertEquals("shopware", pkg("Packagist", "shopware/core"))
+        assertEquals("sylius", pkg("Packagist", "sylius/sylius"))
+        assertEquals("kirby", pkg("Packagist", "getkirby/cms"))
+        assertEquals("guzzle", pkg("Packagist", "guzzlehttp/guzzle"))
+        assertEquals("bootstrap", pkg("Packagist", "twbs/bootstrap"))
+        assertEquals("umbraco", pkg("NuGet", "Umbraco.Cms"))
+        assertEquals("umbraco", pkg("NuGet", "umbraco.cms"))
+        assertEquals("umbraco", pkg("NuGet", "UmbracoCms.Core"))
+        assertEquals("jquery", pkg("NuGet", "jQuery"))
+        assertEquals("jquery", pkg("NuGet", "JQUERY"))
+    }
+
+    @Test
+    fun `unmapped or differently cased PHP, Ruby, dotnet and Rust packages are not mapped`() {
+        assertNull(pkg("RubyGems", "Rails"))
+        assertNull(pkg("RubyGems", "activerecord"))
+        assertNull(pkg("Packagist", "laravel/laravel"))
+        assertNull(pkg("Packagist", "rails"))
+        assertNull(pkg("NuGet", "Microsoft.EntityFrameworkCore"))
+        assertNull(pkg("NuGet", "laravel/framework"))
+        assertNull(pkg("crates.io", "tokio"))
+        assertNull(pkg("crates.io", "rails"))
+    }
+
+    @Test
+    fun `PHP, Ruby and dotnet package versions select the endoflife cycle`() {
+        val rails = cycles("8.1", "8.0", "7.2", "7.1", "7.0", "6.1", "6.0", "5.2", "5.1", "5.0", "4.2")
+        val laravel = cycles("13", "12", "11", "10", "9", "8", "7", "6", "5.8", "5.5")
+        val symfony = cycles("8.0", "7.4", "7.3", "6.4", "6.3", "5.4", "4.4", "3.4")
+        val drupal = cycles("11.1", "11.0", "10.3", "10.2", "9.5", "8.9", "7")
+        val magento = cycles("2.4.9", "2.4.8", "2.4.7", "2.4.6", "2.3", "2.2", "1.9")
+        val umbraco = cycles("17", "16", "13", "10", "8", "7")
+        val kirby = cycles("5", "3.10", "4", "3.9", "3.8")
+        assertEquals("7.1", EolCycles.select("7.1.3.4", rails)?.cycle)
+        assertEquals("6.1", EolCycles.select("6.1.7.10", rails)?.cycle)
+        assertEquals("10", EolCycles.select("10.48.29", laravel)?.cycle)
+        assertEquals("5.8", EolCycles.select("5.8.38", laravel)?.cycle)
+        assertEquals("10", EolCycles.select("v10.48.29", laravel)?.cycle)
+        assertEquals("6.4", EolCycles.select("6.4.3", symfony)?.cycle)
+        assertEquals("10.2", EolCycles.select("10.2.5", drupal)?.cycle)
+        assertEquals("7", EolCycles.select("7.101.0", drupal)?.cycle)
+        assertEquals("2.4.7", EolCycles.select("2.4.7-p3", magento)?.cycle)
+        assertEquals("2.3", EolCycles.select("2.3.7-p4", magento)?.cycle)
+        assertEquals("13", EolCycles.select("13.5.2", umbraco)?.cycle)
+        assertEquals("8", EolCycles.select("8.18.15", umbraco)?.cycle)
+        assertEquals("3.9", EolCycles.select("3.9.8.1", kirby)?.cycle)
+        assertEquals("3.10", EolCycles.select("3.10.1", kirby)?.cycle)
+        assertEquals("5", EolCycles.select("5.0.2", kirby)?.cycle)
+    }
+
+    @Test
     fun `other packages and wrong ecosystems are not mapped`() {
         assertNull(pkg("Maven", "org.springframework.boot:spring-boot-starter-web"))
         assertNull(pkg("Maven", "org.springframework:spring-web"))

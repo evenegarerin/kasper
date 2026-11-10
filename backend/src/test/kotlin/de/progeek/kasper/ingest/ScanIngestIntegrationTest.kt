@@ -7,6 +7,7 @@ import org.springframework.http.MediaType
 import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.test.web.servlet.post
+import tools.jackson.databind.node.ObjectNode
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.assertEquals
@@ -123,6 +124,32 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
         val scans = jdbc.sql("SELECT count(*) FROM scan WHERE branch_id = :branchId").param("branchId", branchId)
             .query(Int::class.javaObjectType).single()
         assertEquals(3, scans)
+    }
+
+    @Test
+    fun `PHP, Ruby, dotnet and Rust packages are stored with their OSV ecosystem names and purls`() {
+        val user = newUser()
+        val suffix = uniqueName("p").removePrefix("p-")
+        val nodes = listOf(
+            Pair(Node("cargo", "acme_crate_$suffix", version = "0.4.1", ecosystem = "crates.io"), "pkg:cargo/acme_crate_$suffix@0.4.1"),
+            Pair(Node("composer", "acme/http-$suffix", version = "2.0.3", ecosystem = "Packagist"), "pkg:composer/acme/http-$suffix@2.0.3"),
+            Pair(Node("gem", "acme-gem-$suffix", version = "7.1.3", ecosystem = "RubyGems"), "pkg:gem/acme-gem-$suffix@7.1.3"),
+            Pair(Node("nuget", "Acme.Json.$suffix", version = "13.0.1", ecosystem = "NuGet"), "pkg:nuget/Acme.Json.$suffix@13.0.1"),
+        )
+        val tree = jsonMapper.readTree(payload(user.email, nodes.map { it.first }))
+        tree.path("technologies").values().forEach { node ->
+            val purl = nodes.single { it.first.id == node.path("id").asString() }.second
+            (node as ObjectNode).put("purl", purl)
+        }
+
+        ingest(user, jsonMapper.writeValueAsString(tree))
+
+        val stored = jdbc.sql("SELECT ecosystem, name, version, purl FROM technology WHERE name LIKE :pattern")
+            .param("pattern", "%$suffix")
+            .query { rs, _ -> listOf(rs.getString("ecosystem"), rs.getString("name"), rs.getString("version"), rs.getString("purl")) }
+            .list()
+        assertEquals(nodes.map { (node, purl) -> listOf(node.ecosystem, node.name, node.version, purl) }.toSet(), stored.toSet())
+        assertEquals(4, ingestedEvents().single().newTechnologyIds.size)
     }
 
     @Test

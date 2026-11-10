@@ -32,9 +32,12 @@ class MatchingRepository(private val jdbc: JdbcClient) {
     /** Ids of OSV-matchable technologies (OSV ecosystem, known version) with one of the [names] in [ecosystem]. */
     fun findMatchableIds(ecosystem: String, names: Collection<String>): List<Long> {
         if (names.isEmpty()) return emptyList()
-        return jdbc.sql("SELECT id FROM technology WHERE ecosystem = :ecosystem AND name IN (:names) AND version <> '' ORDER BY id")
+        val caseInsensitive = OsvEcosystems.hasCaseInsensitiveNames(ecosystem)
+        val nameColumn = if (caseInsensitive) "lower(name)" else "name"
+        val lookupNames = if (caseInsensitive) names.map { it.lowercase() }.distinct() else names
+        return jdbc.sql("SELECT id FROM technology WHERE ecosystem = :ecosystem AND $nameColumn IN (:names) AND version <> '' ORDER BY id")
             .param("ecosystem", ecosystem)
-            .param("names", names)
+            .param("names", lookupNames)
             .query(Long::class.javaObjectType)
             .list().filterNotNull()
     }
