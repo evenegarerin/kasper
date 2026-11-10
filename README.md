@@ -96,8 +96,8 @@ command-line argument.
    commit pushed to several branches is scanned once and uploaded once per branch.
 2. **Project types.** Files are read from the pushed commit with `git ls-tree` and one
    `git cat-file --batch` per commit (only the selected manifests, so a partial clone fetches just
-   those, plus the `package.json` files npm v1 and yarn lockfiles need and the `Pipfile` beside a
-   `Pipfile.lock`), never from the working tree. A `package.json` is read for its runtime only when
+   those, plus the `package.json` files npm v1 and yarn lockfiles need, the `Pipfile` beside a
+   `Pipfile.lock` and the `composer.json` beside a `composer.lock`), never from the working tree. A `package.json` is read for its runtime only when
    a JavaScript lockfile is beside it. Manifests in subdirectories count (monorepos); files under
    `node_modules`, `bower_components`, `jspm_packages`, `vendor`, `third_party`, `Pods`, `Carthage`, `.yarn`, `.venv`, `venv`, `site-packages`, `__pycache__`, `.git`, `testdata`, `__fixtures__`, `test/fixtures`, `tests/fixtures` and `spec/fixtures` directories are ignored, and
    files that look like secrets (`.env*`, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `.dockercfg`, `.htpasswd`, `credentials*`, `secret`/`secrets` with any extension, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.kdbx`; matched on the file name, ignoring case) are never read.
@@ -138,6 +138,8 @@ Supported project types:
 | Python | `pyproject.toml`, `Pipfile`, `.python-version`, `runtime.txt` | runtime `python` from an exact `requires-python` or Poetry `python` constraint, Pipfile `[requires]`, `.python-version` and `runtime.txt` (`python-3.11.4`) |
 | Maven | `pom.xml` (all POMs of the commit together) | direct dependencies of every POM, profiles included, with parent POMs, `${...}` properties, `dependencyManagement` and imported BOMs resolved across the repo's POMs; a parent or BOM from outside the repo (e.g. `spring-boot-starter-parent`) as a package with its version, and dependencies it manages without a version; the Java version as runtime `java` and `kotlin.version` as runtime `kotlin` |
 | Gradle | `*.gradle`, `*.gradle.kts`, `gradle.properties`, `gradle/*.versions.toml`, `gradle.lockfile` (and `buildscript-`/`settings-gradle.lockfile`, `gradle/dependency-locks/*.lockfile`), `gradle/wrapper/gradle-wrapper.properties` | dependencies declared in `dependencies` blocks of Groovy and Kotlin DSL scripts (string, map and `kotlin()` notation, `platform`/`enforcedPlatform`, `classpath`) and every version-catalog library, as direct Maven packages; versions from string templates, local variables, `ext`/`extra` properties, `gradle.properties` and catalog versions (rich versions use the first exact `strictly`/`require`/`prefer`), left out when they stay unknown (ranges, `+`, `latest.*`, expressions); locked packages, direct only when declared somewhere in the commit; the Spring Boot plugin as `org.springframework.boot:spring-boot-gradle-plugin`, Kotlin plugins as runtime `kotlin`, toolchains and `source`/`targetCompatibility` as runtime `java`, the wrapper's distribution as runtime `gradle` |
+| Rust | `Cargo.lock` (lockfile v1 to v4) | all registry packages (`crates.io`) with their exact versions and `dependsOn` edges; direct when a workspace member or path package of the lock depends on them; workspace members, path and git packages are not reported |
+| PHP | `composer.lock` (with the `composer.json` beside it) | all packages and dev packages (`Packagist`, lowercase `vendor/name`, a leading `v` dropped) with `dependsOn` edges from `require`, resolved through `replace` and `provide`; direct when the `composer.json` requires them (unknown without it); path and artifact packages and `dev-*`/`*-dev` branch versions are not reported; runtime `php` from an exact `platform-overrides`, `config.platform` or `platform` version |
 | Docker | `Dockerfile`, `Containerfile`, `Dockerfile.*`, `Containerfile.*`, `*.Dockerfile`; compose files `compose.yaml`, `docker-compose.yml`, `compose.*.yaml`, `docker-compose.*.yml` (`.yml`/`.yaml`) | container images as direct technologies (ecosystem `docker`): every `FROM` and `COPY --from=<image>` (stages and `scratch` skipped, `ARG` defaults before the first `FROM` substituted) and every compose `services.*.image` (also through anchors and `<<` merges, `${VAR:-default}` substituted); names normalised like Docker does (lowercase, `docker.io/` and `library/` dropped, other registries and ports kept), the tag as the version, `latest` for an untagged image, no version for a digest-only reference or a tag that needs an unknown variable |
 | Runtimes | `.nvmrc`, `.node-version`, `.ruby-version`, `.java-version`, `.go-version`, `.terraform-version`, `.tool-versions`, `mise.toml`/`.mise.toml`, `.sdkmanrc`, `rust-toolchain`, `rust-toolchain.toml`, `package.json` beside a JavaScript lockfile | runtimes named after their endoflife.date product (`nodejs`, `ruby`, `java`, `go`, `terraform`, `rust`, `python`, `deno`, `bun`, `elixir`, `erlang`, `php`, `kotlin`, `dotnet`, `gradle`, `apache-maven`) when the file pins one exact version (`20.11.1`, `v20`); `package.json` `engines.node` and `volta.node` |
 
@@ -175,7 +177,7 @@ be scanned, 2 on a usage error. Pipe the output into `python3 -m json.tool` or `
 Adding an ecosystem means adding two functions to the script, `<name>_detect` (prints the file paths
 it handles, matched by file name) and `<name>_scan <path> <file>` (prints graph records), and adding
 `<name>` to `ECOSYSTEMS`. Two optional hooks exist: `<name>_inputs` selects extra files a scan
-needs (yarn and npm v1 read `package.json` files, Pipfile.lock its `Pipfile`); they are read in the
+needs (yarn and npm v1 read `package.json` files, Pipfile.lock its `Pipfile`, composer.lock its `composer.json`); they are read in the
 same batch and passed via `collect_selected_inputs`. `<name>_scan_all <list> <skipped>` replaces the
 per-file `<name>_scan` with one call for all of the ecosystem's files (Maven, Gradle and Python
 resolve across files this way); it writes `path<TAB>message` lines to `<skipped>` for files it
@@ -183,14 +185,16 @@ could not parse, which the script turns into warnings.
 The project rule `.claude/rules/hook-script.md` applies: the script has a
 single header comment and no other comments.
 
-**End-to-end test.** `just hook-e2e [<repo id | npm | yarn | pnpm | bun | gomod | requirements | python | pipenv | maven | gradle | container | runtime>]` runs user mode
+**End-to-end test.** `just hook-e2e [<repo id | npm | yarn | pnpm | bun | gomod | requirements | python | pipenv | maven | gradle | cargo | composer | container | runtime>]` runs user mode
 on real open-source repositories pinned to fixed commits in `hook/e2e/corpus.tsv` and compares the
 result with each ecosystem's own tooling in pinned Docker images: npm's arborist, `@yarnpkg/lockfile` and `@yarnpkg/parsers` for yarn, `js-yaml` for pnpm,
 `jsonc-parser` for bun, `go mod edit -json`,
 pip's requirements parser, Python's `tomllib`, `json`, `configparser`, `ast` and `packaging` for Python project files and
 lockfiles, Maven's model builder (parents and BOMs resolved among the repo's own POMs) and, for Gradle,
 Python's `tomllib` for version catalogs plus line parsers for lockfiles and the wrapper, BuildKit's Dockerfile parser,
-`distribution/reference` and `yaml.v3` for container images, and `tomllib` and `json` for runtime version files. Gradle build scripts are programs
+`distribution/reference` and `yaml.v3` for container images, `tomllib` and `json` for runtime version files, `tomllib` with
+Cargo's lockfile lookup rules for `Cargo.lock`, and Composer's own package loader (`ArrayLoader`, `isDev`, platform-package and
+local-path checks from the pinned `composer` image) for `composer.lock`. Gradle build scripts are programs
 that cannot be evaluated offline, so their expected records are hand-reviewed lists in `hook/e2e/gradle-reviewed/<id>.tsv`
 (oracle record lines; `unreviewed<TAB><path>` lines name scripts whose records were recorded from the hook without a
 line-by-line review). It also checks that the JSON is

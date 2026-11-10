@@ -25,7 +25,7 @@ import sys
 
 from packageurl import PackageURL
 
-PURL_TYPES = {"npm": "npm", "Go": "golang", "PyPI": "pypi", "Maven": "maven"}
+PURL_TYPES = {"npm": "npm", "Go": "golang", "PyPI": "pypi", "Maven": "maven", "crates.io": "cargo", "Packagist": "composer"}
 problems = []
 
 
@@ -45,7 +45,7 @@ def canonical_purl(technology):
     namespace = None
     if ecosystem == "Maven":
         namespace, _, name = name.partition(":")
-    elif "/" in name and ecosystem in ("npm", "Go"):
+    elif "/" in name and ecosystem in ("npm", "Go", "Packagist"):
         namespace, _, name = name.rpartition("/")
     return PackageURL(PURL_TYPES[ecosystem], namespace, name, technology.get("version") or None).to_string()
 
