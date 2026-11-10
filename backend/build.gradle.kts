@@ -44,6 +44,7 @@ dependencies {
     // Auto-configured RestClient.Builder for outbound calls (OSV.dev, endoflife.date).
     implementation("org.springframework.boot:spring-boot-starter-restclient")
     implementation("org.flywaydb:flyway-database-postgresql")
+    implementation("org.springframework.modulith:spring-modulith-events-api")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("tools.jackson.module:jackson-module-kotlin")
 

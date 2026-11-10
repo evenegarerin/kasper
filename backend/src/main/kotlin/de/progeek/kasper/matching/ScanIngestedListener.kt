@@ -3,10 +3,9 @@ package de.progeek.kasper.matching
 import de.progeek.kasper.ingest.ScanIngestedEvent
 import de.progeek.kasper.notification.ScanReportService
 import org.slf4j.LoggerFactory
-import org.springframework.scheduling.annotation.Async
+import org.springframework.modulith.events.ApplicationModuleListener
 import org.springframework.stereotype.Component
-import org.springframework.transaction.event.TransactionPhase
-import org.springframework.transaction.event.TransactionalEventListener
+import org.springframework.transaction.annotation.Propagation
 
 /**
  * After an ingest transaction commits: matches the globally new technologies against OSV and endoflife.date,
@@ -23,8 +22,7 @@ class ScanIngestedListener(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    @Async
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     fun onScanIngested(event: ScanIngestedEvent) {
         val ids = event.newTechnologyIds
         if (ids.isNotEmpty()) {

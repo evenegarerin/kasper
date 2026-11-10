@@ -14,7 +14,7 @@ import de.progeek.kasper.KasperApplication
 import de.progeek.kasper.auth.LoginRateLimiter
 import de.progeek.kasper.ingest.IngestRateLimiter
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock
-import org.springframework.scheduling.annotation.Async
+import org.springframework.modulith.events.ApplicationModuleListener
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
@@ -37,11 +37,11 @@ class SpringRulesTest {
             .because("with several instances a job must run once per cluster; only cleanups of per-instance memory may run everywhere")
 
     @ArchTest
-    val `transactional event listeners run asynchronously`: ArchRule =
+    val `transactional event listeners are application module listeners`: ArchRule =
         methods()
-            .that().areAnnotatedWith(TransactionalEventListener::class.java)
-            .should().beAnnotatedWith(Async::class.java)
-            .because("a slow listener must not hold up the request whose transaction published the event")
+            .that().areMetaAnnotatedWith(TransactionalEventListener::class.java)
+            .should().beAnnotatedWith(ApplicationModuleListener::class.java)
+            .because("a listener runs asynchronously after commit, so a slow one must not hold up the request whose transaction published the event")
 
     @ArchTest
     val `transactional methods can be proxied`: ArchRule =
