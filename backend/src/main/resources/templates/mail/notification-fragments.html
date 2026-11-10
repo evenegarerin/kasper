@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<html lang="en" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
 <body>
 <!-- Shared pieces of the notification mails. Not a mail template itself. -->
 
@@ -10,14 +10,14 @@
 
     <tr th:fragment="footer">
         <td style="font-size:13px;line-height:20px;color:#616e7c;padding-top:24px;border-top:1px solid #e4e7eb;">
-            You receive this email because you use Kasper to monitor your repositories.
-            <a th:href="${baseUrl + '/app/settings'}" href="#" style="color:#3f51b5;">Change your notification preferences</a>.
+            <span th:text="#{mail.footer.reason}">You receive this email because you use Kasper to monitor your repositories.</span>
+            <a th:href="${baseUrl + '/app/settings'}" th:text="#{mail.footer.preferences}" href="#" style="color:#3f51b5;">Change your notification preferences</a>.
         </td>
     </tr>
 </table>
 
 <span th:fragment="severity(severity)"
-      th:text="${severity != null ? severity : 'UNKNOWN'}"
+      th:text="${#messages.msgOrNull('mail.severity.' + (severity != null ? severity : 'UNKNOWN')) ?: severity}"
       th:style="${'display:inline-block;padding:1px 6px;border-radius:3px;font-size:11px;font-weight:bold;color:#ffffff;background-color:'
           + (severity == 'CRITICAL' ? '#b71c1c' : (severity == 'HIGH' ? '#e65100' : (severity == 'MODERATE' ? '#f9a825' : (severity == 'LOW' ? '#2e7d32' : '#616e7c'))))}">UNKNOWN</span>
 

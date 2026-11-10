@@ -3,6 +3,7 @@ package de.progeek.kasper.notification
 import de.progeek.kasper.config.KasperProperties
 import de.progeek.kasper.mail.MailCategory
 import de.progeek.kasper.mail.MailService
+import de.progeek.kasper.user.MailRecipient
 import de.progeek.kasper.user.UserService
 import de.progeek.kasper.web.NotFoundException
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock
@@ -43,13 +44,13 @@ class OutboxMailer(
             BATCH_SIZE,
         )
         rows.filter { it.kind == NotificationKind.SCAN_REPORT }.forEach { row ->
-            deliver(row.userId, listOf(row)) { email -> sendScanReport(email, row) }
+            deliver(row.userId, listOf(row)) { recipient -> sendScanReport(recipient, row) }
         }
         rows.filter { it.kind == NotificationKind.ALERT }.groupBy { it.userId }.forEach { (userId, userRows) ->
-            deliver(userId, userRows) { email -> sendAlerts(email, userRows) }
+            deliver(userId, userRows) { recipient -> sendAlerts(recipient, userRows) }
         }
         rows.filter { it.kind == NotificationKind.HOOK_UPDATE }.forEach { row ->
-            deliver(row.userId, listOf(row)) { email -> sendHookUpdate(email, row) }
+            deliver(row.userId, listOf(row)) { recipient -> sendHookUpdate(recipient, row) }
         }
     }
 
@@ -59,54 +60,58 @@ class OutboxMailer(
     fun sendDigests() {
         notifications.findUnsent(listOf(NotificationKind.DIGEST_ITEM), DIGEST_BATCH_SIZE)
             .groupBy { it.userId }
-            .forEach { (userId, userRows) -> deliver(userId, userRows) { email -> sendDigest(email, userRows) } }
+            .forEach { (userId, userRows) -> deliver(userId, userRows) { recipient -> sendDigest(recipient, userRows) } }
     }
 
-    private fun sendScanReport(email: String, row: OutboxRow) {
+    private fun sendScanReport(recipient: MailRecipient, row: OutboxRow) {
         val report = jsonMapper.readValue(row.payload, ScanReportPayload::class.java)
-        val count = report.findings.size
-        val subject = "Kasper scan report: ${report.repoName} (${report.branchName}) - " +
-            if (count == 0) "no findings" else "$count affected ${if (count == 1) "technology" else "technologies"}"
         mailService.send(
-            email,
-            subject,
+            recipient.email,
+            recipient.language.locale,
+            "mail.scanReport.subject",
+            listOf(report.repoName, report.branchName, report.findings.size),
             "scan-report",
             mapOf("report" to report, "link" to repoLink(report.repositoryId, report.branchId)),
             MailCategory.NOTIFICATION,
         )
     }
 
-    private fun sendAlerts(email: String, rows: List<OutboxRow>) {
+    private fun sendAlerts(recipient: MailRecipient, rows: List<OutboxRow>) {
         val items = rows.flatMap { jsonMapper.readValue(it.payload, AlertPayload::class.java).items }
-        val subject = "Kasper alert: ${items.size} new ${if (items.size == 1) "finding" else "findings"} in your repositories"
         mailService.send(
-            email,
-            subject,
+            recipient.email,
+            recipient.language.locale,
+            "mail.alert.subject",
+            listOf(items.size),
             "vulnerability-alert",
             mapOf("groups" to groupAlerts(items), "count" to items.size),
             MailCategory.NOTIFICATION,
         )
     }
 
-    private fun sendDigest(email: String, rows: List<OutboxRow>) {
+    private fun sendDigest(recipient: MailRecipient, rows: List<OutboxRow>) {
         val payloads = rows.map { jsonMapper.readValue(it.payload, DigestItemPayload::class.java) }
         val reports = payloads.mapNotNull { it.scanReport }
             .map { ReportView(it, repoLink(it.repositoryId, it.branchId)) }
         val alerts = groupAlerts(payloads.flatMap { it.alerts })
         mailService.send(
-            email,
-            "Kasper daily digest",
+            recipient.email,
+            recipient.language.locale,
+            "mail.digest.subject",
+            emptyList(),
             "daily-digest",
             mapOf("reports" to reports, "alertGroups" to alerts),
             MailCategory.NOTIFICATION,
         )
     }
 
-    private fun sendHookUpdate(email: String, row: OutboxRow) {
+    private fun sendHookUpdate(recipient: MailRecipient, row: OutboxRow) {
         val payload = jsonMapper.readValue(row.payload, HookUpdatePayload::class.java)
         mailService.send(
-            email,
-            "Kasper: pre-push hook v${payload.version} is available",
+            recipient.email,
+            recipient.language.locale,
+            "mail.hookUpdate.subject",
+            listOf("v${payload.version}"),
             "hook-update",
             mapOf("version" to payload.version),
             MailCategory.NOTIFICATION,
@@ -121,10 +126,10 @@ class OutboxMailer(
 
     private fun repoLink(repositoryId: Long, branchId: Long) = properties.link("/app/repos/$repositoryId?branch=$branchId")
 
-    private fun deliver(userId: Long, rows: List<OutboxRow>, send: (String) -> Unit) {
+    private fun deliver(userId: Long, rows: List<OutboxRow>, send: (MailRecipient) -> Unit) {
         val ids = rows.map { it.id }
         try {
-            send(userService.findPrimaryEmail(userId))
+            send(userService.findMailRecipient(userId))
             notifications.markSent(ids, clock.instant())
         } catch (ex: NotFoundException) {
             log.warn("Dropping notifications {}: user {} has no primary email", ids, userId)

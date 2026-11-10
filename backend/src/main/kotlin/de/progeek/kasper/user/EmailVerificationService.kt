@@ -33,8 +33,9 @@ class EmailVerificationService(
             expiresAt = clock.instant().plus(TOKEN_VALIDITY),
         )
         val link = properties.link("/verify?token=" + URLEncoder.encode(rawToken, Charsets.UTF_8))
+        val language = users.findMailLanguageOfEmail(userEmailId) ?: MailLanguage.DEFAULT
         try {
-            mailService.send(email, "Verify your email address for Kasper", "verify-email", mapOf("link" to link))
+            mailService.send(email, language.locale, "mail.verify.subject", emptyList(), "verify-email", mapOf("link" to link))
         } catch (_: MailDeliveryException) {
             // Already logged without the recipient.
         }

@@ -115,7 +115,7 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
         val alertMail = messages.single { it.subject.startsWith("Kasper alert") }
         assertEquals("Kasper alert: 3 new findings in your repositories", alertMail.subject)
         val alertHtml = alertMail.content as String
-        listOf("GHSA-a", "GHSA-b", "acme/shop", "acme/api", "nodejs 16", "2023-09-11", "CRITICAL").forEach { assertContains(alertHtml, it) }
+        listOf("GHSA-a", "GHSA-b", "acme/shop", "acme/api", "nodejs 16", "Sep 11, 2023", "CRITICAL").forEach { assertContains(alertHtml, it) }
         assertContains(alertHtml, "$baseUrl/app/repos/11?branch=21")
         assertContains(alertHtml, "$baseUrl/app/repos/12?branch=22")
         assertContains(alertHtml, "$baseUrl/app/settings")

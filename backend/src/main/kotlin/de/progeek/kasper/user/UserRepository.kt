@@ -12,7 +12,7 @@ import java.time.Instant
 @Repository
 class UserRepository(private val jdbc: JdbcClient) {
 
-    data class UserRow(val id: Long, val passwordHash: String, val createdAt: Instant)
+    data class UserRow(val id: Long, val passwordHash: String, val createdAt: Instant, val mailLanguage: MailLanguage)
 
     private val emailMapper = RowMapper { rs, _ ->
         UserEmailRecord(
@@ -36,10 +36,39 @@ class UserRepository(private val jdbc: JdbcClient) {
     }
 
     fun findUser(userId: Long): UserRow? =
-        jdbc.sql("SELECT id, password_hash, created_at FROM users WHERE id = :id")
+        jdbc.sql("SELECT id, password_hash, created_at, mail_language FROM users WHERE id = :id")
             .param("id", userId)
-            .query { rs, _ -> UserRow(rs.getLong("id"), rs.getString("password_hash"), rs.getInstant("created_at")) }
+            .query { rs, _ ->
+                UserRow(
+                    id = rs.getLong("id"),
+                    passwordHash = rs.getString("password_hash"),
+                    createdAt = rs.getInstant("created_at"),
+                    mailLanguage = MailLanguage.fromCode(rs.getString("mail_language")) ?: MailLanguage.DEFAULT,
+                )
+            }
             .optional()
+            .orElse(null)
+
+    fun updateMailLanguage(userId: Long, language: MailLanguage): Boolean =
+        jdbc.sql("UPDATE users SET mail_language = :language WHERE id = :id")
+            .param("language", language.code)
+            .param("id", userId)
+            .update() > 0
+
+    fun findMailLanguage(userId: Long): MailLanguage? =
+        jdbc.sql("SELECT mail_language FROM users WHERE id = :id")
+            .param("id", userId)
+            .query(String::class.java)
+            .optional()
+            .map { MailLanguage.fromCode(it) ?: MailLanguage.DEFAULT }
+            .orElse(null)
+
+    fun findMailLanguageOfEmail(userEmailId: Long): MailLanguage? =
+        jdbc.sql("SELECT u.mail_language FROM users u JOIN user_email e ON e.user_id = u.id WHERE e.id = :id")
+            .param("id", userEmailId)
+            .query(String::class.java)
+            .optional()
+            .map { MailLanguage.fromCode(it) ?: MailLanguage.DEFAULT }
             .orElse(null)
 
     fun updatePasswordHash(userId: Long, passwordHash: String) {

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<html lang="en" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Verify your email address</title>
+    <title th:text="#{mail.verify.title}">Verify your email address</title>
 </head>
 <body style="margin:0;padding:0;background-color:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#1f2933;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f5f7;padding:24px 0;">
@@ -15,7 +15,7 @@
                     <td style="font-size:24px;font-weight:bold;color:#3f51b5;padding-bottom:24px;">Kasper</td>
                 </tr>
                 <tr>
-                    <td style="font-size:16px;line-height:24px;padding-bottom:24px;">
+                    <td style="font-size:16px;line-height:24px;padding-bottom:24px;" th:text="#{mail.verify.intro}">
                         Please confirm your email address by clicking the button below.
                         The link is valid for 24 hours.
                     </td>
@@ -23,6 +23,7 @@
                 <tr>
                     <td style="padding-bottom:24px;">
                         <a th:href="${link}" href="#"
+                           th:text="#{mail.verify.button}"
                            style="display:inline-block;background-color:#3f51b5;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:4px;font-size:16px;">
                             Verify email address
                         </a>
@@ -30,12 +31,12 @@
                 </tr>
                 <tr>
                     <td style="font-size:13px;line-height:20px;color:#616e7c;">
-                        If the button doesn't work, copy this link into your browser:<br>
+                        <span th:text="#{mail.linkFallback}">If the button doesn't work, copy this link into your browser:</span><br>
                         <a th:href="${link}" th:text="${link}" href="#" style="color:#3f51b5;word-break:break-all;">link</a>
                     </td>
                 </tr>
                 <tr>
-                    <td style="font-size:13px;line-height:20px;color:#616e7c;padding-top:24px;">
+                    <td style="font-size:13px;line-height:20px;color:#616e7c;padding-top:24px;" th:text="#{mail.verify.ignore}">
                         If you didn't request this, you can ignore this email.
                     </td>
                 </tr>

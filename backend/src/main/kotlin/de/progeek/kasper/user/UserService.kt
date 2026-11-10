@@ -26,7 +26,23 @@ class UserService(
             email = primary.email,
             emails = emails.map { UserEmailResponse(it.email, it.verified) },
             createdAt = user.createdAt,
+            mailLanguage = user.mailLanguage.code,
         )
+    }
+
+    @Transactional(readOnly = true)
+    fun findMailLanguage(userId: Long): MailLanguage = users.findMailLanguage(userId) ?: MailLanguage.DEFAULT
+
+    @Transactional(readOnly = true)
+    fun findMailRecipient(userId: Long): MailRecipient {
+        val email = users.findPrimaryEmail(userId) ?: throw NotFoundException("User not found")
+        return MailRecipient(email, findMailLanguage(userId))
+    }
+
+    @Transactional
+    fun updateMailLanguage(userId: Long, language: MailLanguage): UserResponse? {
+        if (!users.updateMailLanguage(userId, language)) return null
+        return findUser(userId)
     }
 
     @Transactional(readOnly = true)

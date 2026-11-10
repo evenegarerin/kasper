@@ -2,6 +2,7 @@ package de.progeek.kasper.mail
 
 import de.progeek.kasper.config.KasperProperties
 import org.slf4j.LoggerFactory
+import org.springframework.context.MessageSource
 import org.springframework.mail.MailException
 import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.mail.javamail.MimeMessageHelper
@@ -36,20 +37,25 @@ class MailDeliveryException(message: String, cause: Throwable? = null) : Runtime
 class MailService(
     private val mailSender: JavaMailSender,
     private val templateEngine: ITemplateEngine,
+    private val messageSource: MessageSource,
     private val properties: KasperProperties,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     fun send(
         to: String,
-        subject: String,
+        locale: Locale,
+        subjectKey: String,
+        subjectArgs: List<Any>,
         template: String,
         model: Map<String, Any?>,
         category: MailCategory = MailCategory.TRANSACTIONAL,
     ) {
         require(TEMPLATE_NAME.matches(template)) { "Invalid mail template name: $template" }
         try {
-            val context = Context(Locale.ENGLISH, model + ("baseUrl" to properties.baseUrl.trimEnd('/')))
+            val subject = messageSource.getMessage(subjectKey, subjectArgs.toTypedArray(), locale)
+            val variables = model + mapOf("baseUrl" to properties.baseUrl.trimEnd('/'), "fmt" to MailFormat(locale))
+            val context = Context(locale, variables)
             val html = templateEngine.process("mail/$template", context)
             val message = mailSender.createMimeMessage()
             MimeMessageHelper(message, false, Charsets.UTF_8.name()).apply {

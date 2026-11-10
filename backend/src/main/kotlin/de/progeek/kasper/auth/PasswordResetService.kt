@@ -34,8 +34,9 @@ class PasswordResetService(
         val rawToken = SecureTokens.generate()
         tokens.insert(SecureTokens.sha256Hex(rawToken), record.userId, clock.instant().plus(TOKEN_VALIDITY))
         val link = properties.link("/reset-password/confirm?token=" + URLEncoder.encode(rawToken, Charsets.UTF_8))
+        val language = userService.findMailLanguage(record.userId)
         try {
-            mailService.send(record.email, "Reset your Kasper password", "password-reset", mapOf("link" to link))
+            mailService.send(record.email, language.locale, "mail.reset.subject", emptyList(), "password-reset", mapOf("link" to link))
         } catch (_: MailDeliveryException) {
             // Already logged without the recipient.
         }
