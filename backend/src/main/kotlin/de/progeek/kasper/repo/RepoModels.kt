@@ -56,3 +56,37 @@ data class AdvisoryView(
 data class EolView(val isEol: Boolean, val eolDate: LocalDate?, val product: String, val cycle: String)
 
 data class EdgeView(val parent: Long, val child: Long)
+
+data class RepoExport(
+    val id: Long,
+    val remoteUrl: String,
+    val createdAt: Instant,
+    val branches: List<BranchExport>,
+)
+
+data class BranchExport(
+    val id: Long,
+    val name: String,
+    val lastCommit: String?,
+    val lastScanAt: Instant?,
+    val technologies: List<TechnologyExport>,
+    val edges: List<EdgeView>,
+)
+
+data class TechnologyExport(
+    val id: Long,
+    val kind: String,
+    val ecosystem: String,
+    val name: String,
+    val version: String?,
+    val purl: String?,
+    val direct: Boolean,
+)
+
+data class ScanExport(
+    val repositoryId: Long,
+    val branch: String,
+    val commit: String,
+    val receivedAt: Instant,
+    val scannerVersion: String,
+)

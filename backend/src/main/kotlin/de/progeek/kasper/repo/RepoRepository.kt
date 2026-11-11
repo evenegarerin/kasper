@@ -1,10 +1,12 @@
 package de.progeek.kasper.repo
 
+import de.progeek.kasper.common.getInstant
 import de.progeek.kasper.common.getInstantOrNull
 import de.progeek.kasper.ingest.RemoteUrlNormalizer
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import java.sql.ResultSet
+import java.time.Instant
 import java.time.LocalDate
 
 data class RepoRecord(val id: Long, val remoteUrl: String, val normalizedRemoteUrl: String)
@@ -191,6 +193,101 @@ class RepoRepository(private val jdbc: JdbcClient) {
         )
             .param("branchId", branchId)
             .query { rs, _ -> EdgeView(rs.getLong("parent_technology_id"), rs.getLong("child_technology_id")) }
+            .list()
+
+    fun findReposForExport(userId: Long): List<Triple<Long, String, Instant>> =
+        jdbc.sql("SELECT id, remote_url, created_at FROM repository WHERE user_id = :userId ORDER BY id")
+            .param("userId", userId)
+            .query { rs, _ -> Triple(rs.getLong("id"), rs.getString("remote_url"), rs.getInstant("created_at")) }
+            .list()
+
+    fun findBranchesForExport(userId: Long): Map<Long, List<BranchExport>> =
+        jdbc.sql(
+            """
+            SELECT b.id, b.repository_id, b.name, b.last_commit, b.last_scan_at
+            FROM branch b JOIN repository r ON r.id = b.repository_id
+            WHERE r.user_id = :userId
+            ORDER BY b.repository_id, b.name, b.id
+            """,
+        )
+            .param("userId", userId)
+            .query { rs, _ ->
+                rs.getLong("repository_id") to BranchExport(
+                    id = rs.getLong("id"),
+                    name = rs.getString("name"),
+                    lastCommit = rs.getString("last_commit"),
+                    lastScanAt = rs.getInstantOrNull("last_scan_at"),
+                    technologies = emptyList(),
+                    edges = emptyList(),
+                )
+            }
+            .list()
+            .groupBy({ it.first }, { it.second })
+
+    fun findTechnologiesForExport(userId: Long): Map<Long, List<TechnologyExport>> =
+        jdbc.sql(
+            """
+            SELECT bt.branch_id, t.id, t.kind, t.ecosystem, t.name, t.version, t.purl, bt.direct
+            FROM branch_technology bt
+            JOIN branch b ON b.id = bt.branch_id
+            JOIN repository r ON r.id = b.repository_id
+            JOIN technology t ON t.id = bt.technology_id
+            WHERE r.user_id = :userId
+            ORDER BY bt.branch_id, t.kind, t.ecosystem, t.name, t.version, t.id
+            """,
+        )
+            .param("userId", userId)
+            .query { rs, _ ->
+                rs.getLong("branch_id") to TechnologyExport(
+                    id = rs.getLong("id"),
+                    kind = rs.getString("kind"),
+                    ecosystem = rs.getString("ecosystem"),
+                    name = rs.getString("name"),
+                    version = rs.getString("version").ifEmpty { null },
+                    purl = rs.getString("purl"),
+                    direct = rs.getBoolean("direct"),
+                )
+            }
+            .list()
+            .groupBy({ it.first }, { it.second })
+
+    fun findEdgesForExport(userId: Long): Map<Long, List<EdgeView>> =
+        jdbc.sql(
+            """
+            SELECT be.branch_id, be.parent_technology_id, be.child_technology_id
+            FROM branch_edge be
+            JOIN branch b ON b.id = be.branch_id
+            JOIN repository r ON r.id = b.repository_id
+            WHERE r.user_id = :userId
+            ORDER BY be.branch_id, be.parent_technology_id, be.child_technology_id
+            """,
+        )
+            .param("userId", userId)
+            .query { rs, _ -> rs.getLong("branch_id") to EdgeView(rs.getLong("parent_technology_id"), rs.getLong("child_technology_id")) }
+            .list()
+            .groupBy({ it.first }, { it.second })
+
+    fun findScansForExport(userId: Long): List<ScanExport> =
+        jdbc.sql(
+            """
+            SELECT r.id AS repository_id, b.name AS branch_name, s.commit, s.received_at, s.scanner_version
+            FROM scan s
+            JOIN branch b ON b.id = s.branch_id
+            JOIN repository r ON r.id = b.repository_id
+            WHERE r.user_id = :userId
+            ORDER BY s.received_at DESC, s.id DESC
+            """,
+        )
+            .param("userId", userId)
+            .query { rs, _ ->
+                ScanExport(
+                    repositoryId = rs.getLong("repository_id"),
+                    branch = rs.getString("branch_name"),
+                    commit = rs.getString("commit"),
+                    receivedAt = rs.getInstant("received_at"),
+                    scannerVersion = rs.getString("scanner_version"),
+                )
+            }
             .list()
 
     private fun findings(rs: ResultSet) = Findings(vulnerable = rs.getInt("vulnerable"), eol = rs.getInt("eol"))

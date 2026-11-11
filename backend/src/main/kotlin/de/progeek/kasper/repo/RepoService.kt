@@ -34,6 +34,26 @@ class RepoService(private val repos: RepoRepository) {
         return TechnologyGraph(nodes = nodes, edges = repos.findEdges(branchId))
     }
 
+    @Transactional(readOnly = true)
+    fun export(userId: Long): List<RepoExport> {
+        val branches = repos.findBranchesForExport(userId)
+        val technologies = repos.findTechnologiesForExport(userId)
+        val edges = repos.findEdgesForExport(userId)
+        return repos.findReposForExport(userId).map { (id, remoteUrl, createdAt) ->
+            RepoExport(
+                id = id,
+                remoteUrl = remoteUrl,
+                createdAt = createdAt,
+                branches = branches[id].orEmpty().map { branch ->
+                    branch.copy(technologies = technologies[branch.id].orEmpty(), edges = edges[branch.id].orEmpty())
+                },
+            )
+        }
+    }
+
+    @Transactional(readOnly = true)
+    fun exportScans(userId: Long): List<ScanExport> = repos.findScansForExport(userId)
+
     @Transactional
     fun deleteRepo(userId: Long, repositoryId: Long) {
         if (repos.deleteRepo(userId, repositoryId) == 0) throw NotFoundException("Repository not found")
