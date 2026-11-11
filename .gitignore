@@ -62,3 +62,7 @@ desktop.ini
 
 # --- Claude Code agent worktrees ---
 .claude/worktrees/
+
+# --- Backups ---
+# Database dumps and hook archives written by ops/backup (just db-backup, hook-backup)
+backups/

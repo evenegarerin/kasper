@@ -202,6 +202,43 @@ prod-smoke TAG="local":
     fi
     echo "prod-smoke: OK" >&2
 
+# --- Backups ---
+
+# Dump the database (pg_dump -Fc in postgres:17.11-alpine) to TARGET_DIR (default backups/db); connection from PG* or DATABASE_* env, defaults to the dev DB; KASPER_BACKUP_KEEP=N keeps the newest N
+db-backup TARGET_DIR="":
+    ops/backup/db-backup.sh {{ quote(TARGET_DIR) }}
+
+# Dump the kasper-prod compose database over its network (credentials from DATABASE_USERNAME/DATABASE_PASSWORD in the deploy shell)
+prod-db-backup TARGET_DIR="":
+    PGHOST=postgres PGPORT=5432 PGDATABASE=kasper KASPER_PG_DOCKER_NETWORK=kasper-prod_default ops/backup/db-backup.sh {{ quote(TARGET_DIR) }}
+
+# Test-restore a dump into a throwaway Postgres container, check flyway_schema_history and row counts, then remove the container
+db-backup-verify FILE:
+    ops/backup/db-backup-verify.sh {{ quote(FILE) }}
+
+# Restore a dump: just db-restore FILE [TARGET_DB] [--force]; refuses a non-empty DB and asks for confirmation unless --force
+[positional-arguments]
+db-restore FILE *ARGS:
+    ops/backup/db-restore.sh "$@"
+
+# Archive dist/hook/ with a SHA-256 manifest to TARGET_DIR (default backups/hook) and verify the archive against it
+hook-backup TARGET_DIR="":
+    ops/backup/hook-backup.sh {{ quote(TARGET_DIR) }}
+
+# Restore hook files: just hook-restore ARCHIVE [TARGET_DIR] [--force]; checks the manifest first, refuses files whose hash differs unless --force
+[positional-arguments]
+hook-restore ARCHIVE *ARGS:
+    ops/backup/hook-restore.sh "$@"
+
+# Back up the database (and test-restore the dump) and the hook files into TARGET_DIR (default backups/)
+backup TARGET_DIR="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    root={{ quote(TARGET_DIR) }}
+    dump="$(ops/backup/db-backup.sh "${root:+$root/db}")"
+    ops/backup/db-backup-verify.sh "$dump"
+    ops/backup/hook-backup.sh "${root:+$root/hook}" >/dev/null
+
 # --- Aggregate ---
 
 # Run all tests (backend, frontend, hook)

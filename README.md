@@ -81,6 +81,7 @@ backend/    Kotlin / Spring Boot API (Gradle)
 frontend/   Vite + React + MUI web app (npm)
 hook/       Pre-push hook script per version (hook/v1/script.sh), release.sh, tests (hook/test/) and e2e test (hook/e2e/)
 schema/     JSON Schema of the scan payload (scan-v1.json) and examples
+ops/backup/ Backup, restore and restore-verification scripts for the database and dist/hook/
 dist/       Release output (git-ignored): dist/hook/<version>/script.sh; dist/e2e-cache/ for the e2e test
 ```
 
@@ -426,3 +427,64 @@ variables of the deploy shell; nothing secret is committed.
 | `kasper/app` | `base_url` |
 
 The commented "Production" block in `.envrc` shows the `bao kv get` commands.
+
+## Backups
+
+Two things must be backed up, and both are equally critical:
+
+- **The Postgres database**: users, API tokens, stored dependency graphs and notification state.
+- **`dist/hook/`**: the released hook scripts. Every developer's pre-push snippet pins the hash of
+  one of these files, so losing or changing one breaks every push that pins it. The directory is
+  git-ignored and exists only on the server; it cannot be rebuilt from git byte for byte.
+
+The scripts live in `ops/backup/` and run the Postgres tools in `postgres:17.11-alpine`
+(the server's version); nothing is installed on the host. Backups go to `backups/` (git-ignored,
+files are `0600`) unless you pass a target directory. Copy them off the host.
+
+```sh
+just backup                                  # DB dump + test restore + hook archive, into backups/
+just db-backup [dir]                         # backups/db/kasper-<db>-<UTC time>.dump (pg_dump -Fc)
+just db-backup-verify backups/db/<file>.dump # restore into a throwaway container and check it
+just hook-backup [dir]                       # backups/hook/kasper-hook-<UTC time>.tar.gz (+ .sha256)
+just prod-db-backup [dir]                    # dump the kasper-prod compose DB over its network
+```
+
+**Connection.** `db-backup` and `db-restore` read `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` and
+`PGPASSWORD`, falling back to `DATABASE_URL` (host, port and database of the JDBC URL),
+`DATABASE_USERNAME` and `DATABASE_PASSWORD`, and then to the dev DB (`127.0.0.1:5731/kasper`, user
+`kasper`). The password is only read from the environment. For a local host the client container
+uses the host network; otherwise set `KASPER_PG_DOCKER_NETWORK` (`prod-db-backup` uses
+`kasper-prod_default` and `PGHOST=postgres`). `KASPER_BACKUP_KEEP=N` keeps only the newest N dumps
+(or hook archives) in the target directory. Every script exits non-zero on failure and never
+leaves a partial file behind.
+
+**Verification.** `db-backup-verify` restores the dump into a fresh Postgres container without
+network access, checks that `flyway_schema_history` exists and has only successful migrations, that
+every table in the dump was restored and that every table can be counted, prints the row counts and
+removes the container. `just backup` runs it on every new dump. `hook-backup` writes a
+`SHA256SUMS` manifest of every file into the archive and checks it against both `dist/hook/` and
+the finished archive.
+
+**Restore.**
+
+```sh
+just db-restore backups/db/<file>.dump [target-db] [--force]
+just hook-restore backups/hook/<file>.tar.gz [target-dir] [--force]
+```
+
+- `db-restore` restores into `target-db` (default: the connection's database) and creates it if
+  missing. It refuses a database that already has tables unless `--force` is given, and asks for
+  confirmation unless `--force` is given. With `--force` it drops and recreates the objects in the
+  dump, in a single transaction. Stop the backend first when restoring over the live database.
+- `hook-restore` checks the archive against its `.sha256` file (if present) and every file against
+  the manifest before writing anything. Identical files are left alone, missing ones are restored,
+  and if any existing file's hash differs, it refuses and restores nothing unless `--force` is given.
+  Files not in the archive are kept. The default target is `dist/hook/`.
+
+**Kubernetes.** The k8s deployment will run the same scripts as a CronJob: a `postgres:17.11-alpine`
+container with `ops/backup/` mounted, `KASPER_PG_CLIENT=local` (use the container's own `pg_dump`
+instead of starting Docker), the `PG*` variables from a Secret and a persistent volume as the target
+directory, e.g. `db-backup.sh /backups && db-backup-verify.sh <dump>`. With `KASPER_PG_CLIENT=local`,
+`db-backup-verify` starts its throwaway server with `initdb` in a temporary directory, so it must
+run as a non-root user (the image's `postgres` user). The hook archive needs the volume that holds
+`dist/hook/` mounted into the same job.
