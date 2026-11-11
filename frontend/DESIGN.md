@@ -8,7 +8,16 @@
 - `ink #0E1726`: text and primary actions in light mode; the always-dark panels (watch log, code, privacy section).
 - `lamp #FFC93C`: the signature accent (the watchman's lamp). Used for alerts in the watch log, the headline marker, the final CTA band, the 2px lit edge on top of the app header, and the dot on empty-state tiles. In dark mode it is the primary action color.
 - `paper #F3F5F8` / `night #0A0F18`: page backgrounds, tinted toward the ink hue.
-- Surfaces: `background.paper` (panels), `background.subtle` (table headers, icon tiles; `#F8F9FB` / `#141D2B`), `background.raised` (dark only, `#172133`), `background.sunken`. `divider` for hairlines, `dividerStrong` for input and outlined-button borders.
+- Surfaces: `background.paper` (panels), `background.subtle` (table headers; `#F8F9FB` / `#141D2B`), `background.raised` (dark only, `#172133`; dialogs), `background.sunken`. `divider` (`#CBD2DC` / `#2C3952`) for hairlines and card edges, `dividerStrong` (`#848D9C` / `#66728A`, at least 3:1 on paper and surface) for input, outlined-button, chip, switch-track and radio-card borders and tree guide lines.
+- Neutral icon tiles (`IconTile`, `StatCard`) use `neutralTile`: `background.sunken` with a `divider` edge in light mode, `#172133` with a `#36435C` edge in dark mode.
+- `lamp.dark` is `#A87800` in light mode (3.6:1 on paper) so lamp-filled shapes and the accent card keep a visible edge; in dark mode it stays `#E0A800`.
+- Selection: menu items, list buttons (settings nav) and tree items share `selectableItemStyles`: `selectedBg` (ink 8% / text 14%) plus a 3px primary bar on the left, `selectedHoverBg` while hovered. Keyboard focus is only the 2px primary outline, never a fill. Selects and menus with a current value also show a check icon.
+- Focus: one 2px `primary.main` outline (`focusRing`); focus ripples are off. Tabs, menu items and tree items draw it inset; the switch draws it around its track.
+- Disabled contained buttons: `#D5DBE5` with `#5B667A` text / `#222D42` with `#8893A5` text.
+- Alerts in dark mode: standard alerts use the tone `bg`/`fg` with the tone `border`; filled alerts (toasts) use the light severity colour with night text (6.9:1 or better).
+- Code panels (`CodeBlock`) are scoped with `data-mui-color-scheme="dark"`, so the copy button, its focus ring and its tooltip use dark-scheme colours in both modes.
+- Ecosystem badges switch to a light `hueDark` with night monogram text in dark mode.
+- `index.html` loads `public/color-scheme.js` (blocking, CSP-safe) to set `data-mui-color-scheme` from `mui-mode` / `prefers-color-scheme` before React mounts, with a matching page background, so dark mode never flashes white.
 - Type: Bricolage Grotesque Variable for everything, JetBrains Mono only for real code, purls, versions, branch names and commit hashes.
 - Type scale: `display1` / `display2` (brand only, fluid `clamp`, tracking -0.04 / -0.03em), `h4` 28px for app page titles, `h5` 21px for empty states, `h6` 17px for section titles, body 15px, `eyebrow` 12px caps +0.08em. Use the eyebrow only where it adds context (e.g. "Repository" over a repo name), never above every heading.
 - Radius scale (`radius`): sm 4, md 6 (controls, chips, badges), lg 10 (panels, cards, tables, menus), xl 14 (dialogs).

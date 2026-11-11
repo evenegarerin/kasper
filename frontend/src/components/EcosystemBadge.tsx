@@ -1,5 +1,6 @@
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
+import { tokens } from '../theme/theme';
 import { ecosystemMark } from './ecosystems';
 
 export interface EcosystemBadgeProps {
@@ -29,7 +30,7 @@ export function EcosystemBadge({ ecosystem, size = 'sm', hideLabel = false, sx }
         aria-hidden={hideLabel ? undefined : true}
         role={hideLabel ? 'img' : undefined}
         aria-label={hideLabel ? mark.label : undefined}
-        sx={{
+        sx={(theme) => ({
           display: 'inline-grid',
           placeItems: 'center',
           width: box,
@@ -43,7 +44,12 @@ export function EcosystemBadge({ ecosystem, size = 'sm', hideLabel = false, sx }
           letterSpacing: '-0.02em',
           lineHeight: 1,
           boxShadow: 'inset 0 -1px 0 rgb(0 0 0 / 0.2), inset 0 0 0 1px rgb(255 255 255 / 0.12)',
-        }}
+          ...theme.applyStyles('dark', {
+            bgcolor: mark.hueDark,
+            color: tokens.night,
+            boxShadow: 'inset 0 -1px 0 rgb(0 0 0 / 0.25)',
+          }),
+        })}
       >
         {mark.monogram}
       </Box>

@@ -89,7 +89,7 @@ export function WatchLog() {
       component="figure"
       data-mui-color-scheme="dark"
       aria-label={t('landing.watchLog.label')}
-      sx={{
+      sx={(theme) => ({
         m: 0,
         position: 'relative',
         bgcolor: tokens.ink,
@@ -99,7 +99,12 @@ export function WatchLog() {
         borderColor: tokens.nightRuleStrong,
         overflow: 'hidden',
         boxShadow: '0 40px 80px -32px rgb(14 23 38 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.02) inset',
-      }}
+        ...theme.applyStyles('dark', {
+          bgcolor: tokens.nightRaised,
+          borderColor: '#4A5772',
+          boxShadow: '0 40px 80px -32px rgb(0 0 0 / 0.8), 0 0 0 1px rgb(255 255 255 / 0.03) inset',
+        }),
+      })}
     >
       <Stack
         direction="row"

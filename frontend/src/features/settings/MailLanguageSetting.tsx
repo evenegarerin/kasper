@@ -2,11 +2,14 @@ import { useId } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
+import ListItemIcon from '@mui/material/ListItemIcon';
+import ListItemText from '@mui/material/ListItemText';
 import MenuItem from '@mui/material/MenuItem';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import CheckIcon from '@mui/icons-material/Check';
 import { useTranslation } from 'react-i18next';
 import { isApiError } from '../../api/client';
 import { useMe, useUpdateMailLanguage } from '../../api/queries';
@@ -52,12 +55,16 @@ export function MailLanguageSetting() {
           value={value}
           onChange={(e) => change(e.target.value)}
           disabled={update.isPending}
-          slotProps={{ htmlInput: { 'aria-describedby': helpId } }}
+          slotProps={{
+            htmlInput: { 'aria-describedby': helpId },
+            select: { renderValue: (selected) => t(`common.language.names.${selected as MailLanguage}`) },
+          }}
           sx={{ width: { xs: '100%', sm: 340 } }}
         >
           {MAIL_LANGUAGES.map((language) => (
             <MenuItem key={language} value={language} lang={language}>
-              {t(`common.language.names.${language}`)}
+              <ListItemIcon>{language === value ? <CheckIcon fontSize="small" /> : null}</ListItemIcon>
+              <ListItemText>{t(`common.language.names.${language}`)}</ListItemText>
             </MenuItem>
           ))}
         </TextField>

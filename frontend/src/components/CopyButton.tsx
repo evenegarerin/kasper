@@ -13,6 +13,7 @@ interface CopyButtonProps {
   variant?: 'icon' | 'button';
   /** E.g. while the text to copy is still loading. */
   disabled?: boolean;
+  colorScheme?: 'light' | 'dark';
 }
 
 async function writeClipboard(text: string): Promise<boolean> {
@@ -24,7 +25,7 @@ async function writeClipboard(text: string): Promise<boolean> {
   }
 }
 
-export function CopyButton({ text, label: labelProp, variant = 'icon', disabled = false }: CopyButtonProps) {
+export function CopyButton({ text, label: labelProp, variant = 'icon', disabled = false, colorScheme }: CopyButtonProps) {
   const { t } = useTranslation();
   const label = labelProp ?? t('common.copy.toClipboard');
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -34,6 +35,8 @@ export function CopyButton({ text, label: labelProp, variant = 'icon', disabled 
     setState(ok ? 'copied' : 'failed');
     window.setTimeout(() => setState('idle'), 2000);
   };
+
+  const popperScope: Record<string, string> = colorScheme ? { 'data-mui-color-scheme': colorScheme } : {};
 
   const status = state === 'copied' ? t('common.copy.copied') : state === 'failed' ? t('common.copy.failed') : label;
 
@@ -60,7 +63,7 @@ export function CopyButton({ text, label: labelProp, variant = 'icon', disabled 
     );
   }
   return (
-    <Tooltip title={status}>
+    <Tooltip title={status} slotProps={{ popper: popperScope }}>
       <IconButton aria-label={label} onClick={handleClick} size="small" color="inherit">
         {state === 'copied' ? <CheckIcon fontSize="small" /> : <ContentCopyIcon fontSize="small" />}
       </IconButton>

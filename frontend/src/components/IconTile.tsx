@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
-import { radius, type ToneName } from '../theme/theme';
+import { neutralTile, radius, type ToneName } from '../theme/theme';
 
 export interface IconTileProps {
   /** One icon, usually an MUI SvgIcon. */
@@ -28,19 +28,16 @@ export function IconTile({ children, size = 40, iconSize, tone, accent = false, 
     <Box
       aria-hidden={decorative ? true : undefined}
       sx={[
-        {
+        (theme) => ({
           display: 'inline-grid',
           placeItems: 'center',
           width: size,
           height: size,
           flexShrink: 0,
           borderRadius: `${radius.lg}px`,
-          border: 1,
-          borderColor: 'divider',
-          bgcolor: 'background.subtle',
-          color: 'text.secondary',
+          ...(tone || accent ? { border: 1 } : neutralTile(theme)),
           '& svg': { fontSize: iconSize ?? Math.round(size * 0.55) },
-        },
+        }),
         tone ? { bgcolor: `tone.${tone}.bg`, borderColor: `tone.${tone}.border`, color: `tone.${tone}.fg` } : false,
         accent ? { bgcolor: 'lamp.main', borderColor: 'lamp.dark', color: 'lamp.contrastText' } : false,
         ...(Array.isArray(sx) ? sx : [sx]),

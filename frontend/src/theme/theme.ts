@@ -14,20 +14,23 @@ export const tokens = {
   inkSoft: '#1C2840',
   lamp: '#FFC93C',
   lampDeep: '#E0A800',
+  lampEdge: '#A87800',
   paper: '#F3F5F8',
   surface: '#FFFFFF',
   subtle: '#F8F9FB',
   muted: '#4B5567',
-  rule: '#D9DEE6',
+  rule: '#CBD2DC',
   ruleStrong: '#B9C1CE',
+  outline: '#848D9C',
   night: '#0A0F18',
   nightSurface: '#111926',
   nightRaised: '#172133',
   nightSubtle: '#141D2B',
   nightText: '#E7EAF0',
   nightMuted: '#9DA7B6',
-  nightRule: '#253046',
+  nightRule: '#2C3952',
   nightRuleStrong: '#36435C',
+  nightOutline: '#66728A',
 } as const;
 
 export const fonts = {
@@ -122,12 +125,16 @@ declare module '@mui/material/styles' {
     tone: ToneSet;
     elevation: Record<1 | 2 | 3 | 4, string>;
     dividerStrong: string;
+    selectedBg: string;
+    selectedHoverBg: string;
   }
   interface PaletteOptions {
     lamp?: PaletteOptions['primary'];
     tone?: ToneSet;
     elevation?: Record<1 | 2 | 3 | 4, string>;
     dividerStrong?: string;
+    selectedBg?: string;
+    selectedHoverBg?: string;
   }
   interface TypographyVariants {
     display1: CSSProperties;
@@ -151,6 +158,70 @@ declare module '@mui/material/Typography' {
 
 const reducedMotion = '@media (prefers-reduced-motion: reduce)';
 
+const ALERT_TONES = { error: 'critical', warning: 'moderate', success: 'ok', info: 'low' } as const;
+
+const darkAlert = {
+  errorFilledBg: '#F97066',
+  warningFilledBg: '#F5B54A',
+  successFilledBg: '#47CD89',
+  infoFilledBg: '#8DA9F5',
+  errorFilledColor: tokens.night,
+  warningFilledColor: tokens.night,
+  successFilledColor: tokens.night,
+  infoFilledColor: tokens.night,
+  errorStandardBg: darkTones.critical.bg,
+  warningStandardBg: darkTones.moderate.bg,
+  successStandardBg: darkTones.ok.bg,
+  infoStandardBg: darkTones.low.bg,
+  errorColor: darkTones.critical.fg,
+  warningColor: darkTones.moderate.fg,
+  successColor: darkTones.ok.fg,
+  infoColor: darkTones.low.fg,
+  errorIconColor: darkTones.critical.fg,
+  warningIconColor: darkTones.moderate.fg,
+  successIconColor: darkTones.ok.fg,
+  infoIconColor: darkTones.low.fg,
+};
+
+export const selectedIndicator = {
+  content: '""',
+  position: 'absolute',
+  left: 0,
+  top: 6,
+  bottom: 6,
+  width: 3,
+  borderRadius: 3,
+  backgroundColor: 'var(--mui-palette-primary-main)',
+} as const;
+
+export function selectableItemStyles(selected: string, focused: string) {
+  return {
+    [`&${focused}`]: { backgroundColor: 'transparent' },
+    '&:hover': { backgroundColor: 'var(--mui-palette-action-hover)' },
+    [`&${selected}, &${selected}${focused}`]: {
+      backgroundColor: 'var(--mui-palette-selectedBg)',
+      '&::before': selectedIndicator,
+    },
+    [`&${selected}:hover`]: { backgroundColor: 'var(--mui-palette-selectedHoverBg)' },
+  };
+}
+
+export const neutralTile = (theme: Theme) => ({
+  border: '1px solid',
+  borderColor: 'var(--mui-palette-divider)',
+  backgroundColor: 'var(--mui-palette-background-sunken)',
+  color: 'var(--mui-palette-text-secondary)',
+  ...theme.applyStyles('dark', {
+    borderColor: tokens.nightRuleStrong,
+    backgroundColor: tokens.nightRaised,
+  }),
+});
+
+export const focusRing = {
+  outline: '2px solid var(--mui-palette-primary-main)',
+  outlineOffset: 2,
+} as const;
+
 function buildTheme(...locales: object[]) {
   return createTheme({
     cssVariables: { colorSchemeSelector: 'data-mui-color-scheme' },
@@ -159,7 +230,7 @@ function buildTheme(...locales: object[]) {
         palette: {
           primary: { main: tokens.ink, light: tokens.inkSoft, contrastText: '#FFFFFF' },
           secondary: { main: '#2F5BD3' },
-          lamp: { main: tokens.lamp, dark: tokens.lampDeep, contrastText: tokens.ink },
+          lamp: { main: tokens.lamp, dark: tokens.lampEdge, contrastText: tokens.ink },
           error: { main: '#B42318' },
           warning: { main: '#A15C07' },
           success: { main: '#13795B' },
@@ -167,7 +238,9 @@ function buildTheme(...locales: object[]) {
           background: { default: tokens.paper, paper: tokens.surface, sunken: '#E8ECF2', subtle: tokens.subtle, raised: tokens.surface },
           text: { primary: tokens.ink, secondary: tokens.muted },
           divider: tokens.rule,
-          dividerStrong: tokens.ruleStrong,
+          dividerStrong: tokens.outline,
+          selectedBg: 'rgb(14 23 38 / 0.08)',
+          selectedHoverBg: 'rgb(14 23 38 / 0.12)',
           tone: lightTones,
           elevation: lightElevation,
         },
@@ -190,9 +263,12 @@ function buildTheme(...locales: object[]) {
           },
           text: { primary: tokens.nightText, secondary: tokens.nightMuted },
           divider: tokens.nightRule,
-          dividerStrong: tokens.nightRuleStrong,
+          dividerStrong: tokens.nightOutline,
+          selectedBg: 'rgb(231 234 240 / 0.14)',
+          selectedHoverBg: 'rgb(231 234 240 / 0.18)',
           tone: darkTones,
           elevation: darkElevation,
+          Alert: darkAlert,
         },
       },
     },
@@ -258,15 +334,12 @@ function buildTheme(...locales: object[]) {
       MuiButtonBase: {
         styleOverrides: {
           root: {
-            '&.Mui-focusVisible': {
-              outline: '2px solid var(--mui-palette-primary-main)',
-              outlineOffset: 2,
-            },
+            '&.Mui-focusVisible': focusRing,
           },
         },
       },
       MuiButton: {
-        defaultProps: { disableElevation: true },
+        defaultProps: { disableElevation: true, disableFocusRipple: true },
         styleOverrides: {
           root: {
             whiteSpace: 'nowrap',
@@ -285,14 +358,47 @@ function buildTheme(...locales: object[]) {
             backgroundColor: 'var(--mui-palette-background-paper)',
             '&:hover': { backgroundColor: 'var(--mui-palette-action-hover)' },
           },
-          contained: {
+          contained: ({ theme: t }) => ({
             boxShadow: 'inset 0 -1px 0 rgb(0 0 0 / 0.18)',
             '&:hover': { boxShadow: `inset 0 -1px 0 rgb(0 0 0 / 0.18), ${elevation(1)}` },
-          },
+            '&.Mui-disabled': {
+              backgroundColor: '#D5DBE5',
+              color: '#5B667A',
+              boxShadow: 'none',
+              ...t.applyStyles('dark', {
+                backgroundColor: '#222D42',
+                color: '#8893A5',
+              }),
+            },
+          }),
         },
       },
       MuiIconButton: {
+        defaultProps: { disableFocusRipple: true },
         styleOverrides: { root: { borderRadius: radius.md + 2 } },
+        variants: [{ props: { color: 'default' }, style: { color: 'var(--mui-palette-text-secondary)' } }],
+      },
+      MuiSwitch: {
+        defaultProps: { disableFocusRipple: true },
+        styleOverrides: {
+          switchBase: {
+            '&.Mui-focusVisible': { outline: 'none' },
+            '&.Mui-focusVisible + .MuiSwitch-track': { ...focusRing, outlineOffset: 5 },
+            '&:not(.Mui-checked) .MuiSwitch-thumb': {
+              boxShadow: `0 0 0 1px var(--mui-palette-dividerStrong), ${elevation(1)}`,
+            },
+          },
+          track: {
+            opacity: 1,
+            backgroundColor: 'var(--mui-palette-dividerStrong)',
+          },
+        },
+      },
+      MuiRadio: {
+        defaultProps: { disableFocusRipple: true },
+      },
+      MuiCheckbox: {
+        defaultProps: { disableFocusRipple: true },
       },
       MuiPaper: {
         defaultProps: { elevation: 0 },
@@ -360,6 +466,7 @@ function buildTheme(...locales: object[]) {
         },
       },
       MuiTab: {
+        defaultProps: { disableFocusRipple: true },
         styleOverrides: {
           root: {
             textTransform: 'none',
@@ -367,8 +474,10 @@ function buildTheme(...locales: object[]) {
             fontSize: '0.9375rem',
             minHeight: 44,
             minWidth: 0,
-            paddingInline: 4,
-            marginRight: 20,
+            paddingInline: 8,
+            marginRight: 12,
+            borderRadius: radius.md,
+            '&.Mui-focusVisible': { outlineOffset: -2 },
             color: 'var(--mui-palette-text-secondary)',
             '&:hover': { color: 'var(--mui-palette-text-primary)' },
             '&.Mui-selected': { color: 'var(--mui-palette-text-primary)' },
@@ -418,21 +527,26 @@ function buildTheme(...locales: object[]) {
       },
       MuiBackdrop: {
         styleOverrides: {
-          root: {
+          root: ({ theme: t }) => ({
             '&:not(.MuiBackdrop-invisible)': {
               backgroundColor: 'rgb(10 15 24 / 0.5)',
+              ...t.applyStyles('dark', { backgroundColor: 'rgb(0 0 0 / 0.66)' }),
             },
-          },
+          }),
         },
       },
       MuiDialog: {
         defaultProps: { fullWidth: true, maxWidth: 'sm' },
         styleOverrides: {
-          paper: {
+          paper: ({ theme: t }) => ({
             borderRadius: radius.xl,
             border: '1px solid var(--mui-palette-divider)',
             backgroundImage: 'none',
-          },
+            ...t.applyStyles('dark', {
+              backgroundColor: tokens.nightRaised,
+              borderColor: tokens.nightRuleStrong,
+            }),
+          }),
         },
       },
       MuiDialogTitle: {
@@ -472,8 +586,15 @@ function buildTheme(...locales: object[]) {
             minHeight: 38,
             gap: 4,
             '&.Mui-focusVisible': { outlineOffset: -2 },
-            '&.Mui-selected, &.Mui-selected.Mui-focusVisible': { backgroundColor: 'var(--mui-palette-action-selected)' },
-            '&.Mui-selected:hover': { backgroundColor: 'var(--mui-palette-action-hover)' },
+            ...selectableItemStyles('.Mui-selected', '.Mui-focusVisible'),
+          },
+        },
+      },
+      MuiListItemButton: {
+        styleOverrides: {
+          root: {
+            '&.Mui-focusVisible': { outlineOffset: -2 },
+            ...selectableItemStyles('.Mui-selected', '.Mui-focusVisible'),
           },
         },
       },
@@ -481,7 +602,19 @@ function buildTheme(...locales: object[]) {
         styleOverrides: { root: { minWidth: 32, color: 'inherit' } },
       },
       MuiAlert: {
-        styleOverrides: { root: { borderRadius: radius.lg, alignItems: 'center' } },
+        styleOverrides: {
+          root: ({ theme: t, ownerState }) => {
+            const severity = ownerState.color ?? ownerState.severity ?? 'success';
+            const tone = severity in ALERT_TONES ? ALERT_TONES[severity as keyof typeof ALERT_TONES] : null;
+            return {
+              borderRadius: radius.lg,
+              alignItems: 'center',
+              ...(ownerState.variant === 'standard' && tone
+                ? t.applyStyles('dark', { border: `1px solid var(--mui-palette-tone-${tone}-border)` })
+                : {}),
+            };
+          },
+        },
       },
       MuiSkeleton: {
         styleOverrides: { rounded: { borderRadius: radius.md } },

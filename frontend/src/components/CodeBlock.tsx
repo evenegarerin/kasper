@@ -132,7 +132,9 @@ export function CodeBlock({ code, title, copyLabel, loading = false, loadingLine
   const { t } = useTranslation();
   return (
     <Box
+      data-mui-color-scheme="dark"
       sx={{
+        colorScheme: 'dark',
         bgcolor: tokens.night,
         color: tokens.nightText,
         borderRadius: 2,
@@ -156,7 +158,7 @@ export function CodeBlock({ code, title, copyLabel, loading = false, loadingLine
         <Typography component="span" sx={{ fontFamily: fonts.mono, fontSize: 12.5, color: tokens.nightMuted }}>
           {title ?? t('common.code.shell')}
         </Typography>
-        <CopyButton text={code} label={copyLabel ?? t('common.copy.code')} disabled={loading} />
+        <CopyButton text={code} label={copyLabel ?? t('common.copy.code')} disabled={loading} colorScheme="dark" />
       </Stack>
       {loading ? (
         <Box role="status" aria-label={title ? t('common.code.loadingTitled', { title }) : t('common.code.loading')} sx={{ p: 2 }}>

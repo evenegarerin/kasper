@@ -4,8 +4,14 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="description" content="Kasper watches the packages, images and runtimes your repositories use, and emails you when any of them becomes vulnerable or reaches end-of-life." />
     <title>Kasper: dependency watch for every push</title>
+    <script src="/color-scheme.js"></script>
+    <style>
+      html { background-color: #F3F5F8; color-scheme: light; }
+      html[data-mui-color-scheme='dark'] { background-color: #0A0F18; color-scheme: dark; }
+    </style>
   </head>
   <body>
     <div id="root"></div>

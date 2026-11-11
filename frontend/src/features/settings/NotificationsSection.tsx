@@ -120,11 +120,11 @@ function NotificationsForm({ saved, repos }: { saved: NotificationSettings; repo
                     gap: 1,
                     border: 1,
                     borderRadius: 2.5,
-                    borderColor: selected ? 'primary.main' : 'divider',
+                    borderColor: selected ? 'primary.main' : 'dividerStrong',
                     bgcolor: selected ? 'background.subtle' : 'background.paper',
                     boxShadow: selected ? '0 0 0 1px var(--mui-palette-primary-main)' : 'none',
                     transition: 'border-color 150ms ease-out, background-color 150ms ease-out, box-shadow 150ms ease-out',
-                    '&:hover': { borderColor: selected ? 'primary.main' : 'dividerStrong' },
+                    '&:hover': { borderColor: selected ? 'primary.main' : 'text.secondary' },
                     '& .MuiFormControlLabel-label': { flex: 1, minWidth: 0 },
                     '&:has(.Mui-focusVisible)': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
                   }}

@@ -8,7 +8,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import TrendingDownIcon from '@mui/icons-material/TrendingDown';
 import TrendingFlatIcon from '@mui/icons-material/TrendingFlat';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
-import type { ToneName } from '../theme/theme';
+import { neutralTile, type ToneName } from '../theme/theme';
 
 export type StatTone = 'neutral' | 'lamp' | ToneName;
 
@@ -38,8 +38,8 @@ export interface StatCardProps {
   sx?: SxProps<Theme>;
 }
 
-function toneColors(tone: StatTone) {
-  if (tone === 'neutral') return { tile: { bgcolor: 'background.subtle', color: 'text.secondary' }, value: 'text.primary' };
+function toneColors(tone: StatTone): { tile: SxProps<Theme>; value: string } {
+  if (tone === 'neutral') return { tile: neutralTile, value: 'text.primary' };
   if (tone === 'lamp') return { tile: { bgcolor: 'lamp.main', color: 'lamp.contrastText' }, value: 'text.primary' };
   return { tile: { bgcolor: `tone.${tone}.bg`, color: `tone.${tone}.fg` }, value: `tone.${tone}.fg` };
 }
@@ -63,7 +63,7 @@ export function StatCard({ label, value, hint, delta, icon, tone = 'neutral', va
         {icon ? (
           <Box
             aria-hidden
-            sx={{ display: 'inline-grid', placeItems: 'center', width: 32, height: 32, borderRadius: 2, flexShrink: 0, mt: -0.5, '& svg': { fontSize: 18 }, ...colors.tile }}
+            sx={[{ display: 'inline-grid', placeItems: 'center', width: 32, height: 32, borderRadius: 2, flexShrink: 0, mt: -0.5, '& svg': { fontSize: 18 } }, ...(Array.isArray(colors.tile) ? colors.tile : [colors.tile])]}
           >
             {icon}
           </Box>

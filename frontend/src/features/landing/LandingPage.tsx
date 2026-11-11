@@ -160,8 +160,8 @@ function Hero() {
                   backgroundImage: `linear-gradient(transparent 62%, ${tokens.lamp} 62%, ${tokens.lamp} 92%, transparent 92%)`,
                   color: 'text.primary',
                   [`[data-mui-color-scheme="dark"] &`]: {
-                    color: tokens.ink,
-                    backgroundImage: `linear-gradient(transparent 10%, ${tokens.lamp} 10%, ${tokens.lamp} 96%, transparent 96%)`,
+                    color: 'lamp.main',
+                    backgroundImage: 'linear-gradient(transparent 66%, rgb(255 201 60 / 0.24) 66%, rgb(255 201 60 / 0.24) 92%, transparent 92%)',
                   },
                   px: 0.75,
                   mx: -0.25,
@@ -261,7 +261,7 @@ function HowSection() {
                 columnGap: 2,
                 rowGap: 1.5,
                 alignContent: 'start',
-                ...(step.accent ? { borderColor: 'lamp.main', boxShadow: '0 0 0 3px rgb(255 201 60 / 0.18)' } : null),
+                ...(step.accent ? { borderColor: 'lamp.dark', boxShadow: '0 0 0 3px rgb(255 201 60 / 0.18)' } : null),
               }}
             >
               <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: { sm: 1 }, alignSelf: 'start' }}>
@@ -316,7 +316,18 @@ function PrivacySection() {
       id="privacy"
       data-mui-color-scheme="dark"
       aria-labelledby="privacy-title"
-      sx={{ position: 'relative', overflow: 'hidden', bgcolor: tokens.ink, color: 'text.primary', py: { xs: 9, md: 13 }, scrollMarginTop: HEADER_HEIGHT }}
+      sx={(theme) => ({
+        position: 'relative',
+        overflow: 'hidden',
+        bgcolor: tokens.ink,
+        color: 'text.primary',
+        py: { xs: 9, md: 13 },
+        scrollMarginTop: HEADER_HEIGHT,
+        ...theme.applyStyles('dark', {
+          bgcolor: tokens.nightSurface,
+          borderBlock: `1px solid ${tokens.nightRuleStrong}`,
+        }),
+      })}
     >
       <Box aria-hidden="true" sx={(t) => ({ position: 'absolute', inset: 0, pointerEvents: 'none', ...gridBackdrop(t) })} />
       <Container maxWidth="lg" sx={{ position: 'relative' }}>

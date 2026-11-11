@@ -229,7 +229,7 @@ function Details({
               <Typography variant="body2" component="span" color="text.secondary" sx={{ fontWeight: 600 }}>
                 {kindLabel(node.kind)}
               </Typography>
-              <Box component="span" aria-hidden sx={{ color: 'text.disabled' }}>
+              <Box component="span" aria-hidden sx={{ color: 'text.secondary' }}>
                 ·
               </Box>
               <EcosystemBadge ecosystem={node.ecosystem} />

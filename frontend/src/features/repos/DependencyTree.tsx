@@ -13,7 +13,7 @@ import { BreakableText } from '../../components/BreakableText';
 import { EmptyState } from '../../components/EmptyState';
 import { KindIcon } from '../../components/KindIcon';
 import { EolBadge, SeverityBadge } from '../../components/SeverityBadge';
-import { fonts } from '../../theme/theme';
+import { focusRing, fonts, selectableItemStyles } from '../../theme/theme';
 import { buildDependencyTree, collectKeys, type DependencyTreeItem } from './dependencyTree';
 import { highestSeverity, isEol, isVulnerable } from './technology';
 import { useTranslation } from 'react-i18next';
@@ -135,12 +135,14 @@ export function DependencyTree({ graph, selectedNodeId, onSelect }: DependencyTr
               borderRadius: 1.5,
               py: 0.25,
               transition: 'background-color 120ms ease-out',
+              ...selectableItemStyles('[data-selected]', '[data-focused]'),
             },
+            '& .MuiTreeItem-root:focus-visible > .MuiTreeItem-content': { ...focusRing, outlineOffset: -2 },
             '& .MuiTreeItem-groupTransition': {
               ml: 1.5,
               pl: 1,
               borderLeft: 1,
-              borderColor: 'divider',
+              borderColor: 'dividerStrong',
             },
           }}
         >
