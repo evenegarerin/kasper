@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "scanner": { "version": "1.0.0", "os": "linux", "arch": "amd64" },
+  "scanner": { "version": "hook-v1", "os": "linux", "arch": "amd64" },
   "author": { "email": "dev@example.com" },
   "repository": {
     "remoteUrl": "git@github.com:acme/shop.git",

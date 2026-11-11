@@ -2,6 +2,8 @@
 
 Review date: 2026-11-10, at commit `59e1bff`. No code was changed for this review.
 
+Updated 2026-11-11: status notes added for findings fixed or made obsolete since the review (outbox backoff, the single daily job, Flyway ordering, comment removal). Backend line numbers were replaced by function names because the comment removal shifted every line.
+
 Paths are relative to the repo root. Backend paths below `backend/src/main/kotlin/de/progeek/kasper/` are shortened to `kasper/...`.
 
 **What was run:**
@@ -17,13 +19,13 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 ## Top priorities
 
 1. **H: Re-releasing hook v1 blocks every developer's push.** Fix: immutable release ids, old releases kept online. See [Hook 1](#hook-client).
-2. **H: An SMTP outage of about 5 minutes permanently drops queued notifications.** It gives up after 5 attempts with no backoff and marks the rows as *sent*. See [Backend 1](#backend).
+2. **H → M: An SMTP outage permanently drops queued notifications.** Partly fixed: retries now back off (1, 5, 30, 120 minutes), so the outage has to last about 2.5 hours. Given-up rows are still marked *sent*. See [Backend 1](#backend).
 3. **H: Email squatting.** An unverified extra address blocks the real owner from ever registering. See [Backend 2](#backend).
 4. **H: No rate limit on mail-sending endpoints.** Register, password reset and add-email can be abused to flood any inbox. See [Backend 3](#backend).
 5. **H: Kasper downtime blocks all `git push`.** This includes tags and branch deletions. The snippet download has no timeout and no local cache. See [Hook 2, 3](#hook-client).
 6. **M: Scan payloads are unbounded.** There is no `maxItems`/`maxLength`, and large `IN (...)` lists can exceed Postgres' bind-parameter limit. See [Backend 10](#backend).
 7. **M: No CI pipeline.** None of the tests run automatically. See [Repo 1](#repository-tooling-and-process).
-8. **M: The project's comment rules conflict.** `comments.md` contradicts `hook-script.md` and the whole existing codebase. See [Repo 2](#repository-tooling-and-process).
+8. **M: The project's comment rules conflict.** `comments.md` contradicts `hook-script.md`. The frontend and backend comments are gone; the hook header and the migrations remain. See [Repo 2](#repository-tooling-and-process).
 
 ---
 
@@ -38,6 +40,7 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
   - `hook-script.md` *requires* a header comment block in the hook script.
   - The codebase has hundreds of comment lines: about 427 in backend Kotlin, about 337 in the frontend, plus the SQL migrations, Dockerfiles, nginx configs, `justfile`, compose files and `.envrc`.
   - The file is also uncommitted and has typos.
+- **Status:** Partly done. All comments were removed from the frontend (`b147312`) and the backend, except the Flyway migrations (checksummed, so they must stay byte-identical) and the Dockerfile `# syntax=` directive. The hook header conflict, the rule's scope and the comments in compose files, nginx configs, `justfile` and `.envrc` are still open.
 - **Fix:**
   - Decide the scope (code only? config? the hook header?) and write it into the rule, with an exception for the hook header.
   - Either remove existing comments in one dedicated change, or state that the rule applies to new code only.
@@ -93,12 +96,13 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 ### High
 
 **1. Outbox gives up too fast and hides failures.**
-- **Where:** `kasper/notification/OutboxMailer.kt:137-150`.
+- **Where:** `kasper/notification/OutboxMailer.kt` (`deliver`).
 - **What's wrong:** `mail-cron` runs every minute and `MAX_ATTEMPTS = 5` has no backoff, so a roughly 5-minute SMTP outage marks every queued mail as `sent_at`. They are lost, and they can't be told apart from delivered mail.
 - **Fix:** Add a `next_attempt_at` column with exponential backoff, plus a separate `failed_at` column. Distinguish "SMTP unreachable" from "this message is bad". The existing test locks in the current behaviour.
+- **Status:** Partly fixed. `V204` adds `notification.next_attempt_at`; after failed attempt 1, 2, 3 and 4 the row waits 1, 5, 30 and 120 minutes, for hook-update mails and retried daily warnings alike. `OutboxMailerIntegrationTest` covers the backoff. Still open: rows given up after 5 attempts are marked `sent_at` (no `failed_at`), and every failure counts the same.
 
 **2. Email squatting.**
-- **Where:** `kasper/user/UserEmailService.kt:152-160`, `kasper/user/UserService.kt:74`, `V1__init.sql` (`user_email.email` UNIQUE).
+- **Where:** `kasper/user/UserEmailService.kt` (`addEmail`), `kasper/user/UserService.kt` (`registerOrRefreshUnverified`), `V1__init.sql` (`user_email.email` UNIQUE).
 - **What's wrong:** An attacker adds `ceo@victim.com` as an unverified extra address. The real owner's registration then silently does nothing.
 - **Fix:** Unverified extras must not reserve the address. Use a partial unique index or expire them, and resolve uniqueness when the address is verified.
 
@@ -110,12 +114,12 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 ### Medium
 
 **4. Timing reveals whether an account exists.**
-- **Where:** `kasper/auth/AuthService.kt:128-134`, `kasper/auth/PasswordResetService.kt`.
+- **Where:** `kasper/auth/AuthService.kt` (`register`), `kasper/auth/PasswordResetService.kt`.
 - **What's wrong:** Mail is sent synchronously over SMTP, but only on some branches.
 - **Fix:** Enqueue these mails through the outbox so every branch does the same work.
 
 **5. `409 email_taken` on add-email lets anyone check whether an address is registered.**
-- **Where:** `kasper/user/UserEmailService.kt:158`.
+- **Where:** `kasper/user/UserEmailService.kt` (`addEmail`).
 - **Fix:** Answer uniformly.
 
 **6. A password reset doesn't end existing sessions.**
@@ -153,6 +157,7 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 - **Where:** `kasper/config/SchedulingConfig.kt`.
 - **What's wrong:** ShedLock's default `lockAtMostFor` of 30 minutes is shorter than the worst-case run of the OSV feed or outbox jobs, so a second instance can start the same job and send duplicate mails.
 - **Fix:** Set the limit per job and bound the work done per run; consider `FOR UPDATE SKIP LOCKED` for the outbox.
+- **Status:** Partly fixed. The OSV feed now runs inside `DailyCheckJob` (lock `daily-check`, `lockAtMostFor = PT6H`). The outbox (`mail-outbox`) and the hook-update notice job still use the 30-minute default.
 
 **12. Data grows without limit.**
 - **What's wrong:**
@@ -163,9 +168,7 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 ### Low
 
 **13. Three jobs share `kasper.jobs.eol-cron`.**
-- **Where:** `kasper/matching/OsvJobs.kt` (`recheckStale`), `kasper/notification/HookVersionService.kt`.
-- **What's wrong:** Disabling EOL refresh silently disables the other two as well.
-- **Fix:** Give each job its own property.
+- **Status:** Obsolete. `eol-cron` no longer exists. One `kasper.jobs.daily-cron` drives `DailyCheckJob`, which runs OSV, then EOL, then sends one combined warning mail, and `HookVersionService`. There are no separate OSV recheck or EOL refresh schedules left to disable by accident.
 
 **14. The scan-report fingerprint check can race.**
 - **Status:** Obsolete. Kasper no longer sends a report on push, only one daily warning email about newly found vulnerabilities and end-of-life dates.
@@ -179,19 +182,18 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 - **Fix:** Derive the purl on the server.
 
 **17. Migration numbering is out of creation order.**
-- **What's wrong:** The migrations are V1, V2, V200, V201, and V2 was added last, so `spring.flyway.out-of-order: true` is needed. That setting hides skipped migrations in production, and the V1 header mentions a "V100+" range that doesn't exist.
-- **Fix:** Use strictly increasing versions from now on and disable out-of-order in production.
+- **Status:** Resolved. The mail language migration was renamed from V2 to `V202`, and `spring.flyway.out-of-order` was removed. The migrations are now V1, V200 to V204, in creation order. The V1 header still mentions a "V100+" range; it stays because editing an applied migration changes its checksum.
 
 **18. The ingest rate limit is checked after `authenticate`, which writes `last_used_at`.**
 - **Where:** `kasper/ingest/ScanController.kt`.
 - **Impact:** Rejected requests still cost a DB write.
 
 **19. Some lookups run one query per item (N+1).**
-- **Where:** `AlertService.effectiveMode`, `MatchingService.linkAdvisory`, `EolService.upsertEol`.
+- **Where:** `NotificationSettingsService.effectiveMode` (called per user and repository from `AlertService`), `MatchingRepository.linkAdvisory` (per advisory from `MatchingService`), `MatchingRepository.upsertEol` (per technology from `EolService`).
 - **Fix:** Batch with `unnest` like `IngestRepository`.
 
 **20. No retry or backoff in `OsvClient`/`EolClient`.**
-- **What's wrong:** One transient 5xx aborts a whole feed run.
+- **What's wrong:** One transient 5xx aborts a whole feed run. The feed now runs once a day in `DailyCheckJob`, so a failed run delays warnings by a full day.
 
 **21. Test gaps.**
 - No test that the session ID changes after login (session fixation).

@@ -16,7 +16,7 @@
       "required": ["version"],
       "properties": {
         "version": {
-          "description": "Scanner version, e.g. 1.0.0.",
+          "description": "Scanner version in the format hook-<version>, e.g. hook-v1.",
           "type": "string",
           "minLength": 1
         },

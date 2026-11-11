@@ -74,7 +74,7 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
             .param("branchId", branchId)
             .query { rs, _ -> listOf(rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getString(4)) }
             .single()
-        assertEquals(listOf("3f2c1a9e8b7d6c5f4e3a2b1c0d9e8f7a6b5c4d3e", 1, "1.0.0"), scan.drop(1))
+        assertEquals(listOf("3f2c1a9e8b7d6c5f4e3a2b1c0d9e8f7a6b5c4d3e", 1, "hook-v1"), scan.drop(1))
 
         val event = ingestedEvents().single()
         assertEquals(scan[0], event.scanId)
