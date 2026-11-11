@@ -32,7 +32,7 @@ class MatchingRepository(private val jdbc: JdbcClient) {
     /** Ids of OSV-matchable technologies (OSV ecosystem, known version) with one of the [names] in [ecosystem]. */
     fun findMatchableIds(ecosystem: String, names: Collection<String>): List<Long> {
         if (names.isEmpty()) return emptyList()
-        val lookupNames = names.flatMap { listOf(it) + OsvEcosystems.storedNamesQueriedAs(ecosystem, it) }
+        val lookupNames = names.flatMap { OsvEcosystems.storedNameCandidates(ecosystem, it) }
             .map { OsvEcosystems.foldName(ecosystem, it) }
             .distinct()
         return jdbc.sql(matchableIdsSql(ecosystem))

@@ -292,4 +292,74 @@ class MatchingServiceIntegrationTest : TechnologyGraphTest() {
         assertEquals("Pub", advisory(advisories.getValue(pubName)).ecosystem)
         assertEquals(pubName, advisory(advisories.getValue(pubName)).packageName)
     }
+
+    @Test
+    fun `GitHub Actions are queried as owner and repository with the stored version under the OSV ecosystem name`() {
+        val suffix = unique("a").removePrefix("a-")
+        val actionName = "acme-$suffix/changed-files"
+        val kubectlVersion = "1.0.$suffix"
+        val action = technology("package", "GitHub Actions", actionName, "45.0.8")
+        val fixedAction = technology("package", "GitHub Actions", actionName, "46.0.1")
+        val kubectl = technology("package", "GitHub Actions", "azure/setup-kubectl", kubectlVersion)
+        val movingTag = technology("package", "GitHub Actions", actionName, "")
+        val actionId = "GHSA-${unique("action")}"
+        val kubectlId = "GHSA-${unique("kubectl")}"
+        stub.on("POST", "/osv/v1/querybatch") { request ->
+            val queries = jsonMapper.readTree(request.body).path("queries")
+            val results = queries.joinToString(",") { query ->
+                val ecosystem = query.path("package").path("ecosystem").asString()
+                val name = query.path("package").path("name").asString()
+                val version = query.path("version").asString()
+                val id = when {
+                    ecosystem != "GitHub Actions" -> null
+                    name == actionName && version == "45.0.8" -> actionId
+                    name == "Azure/setup-kubectl" && version == kubectlVersion -> kubectlId
+                    else -> null
+                }
+                if (id != null) """{"vulns":[{"id":"$id","modified":"2026-05-01T00:00:00Z"}]}""" else "{}"
+            }
+            stub.json("""{"results":[$results]}""")
+        }
+        serveVulns(
+            mapOf(
+                actionId to vulnJson(actionId, actionName, ecosystem = "GitHub Actions"),
+                kubectlId to vulnJson(kubectlId, "Azure/setup-kubectl", ecosystem = "GitHub Actions"),
+            ),
+        )
+
+        val matches = matching.matchTechnologies(listOf(action, fixedAction, kubectl, movingTag))
+
+        assertEquals(setOf(NewAdvisoryMatch(action, actionId), NewAdvisoryMatch(kubectl, kubectlId)), matches.toSet())
+        assertEquals(emptyList(), advisoryLinks(fixedAction))
+        assertNotNull(lastCheckedAt(fixedAction))
+        assertEquals(emptyList(), advisoryLinks(movingTag))
+        assertEquals(null, lastCheckedAt(movingTag))
+
+        val sent = requestsTo("POST", "/osv/v1/querybatch").filter { suffix in it.body }
+            .flatMap { jsonMapper.readTree(it.body).path("queries").values() }
+            .map { Triple(it.path("package").path("ecosystem").asString(), it.path("package").path("name").asString(), it.path("version").asString()) }
+        assertEquals(
+            listOf(
+                Triple("GitHub Actions", actionName, "45.0.8"),
+                Triple("GitHub Actions", actionName, "46.0.1"),
+                Triple("GitHub Actions", "Azure/setup-kubectl", kubectlVersion),
+            ),
+            sent,
+        )
+        assertEquals("GitHub Actions", advisory(actionId).ecosystem)
+        assertEquals(actionName, advisory(actionId).packageName)
+        assertEquals("Azure/setup-kubectl", advisory(kubectlId).packageName)
+    }
+
+    @Test
+    fun `versionless GitHub Actions are not queried`() {
+        val name = "acme-${unique("tag").removePrefix("tag-")}/setup"
+        val movingTag = technology("package", "GitHub Actions", name, "")
+
+        val matches = matching.matchTechnologies(listOf(movingTag))
+
+        assertEquals(emptyList(), matches)
+        assertTrue(requestsTo("POST", "/osv/v1/querybatch").none { name in it.body })
+        assertEquals(null, lastCheckedAt(movingTag))
+    }
 }

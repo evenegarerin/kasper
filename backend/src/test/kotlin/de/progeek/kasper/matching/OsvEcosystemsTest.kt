@@ -89,4 +89,48 @@ class OsvEcosystemsTest {
         assertEquals(emptyList(), OsvEcosystems.storedNamesQueriedAs("SwiftURL", "github.com/apple/swift-nio"))
         assertEquals(listOf("github.com/sparkle-project/sparkle"), OsvEcosystems.storedNamesQueriedAs("SwiftURL", "github.com/sparkle-project/Sparkle"))
     }
+
+    @Test
+    fun `GitHub Actions are matched under the OSV ecosystem name with a space`() {
+        assertEquals("GitHub Actions", OsvEcosystems.GITHUB_ACTIONS)
+        assertTrue("GitHub Actions" in OsvEcosystems.ALL)
+        assertFalse("github-actions" in OsvEcosystems.ALL)
+        assertFalse("githubactions" in OsvEcosystems.ALL)
+        assertFalse("GitHubActions" in OsvEcosystems.ALL)
+        assertEquals(OsvNameFolding.LOWERCASE, OsvEcosystems.nameFolding("GitHub Actions"))
+    }
+
+    @Test
+    fun `GitHub Actions are queried in lowercase unless OSV files them under another casing`() {
+        assertEquals("tj-actions/changed-files", OsvEcosystems.queryName("GitHub Actions", "tj-actions/changed-files"))
+        assertEquals("actions/download-artifact", OsvEcosystems.queryName("GitHub Actions", "Actions/Download-Artifact"))
+        assertEquals("reviewdog/action-setup", OsvEcosystems.queryName("GitHub Actions", "reviewdog/action-setup"))
+        assertEquals("Azure/setup-kubectl", OsvEcosystems.queryName("GitHub Actions", "azure/setup-kubectl"))
+        assertEquals("SonarSource/sonarqube-scan-action", OsvEcosystems.queryName("GitHub Actions", "sonarsource/sonarqube-scan-action"))
+        assertEquals("SHAdd0WTAka/Zen-Ai-Pentest", OsvEcosystems.queryName("GitHub Actions", "shadd0wtaka/zen-ai-pentest"))
+        assertTrue(OsvEcosystems.sameName("GitHub Actions", "Azure/setup-kubectl", "azure/setup-kubectl"))
+        assertTrue(OsvEcosystems.sameName("GitHub Actions", "TJ-Actions/Changed-Files", "tj-actions/changed-files"))
+        assertFalse(OsvEcosystems.sameName("GitHub Actions", "tj-actions/changed-files", "tj-actions/branch-names"))
+        assertEquals(listOf("azure/setup-kubectl"), OsvEcosystems.storedNamesQueriedAs("GitHub Actions", "Azure/setup-kubectl"))
+    }
+
+    @Test
+    fun `GitHub Actions advisories filed under a sub-path or URL look up the owner and repository`() {
+        assertEquals(listOf("tj-actions/changed-files"), OsvEcosystems.storedNameCandidates("GitHub Actions", "tj-actions/changed-files"))
+        assertEquals(
+            listOf("super-linter/super-linter/slim", "super-linter/super-linter"),
+            OsvEcosystems.storedNameCandidates("GitHub Actions", "super-linter/super-linter/slim"),
+        )
+        assertEquals(
+            listOf("acme/workflows/.github/workflows/build.yml", "acme/workflows"),
+            OsvEcosystems.storedNameCandidates("GitHub Actions", "acme/workflows/.github/workflows/build.yml"),
+        )
+        assertEquals(
+            listOf("https://github.com/pytorch/pytorch/.github/actions/filter-test-configs", "pytorch/pytorch"),
+            OsvEcosystems.storedNameCandidates("GitHub Actions", "https://github.com/pytorch/pytorch/.github/actions/filter-test-configs"),
+        )
+        assertEquals(listOf("Azure/setup-kubectl", "azure/setup-kubectl"), OsvEcosystems.storedNameCandidates("GitHub Actions", "Azure/setup-kubectl"))
+        assertEquals(listOf("standalone"), OsvEcosystems.storedNameCandidates("GitHub Actions", "standalone"))
+        assertEquals(listOf("acme/lib/sub"), OsvEcosystems.storedNameCandidates("Packagist", "acme/lib/sub"))
+    }
 }

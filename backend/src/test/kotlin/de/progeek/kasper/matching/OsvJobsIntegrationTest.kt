@@ -207,6 +207,105 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
     }
 
     @Test
+    fun `GitHub Actions feed is read from the URL-encoded path and re-matches owner and repository names`() {
+        val ecosystem = "GitHub Actions"
+        val cursorName = "osv:GitHub Actions"
+        jdbc.sql("DELETE FROM job_cursor WHERE name = :n").param("n", cursorName).update()
+        val suffix = unique("g").removePrefix("g-")
+        val actionName = "acme-$suffix/changed-files"
+        val linterName = "acme-$suffix/linter"
+        val kubectlVersion = "3.$suffix"
+        val action = technology("package", ecosystem, actionName, "45.0.8")
+        val linter = technology("package", ecosystem, linterName, "7.0.0")
+        val kubectl = technology("package", ecosystem, "azure/setup-kubectl", kubectlVersion)
+        val movingTag = technology("package", ecosystem, actionName, "")
+        val unrelated = technology("package", ecosystem, "acme-$suffix/changed-files-extra", "45.0.8")
+        assertTrue(ecosystem in repository.findOsvEcosystemsInUse())
+
+        val feedPath = "/osv-feed/GitHub%20Actions/modified_id.csv"
+        fun serveActionsFeed(vararg lines: String) = stub.on("GET", feedPath) {
+            ExternalApiStub.Response(200, lines.joinToString("\n", postfix = "\n"), "text/csv")
+        }
+        serveActionsFeed("2026-11-01T10:00:00Z,GHSA-init-actions")
+        jobs.processFeed(ecosystem)
+        assertEquals("2026-11-01T10:00:00Z", cursor(cursorName))
+        assertTrue(requestsTo("GET", feedPath).isNotEmpty())
+
+        val actionId = "GHSA-${unique("actionfeed")}"
+        val linterId = "GHSA-${unique("linterfeed")}"
+        val kubectlId = "GHSA-${unique("kubectlfeed")}"
+        serveActionsFeed(
+            "2026-11-02T12:00:00Z,$kubectlId",
+            "2026-11-02T11:00:00Z,$linterId",
+            "2026-11-02T10:00:00Z,$actionId",
+            "2026-11-01T10:00:00Z,GHSA-init-actions",
+        )
+        serveVulns(
+            mapOf(
+                actionId to vulnJson(actionId, actionName, ecosystem = ecosystem),
+                linterId to vulnJson(linterId, "$linterName/slim", ecosystem = ecosystem),
+                kubectlId to vulnJson(kubectlId, "Azure/setup-kubectl", ecosystem = ecosystem),
+            ),
+        )
+        serveQueryBatch { pkg, version ->
+            when {
+                pkg == actionName && version == "45.0.8" -> listOf(actionId to "2026-11-02T10:00:00Z")
+                pkg == linterName && version == "7.0.0" -> listOf(linterId to "2026-11-02T11:00:00Z")
+                pkg == "Azure/setup-kubectl" && version == kubectlVersion -> listOf(kubectlId to "2026-11-02T12:00:00Z")
+                else -> emptyList()
+            }
+        }
+        jobs.processFeed(ecosystem)
+
+        assertEquals("2026-11-02T12:00:00Z", cursor(cursorName))
+        assertEquals(listOf(actionId), advisoryLinks(action))
+        assertEquals(listOf(linterId), advisoryLinks(linter))
+        assertEquals(listOf(kubectlId), advisoryLinks(kubectl))
+        assertEquals(emptyList(), advisoryLinks(movingTag))
+        assertEquals(null, lastCheckedAt(movingTag))
+        assertEquals(emptyList(), advisoryLinks(unrelated))
+        assertEquals(null, lastCheckedAt(unrelated))
+        assertEquals(emptyList(), requestsTo("GET", "/osv-feed/GitHub Actions/modified_id.csv"))
+        assertEquals(emptyList(), requestsTo("GET", "/osv-feed/GitHub+Actions/modified_id.csv"))
+    }
+
+    @Test
+    fun `GitHub Actions feed lookups ignore case and skip versionless actions`() {
+        val suffix = unique("k").removePrefix("k-")
+        val action = technology("package", "GitHub Actions", "acme-$suffix/setup-tool", "1.2.3")
+        val movingTag = technology("package", "GitHub Actions", "acme-$suffix/setup-tool", "")
+
+        assertEquals(listOf(action), repository.findMatchableIds("GitHub Actions", listOf("Acme-$suffix/Setup-Tool")))
+        assertEquals(listOf(action), repository.findMatchableIds("GitHub Actions", listOf("acme-$suffix/setup-tool/sub/path")))
+        assertEquals(listOf(action), repository.findMatchableIds("GitHub Actions", listOf("https://github.com/acme-$suffix/setup-tool/.github/workflows/ci.yml")))
+        assertEquals(emptyList(), repository.findMatchableIds("GitHub Actions", listOf("acme-$suffix/setup")))
+        assertEquals(emptyList(), repository.findMatchableIds("Packagist", listOf("acme-$suffix/setup-tool")))
+        assertTrue(movingTag !in repository.findMatchableIds("GitHub Actions", listOf("acme-$suffix/setup-tool")))
+    }
+
+    @Test
+    fun `recheck job re-matches stale GitHub Actions with a version and skips versionless ones`() {
+        val suffix = unique("v").removePrefix("v-")
+        val name = "acme-$suffix/stale-action"
+        val versioned = technology("package", "GitHub Actions", name, "2.0.0")
+        val movingTag = technology("package", "GitHub Actions", name, "")
+        val longAgo = Instant.parse("2000-01-01T00:00:00Z").atOffset(ZoneOffset.UTC)
+        jdbc.sql("UPDATE technology SET last_checked_at = :at WHERE id IN (:ids)").param("at", longAgo).param("ids", listOf(versioned, movingTag)).update()
+        val staleIds = repository.findStaleMatchableIds(Instant.now().minus(OsvJobs.RECHECK_AFTER), Int.MAX_VALUE)
+        assertTrue(versioned in staleIds)
+        assertTrue(movingTag !in staleIds)
+
+        val ghsa = "GHSA-${unique("staleaction")}"
+        serveQueryBatch { pkg, version -> if (pkg == name && version == "2.0.0") listOf(ghsa to "2026-05-01T00:00:00Z") else emptyList() }
+        serveVulns(mapOf(ghsa to vulnJson(ghsa, name, ecosystem = "GitHub Actions")))
+        jobs.recheckStaleTechnologies(OsvJobs.RECHECK_LIMIT)
+
+        assertEquals(listOf(ghsa), advisoryLinks(versioned))
+        assertEquals(emptyList(), advisoryLinks(movingTag))
+        assertEquals(longAgo.toInstant(), lastCheckedAt(movingTag)!!.toInstant())
+    }
+
+    @Test
     fun `recheck job re-matches technologies not checked for a week`() {
         val name = unique("stale")
         val stale = npm(name, "1.0.0")
@@ -298,6 +397,7 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
             "Packagist" to ("technology_ecosystem_lower_name_idx" to "(lower(name) = ANY"),
             "SwiftURL" to ("technology_ecosystem_lower_name_idx" to "(lower(name) = ANY"),
             "Pub" to ("technology_ecosystem_lower_name_idx" to "(lower(name) = ANY"),
+            "GitHub Actions" to ("technology_ecosystem_lower_name_idx" to "(lower(name) = ANY"),
             "PyPI" to ("technology_ecosystem_pep503_name_idx" to "(regexp_replace(lower(name)"),
             "npm" to ("technology_ecosystem_name_idx" to "(name = ANY"),
         )

@@ -13,9 +13,12 @@ import java.time.format.DateTimeParseException
 
 /** OSV package ecosystems Kasper matches. Ingest writes these exact names into `technology.ecosystem`. */
 object OsvEcosystems {
-    val ALL: Set<String> = setOf("npm", "Maven", "PyPI", "Go", "crates.io", "Packagist", "RubyGems", "NuGet", "SwiftURL", "Pub")
+    const val GITHUB_ACTIONS = "GitHub Actions"
+
+    val ALL: Set<String> = setOf("npm", "Maven", "PyPI", "Go", "crates.io", "Packagist", "RubyGems", "NuGet", "SwiftURL", "Pub", GITHUB_ACTIONS)
 
     private val PYPI_NAME_SEPARATORS = Regex("[-_.]+")
+    private val GITHUB_URL_PREFIX = Regex("^https?://github\\.com/", RegexOption.IGNORE_CASE)
 
     private val QUERY_NAME_ALIASES: Map<Pair<String, String>, String> = mapOf(
         ("Packagist" to "magento/product-community-edition") to "magento/community-edition",
@@ -23,13 +26,20 @@ object OsvEcosystems {
         ("SwiftURL" to "github.com/migueldeicaza/swiftterm") to "github.com/migueldeicaza/SwiftTerm",
         ("SwiftURL" to "github.com/sparkle-project/sparkle") to "github.com/sparkle-project/Sparkle",
         ("SwiftURL" to "github.com/weichsel/zipfoundation") to "github.com/weichsel/ZIPFoundation",
+        (GITHUB_ACTIONS to "azure/setup-kubectl") to "Azure/setup-kubectl",
+        (GITHUB_ACTIONS to "boldestdungeon/steam-workshop-deploy") to "BoldestDungeon/steam-workshop-deploy",
+        (GITHUB_ACTIONS to "ozi-project/publish") to "OZI-Project/publish",
+        (GITHUB_ACTIONS to "rageagainstthepixel/setup-steamcmd") to "RageAgainstThePixel/setup-steamcmd",
+        (GITHUB_ACTIONS to "shadd0wtaka/zen-ai-pentest") to "SHAdd0WTAka/Zen-Ai-Pentest",
+        (GITHUB_ACTIONS to "sonarsource/sonarqube-scan-action") to "SonarSource/sonarqube-scan-action",
+        (GITHUB_ACTIONS to "tiryoh/actions-mkdocs") to "Tiryoh/actions-mkdocs",
     )
 
-    private val LOWERCASE_QUERY_ECOSYSTEMS = setOf("Packagist", "Pub")
+    private val LOWERCASE_QUERY_ECOSYSTEMS = setOf("Packagist", "Pub", GITHUB_ACTIONS)
 
     fun nameFolding(ecosystem: String): OsvNameFolding = when (ecosystem) {
         "PyPI" -> OsvNameFolding.PEP_503
-        "Packagist", "NuGet", "SwiftURL", "Pub" -> OsvNameFolding.LOWERCASE
+        "Packagist", "NuGet", "SwiftURL", "Pub", GITHUB_ACTIONS -> OsvNameFolding.LOWERCASE
         else -> OsvNameFolding.EXACT
     }
 
@@ -49,6 +59,15 @@ object OsvEcosystems {
         val folded = foldName(ecosystem, osvName)
         return QUERY_NAME_ALIASES.filter { (stored, alias) -> stored.first == ecosystem && foldName(ecosystem, alias) == folded }
             .map { (stored, _) -> stored.second }
+    }
+
+    fun storedNameCandidates(ecosystem: String, osvName: String): List<String> =
+        (listOf(osvName) + storedNamesQueriedAs(ecosystem, osvName) + listOfNotNull(actionRepository(ecosystem, osvName))).distinct()
+
+    private fun actionRepository(ecosystem: String, osvName: String): String? {
+        if (ecosystem != GITHUB_ACTIONS) return null
+        val segments = osvName.replaceFirst(GITHUB_URL_PREFIX, "").split('/')
+        return if (segments.size >= 2 && segments[0].isNotEmpty() && segments[1].isNotEmpty()) "${segments[0]}/${segments[1]}" else null
     }
 
     fun sameName(ecosystem: String, left: String, right: String?): Boolean =
