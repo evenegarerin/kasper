@@ -16,10 +16,6 @@ const enc = (value: Id) => encodeURIComponent(String(value));
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
-/**
- * Fetches the released hook's URL and hash. A malformed answer is rejected like an error response,
- * because a snippet with a wrong hash would block every push.
- */
 export async function getHookInfo(signal?: AbortSignal): Promise<HookInfo> {
   const info = await request<HookInfo | undefined>('GET', '/api/hook', { signal });
   if (!info || typeof info.url !== 'string' || !info.url || typeof info.sha256 !== 'string' || !SHA256_HEX.test(info.sha256)) {

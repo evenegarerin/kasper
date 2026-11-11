@@ -1,7 +1,6 @@
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
-/** The Kasper mark: the favicon (lamp-yellow K on an ink tile) next to the name. */
 export function Wordmark({ size = 22 }: { size?: number }) {
   return (
     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 1 }}>

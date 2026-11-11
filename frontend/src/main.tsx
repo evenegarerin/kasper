@@ -8,12 +8,10 @@ import { createQueryClient } from './queryClient';
 import { routes } from './routes';
 
 async function bootstrap() {
-  // The literal DEV guard lets Rollup remove the dynamic import (and the MSW chunk) from production builds.
   if (import.meta.env.DEV && config.useMocks) {
     const { startMockWorker } = await import('./mocks/browser');
     await startMockWorker();
   }
-  // Prime the CSRF cookie. Failure is not fatal: writes retry it lazily.
   await refreshCsrf().catch(() => undefined);
 
   const queryClient = createQueryClient();

@@ -18,7 +18,6 @@ import { NotificationsSection } from './NotificationsSection';
 import { TokensSection } from './TokensSection';
 import { useTranslation } from 'react-i18next';
 
-/** Matches `scrollMarginTop` in SettingsSection: the sticky app header plus breathing room. */
 const SECTION_OFFSET = 84;
 
 const SECTIONS = [
@@ -28,7 +27,6 @@ const SECTIONS = [
 ] as const;
 const SECTION_IDS = SECTIONS.map((s) => s.id);
 
-/** In-page section links, shown as a sticky column next to the sections at lg+. The section in view is highlighted. */
 function SectionNav({ active }: { active?: string }) {
   const { t } = useTranslation();
   return (
@@ -62,7 +60,6 @@ export default function SettingsPage() {
   const { t } = useTranslation();
   const me = useMe();
   const navVisible = useMediaQuery((theme: Theme) => theme.breakpoints.up('lg'));
-  // The emails section mounts once /me has loaded, so observe again then.
   const active = useScrollSpy(SECTION_IDS, { offset: SECTION_OFFSET, enabled: navVisible, refreshKey: Boolean(me.data) });
   return (
     <Stack spacing={3}>

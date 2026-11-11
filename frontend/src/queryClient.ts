@@ -2,10 +2,6 @@ import { QueryCache, QueryClient } from '@tanstack/react-query';
 import { isApiError } from './api/client';
 import { queryKeys } from './api/queries';
 
-/**
- * A 401 on any query means the session ended; refetching `me` lets the protected layout
- * redirect to the login page.
- */
 export function createQueryClient(overrides: { retry?: boolean } = {}): QueryClient {
   const client: QueryClient = new QueryClient({
     queryCache: new QueryCache({

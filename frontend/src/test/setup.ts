@@ -4,10 +4,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 import { changeLanguage, DEFAULT_LANGUAGE } from '../i18n';
 import { resetMockBackend, server } from './server';
 
-// Lazy route chunks and MUI transitions make the first render of a page slower than the 1s default.
 configure({ asyncUtilTimeout: 5000 });
 
-// jsdom has no matchMedia; MUI's color scheme handling needs it.
 if (!window.matchMedia) {
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
@@ -33,7 +31,6 @@ function clearCookies() {
 
 beforeAll(() => {
   server.listen({ onUnhandledFrame: 'error' });
-  // Node's fetch rejects relative URLs; resolve them against the jsdom origin like a browser would.
   const interceptedFetch = globalThis.fetch;
   globalThis.fetch = (input, init) =>
     interceptedFetch(typeof input === 'string' && input.startsWith('/') ? new URL(input, window.location.origin) : input, init);

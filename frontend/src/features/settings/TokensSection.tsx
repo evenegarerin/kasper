@@ -39,7 +39,6 @@ import { SettingsSection } from './SettingsSection';
 import { visuallyHidden } from '../../components/a11y';
 import { useTranslation } from 'react-i18next';
 
-/** Two-step dialog: name the token, then show the secret exactly once. */
 export function CreateTokenDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -100,7 +99,6 @@ export function CreateTokenDialog({ open, onClose }: { open: boolean; onClose: (
                       wordBreak: 'break-all',
                       userSelect: 'all',
                       bgcolor: 'background.paper',
-                      // The lamp: a lit edge marks the one-time secret.
                       borderLeft: 3,
                       borderLeftColor: 'lamp.main',
                     }}

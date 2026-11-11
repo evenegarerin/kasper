@@ -8,25 +8,15 @@ import { BreakableText } from './BreakableText';
 
 export interface PageHeaderProps {
   title: string;
-  /** Short context label above the title, e.g. "Repository". Use sparingly, only when it adds context. */
   eyebrow?: ReactNode;
-  /**
-   * One sentence under the title. Unbreakable strings (URLs) wrap instead of overflowing; for URLs,
-   * pass `<BreakableUrl url={url} />` so the line breaks after slashes rather than mid-word.
-   */
   subtitle?: ReactNode;
-  /** Right-aligned actions (buttons). They never wrap their labels and drop below the title on narrow screens. */
   actions?: ReactNode;
-  /** Rendered above everything, e.g. an MUI `<Breadcrumbs>`. */
   breadcrumbs?: ReactNode;
-  /** A row under the subtitle for status and metadata (FindingSummary, branch select, last scan). */
   meta?: ReactNode;
-  /** Heading element. Default h1. */
   titleComponent?: 'h1' | 'h2';
   sx?: SxProps<Theme>;
 }
 
-/** Page title block for `/app/**`. Long titles truncate to one line and show the full text in a tooltip. */
 export function PageHeader({ title, eyebrow, subtitle, actions, breadcrumbs, meta, titleComponent = 'h1', sx }: PageHeaderProps) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [tooltipOpen, setTooltipOpen] = useState(false);
@@ -76,7 +66,6 @@ export function PageHeader({ title, eyebrow, subtitle, actions, breadcrumbs, met
   );
 }
 
-/** A URL with line-break opportunities after each `/`, so it wraps at path segments instead of mid-word. */
 export function BreakableUrl({ url }: { url: string }) {
   return <BreakableText text={url} breakAfter="/" />;
 }

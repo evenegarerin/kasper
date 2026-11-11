@@ -4,15 +4,12 @@ import { tokens } from '../theme/theme';
 import { ecosystemMark } from './ecosystems';
 
 export interface EcosystemBadgeProps {
-  /** Raw ecosystem from the API: npm, maven, pypi, go, cargo/crates.io, docker, nodejs, java, … */
   ecosystem: string;
   size?: 'sm' | 'md';
-  /** Show only the monogram (the label becomes its accessible name). */
   hideLabel?: boolean;
   sx?: SxProps<Theme>;
 }
 
-/** A small monogram square plus the ecosystem name. No brand logos. */
 export function EcosystemBadge({ ecosystem, size = 'sm', hideLabel = false, sx }: EcosystemBadgeProps) {
   const mark = ecosystemMark(ecosystem);
   const box = size === 'sm' ? 20 : 24;

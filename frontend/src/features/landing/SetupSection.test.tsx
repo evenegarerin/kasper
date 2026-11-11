@@ -50,7 +50,6 @@ describe('landing setup snippet', () => {
       expect(marker).toHaveAttribute('href', `#fn-hook-${n}`);
       expect(marker).toHaveAttribute('data-marker', String(n));
       expect(marker).toHaveTextContent(/^$/);
-      // The marker sits at the end of its line.
       expect(marker.previousSibling?.textContent).toBe(lines.find((l) => l.trimStart().startsWith(prefix)));
 
       const note = section.querySelector(`#fn-hook-${n}`);
@@ -84,7 +83,6 @@ describe('landing setup snippet', () => {
     const code = await within(section).findByLabelText('Code: .git/hooks/pre-push');
 
     const snippet = hookSnippet(MOCK_HOOK_INFO.url, MOCK_HOOK_INFO.sha256);
-    // What a manual selection of the block yields: markers carry no text content.
     expect(code.textContent).toBe(snippet);
 
     await user.click(within(section).getByRole('button', { name: 'Copy hook snippet' }));
@@ -119,7 +117,6 @@ describe('landing setup snippet', () => {
 
     const alert = await within(section).findByRole('alert');
     expect(alert).toHaveTextContent('The hook snippet isn’t available right now');
-    // Vitest runs in dev mode, so the hint for developers is shown.
     expect(alert).toHaveTextContent('just hook-release');
     expect(within(section).queryByRole('button', { name: 'Copy hook snippet' })).not.toBeInTheDocument();
     expect(within(section).queryByText('Pinned SHA-256')).not.toBeInTheDocument();

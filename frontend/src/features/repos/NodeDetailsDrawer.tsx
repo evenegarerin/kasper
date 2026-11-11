@@ -79,7 +79,6 @@ function AdvisoryCard({ advisory, index }: { advisory: Advisory; index: number }
         p: 2,
         pl: 2.5,
         overflow: 'hidden',
-        // Tone strip on the leading edge; the badge carries the label and icon.
         '&::before': { content: '""', position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, bgcolor: `tone.${tone}.solid` },
         ...enter(index),
       }}

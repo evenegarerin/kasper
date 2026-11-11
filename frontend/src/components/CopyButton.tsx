@@ -8,10 +8,8 @@ import { useTranslation } from 'react-i18next';
 
 interface CopyButtonProps {
   text: string;
-  /** Accessible name, e.g. "Copy token". */
   label?: string;
   variant?: 'icon' | 'button';
-  /** E.g. while the text to copy is still loading. */
   disabled?: boolean;
   colorScheme?: 'light' | 'dark';
 }
@@ -55,7 +53,6 @@ export function CopyButton({ text, label: labelProp, variant = 'icon', disabled 
     );
   }
   if (disabled) {
-    // A disabled button fires no events, so it gets no tooltip.
     return (
       <IconButton aria-label={label} disabled size="small" color="inherit">
         <ContentCopyIcon fontSize="small" />

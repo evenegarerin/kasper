@@ -10,11 +10,6 @@ import type {
   TechnologyNode,
 } from '../api/types';
 
-/**
- * Realistic mock data. Advisory ids and EOL dates refer to real, public advisories and
- * lifecycle dates so the screens look like what the backend will return.
- */
-
 export interface MockUser {
   id: number;
   email: string;
@@ -115,9 +110,7 @@ const adv = (id: string, severity: Advisory['severity'], summary: string, source
 const eol = (product: string, cycle: string, eolDate: string | null, isEol: boolean): EolInfo => ({ product, cycle, eolDate, isEol });
 
 interface Variant {
-  /** Older checkout: older, vulnerable versions. */
   legacy?: boolean;
-  /** Feature branch with an extra dependency. */
   feature?: boolean;
 }
 
@@ -222,7 +215,6 @@ function storefrontGraph(startId: number, v: Variant) {
   g.edge('postcss', 'nanoid');
   g.edge('axios', 'follow-redirects');
   g.edge('eslint-plugin-import', 'eslint-module-utils', 'debug', 'semver');
-  // eslint-module-utils and debug really do depend on each other in some lockfiles: a cycle.
   g.edge('eslint-module-utils', 'debug');
   g.edge('debug', 'ms', 'eslint-module-utils');
   g.edge('ms', 'debug');

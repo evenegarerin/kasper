@@ -5,9 +5,7 @@ import { CSRF_COOKIE, CSRF_HEADER, readCookie } from '../api/client';
 import { createSeedState, type MockState, type MockUser } from './seed';
 
 export interface MockOptions {
-  /** Artificial latency in ms so loading states are visible in the browser. */
   latency?: number;
-  /** Called after every state change, e.g. to persist to localStorage. */
   onChange?: (state: MockState) => void;
 }
 
@@ -20,7 +18,6 @@ const error = (status: number, code: string, message?: string) =>
 
 const noContent = () => new HttpResponse(null, { status: 204 });
 
-/** Fake hook release served by `GET /api/hook`; the hash is fixed, not computed from a real script. */
 export const MOCK_HOOK_INFO = {
   version: 'v1',
   url: 'http://localhost:5173/hook/v1/script.sh',
@@ -29,11 +26,6 @@ export const MOCK_HOOK_INFO = {
 
 const randomToken = (prefix: string) => `${prefix}${crypto.randomUUID().replace(/-/g, '')}`;
 
-/**
- * Builds the MSW handlers on top of a mutable in-memory state. The handlers emulate the
- * real backend: cookie session (simulated by `sessionUserId`), Spring-style CSRF checks
- * (header must match the `XSRF-TOKEN` cookie), and the documented status codes.
- */
 export function createHandlers(holder: MockServerState = { state: createSeedState() }, options: MockOptions = {}) {
   const { latency = 0, onChange } = options;
   const db = () => holder.state;
@@ -43,7 +35,6 @@ export function createHandlers(holder: MockServerState = { state: createSeedStat
 
   type Resolver = HttpResponseResolver<Record<string, string>, never>;
 
-  /** Wraps a resolver with latency, CSRF validation for writes, and optionally auth. */
   const route = (resolver: (args: Parameters<Resolver>[0], user: MockUser) => ReturnType<Resolver>, needsAuth = true): Resolver =>
     async (args) => {
       if (latency > 0) await delay(latency);
@@ -92,7 +83,6 @@ export function createHandlers(holder: MockServerState = { state: createSeedStat
     http.get('/api/csrf', async () => {
       if (latency > 0) await delay(latency / 2);
       const token = randomToken('csrf-');
-      // Handlers run in the page (browser worker) or jsdom (tests), so the cookie can be set directly.
       if (typeof document !== 'undefined') document.cookie = `${CSRF_COOKIE}=${token}; path=/; SameSite=Lax`;
       return new HttpResponse(null, { status: 204, headers: { 'Set-Cookie': `${CSRF_COOKIE}=${token}; Path=/` } });
     }),

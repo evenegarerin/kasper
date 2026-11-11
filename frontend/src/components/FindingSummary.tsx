@@ -9,19 +9,11 @@ import { useTranslation } from 'react-i18next';
 
 export interface FindingSummaryProps {
   findings: FindingCounts;
-  /**
-   * Highest advisory severity, when known (repo/branch summaries don't carry it). Colors the
-   * vulnerable badge and adds "highest critical" for screen readers; defaults to the critical tone.
-   */
   highestSeverity?: string | null;
   size?: BadgeSize;
   sx?: SxProps<Theme>;
 }
 
-/**
- * Vulnerable and end-of-life counts as compact badges. Zero findings shows an explicit
- * "No findings" badge. Vulnerable comes first: it's the more urgent finding.
- */
 export function FindingSummary({ findings, highestSeverity, size = 'sm', sx }: FindingSummaryProps) {
   const { t } = useTranslation();
   if (findings.vulnerable === 0 && findings.eol === 0) {

@@ -11,7 +11,6 @@ interface SectionIntroProps {
   align?: 'left' | 'center';
 }
 
-/** Eyebrow + display2 heading + lead paragraph, shared by the landing sections. */
 export function SectionIntro({ id, eyebrow, title, lead, maxWidth = 680, align = 'left' }: SectionIntroProps) {
   return (
     <Box sx={{ maxWidth, mx: align === 'center' ? 'auto' : 0, textAlign: align, mb: { xs: 5, md: 7 } }}>

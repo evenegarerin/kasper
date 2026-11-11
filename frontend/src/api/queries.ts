@@ -13,11 +13,6 @@ export const queryKeys = {
   hook: ['hook'] as const,
 };
 
-/**
- * The released hook for the setup snippet. It only changes with a new release, so it stays fresh for
- * 15 minutes. HTTP errors (503 `hook_unavailable` before a release) are not retried; network
- * failures are retried once.
- */
 export function useHookInfo() {
   return useQuery({
     queryKey: queryKeys.hook,
@@ -99,7 +94,6 @@ export function useDeleteRepo() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: Id) => reposApi.remove(id),
-    // The detail query is left to expire on its own so the open page doesn't refetch into a 404 before navigating away.
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.repos, exact: true }),
   });
 }

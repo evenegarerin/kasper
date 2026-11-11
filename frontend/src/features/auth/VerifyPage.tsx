@@ -15,10 +15,6 @@ import { errorMessage } from '../../components/errors';
 import { AuthLayout } from './AuthLayout';
 import { useTranslation } from 'react-i18next';
 
-/**
- * Verifies the token from the email link on mount. A query (not an effect + mutation) is
- * used so React Strict Mode and re-renders never send the one-time token twice.
- */
 export function VerifyPage() {
   const { t } = useTranslation();
   const [params] = useSearchParams();

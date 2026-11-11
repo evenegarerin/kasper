@@ -32,7 +32,6 @@ export function LoginPage() {
   const login = useMutation({
     mutationFn: () => authApi.login(email.trim(), password),
     onSuccess: async (user) => {
-      // Spring rotates the CSRF token on authentication.
       await refreshCsrf().catch(() => undefined);
       queryClient.setQueryData(queryKeys.me, user);
       navigate(safeRedirect((location.state as { from?: unknown } | null)?.from), { replace: true });
@@ -99,7 +98,6 @@ export function LoginPage() {
             {t('auth.login.register')}
           </Link>
         </Typography>
-        {/* Literal DEV guard so production builds drop the demo credentials. */}
         {import.meta.env.DEV && config.useMocks ? (
           <Alert severity="warning" variant="outlined">
             <Trans

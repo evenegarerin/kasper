@@ -75,7 +75,6 @@ function StepBody({ step }: { step: StepKey }) {
   }
 }
 
-/** A footnote under the hash block, referenced by a superscript marker in the snippet. */
 function SnippetNote({ n, children }: { n: number; children: ReactNode }) {
   return (
     <Box component="li" id={`fn-hook-${n}`} sx={{ display: 'flex', gap: 1, alignItems: 'baseline', scrollMarginTop: HEADER_HEIGHT + 24 }}>
@@ -103,7 +102,6 @@ function SnippetNote({ n, children }: { n: number; children: ReactNode }) {
   );
 }
 
-/** Footnote markers after the snippet's `url=` and `expected_hash=` lines, linking to the notes. */
 function snippetMarkers(code: string, t: TFunction): Record<number, ReactNode> {
   const lines = code.split('\n');
   const markers: Record<number, ReactNode> = {};
@@ -130,13 +128,8 @@ function HookScriptLink({ url, children }: { url: string; children?: ReactNode }
   );
 }
 
-/** Line count of {@link hookSnippet}, so the loading placeholder has the same height. */
 const SNIPPET_LINES = 27;
 
-/**
- * The pre-push snippet with the released hook's URL and hash from `GET /api/hook`. Without a valid
- * release there is no snippet at all: copying one with a wrong hash would block every push.
- */
 function HookSnippet() {
   const { t } = useTranslation();
   const hook = useHookInfo();
@@ -205,7 +198,6 @@ function HookSnippet() {
             )}
           </Box>
         </Stack>
-        {/* Inset so the footnote numbers line up under the fingerprint icon in the hash block. */}
         <Box component="ol" aria-label={t('landing.setup.snippet.footnotes')} sx={{ listStyle: 'none', m: 0, p: 0, pl: '22px', pr: 2, display: 'grid', gap: 0.75 }}>
           <SnippetNote n={1}>
             {info ? (

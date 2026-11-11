@@ -13,26 +13,18 @@ import { neutralTile, type ToneName } from '../theme/theme';
 export type StatTone = 'neutral' | 'lamp' | ToneName;
 
 export interface StatDelta {
-  /** Visible text, e.g. "+2 since last scan". */
   label: string;
   trend: 'up' | 'down' | 'flat';
-  /** Whether the change is good news. Decides the color, not the arrow. Default neutral. */
   sentiment?: 'positive' | 'negative' | 'neutral';
 }
 
 export interface StatCardProps {
   label: string;
   value: ReactNode;
-  /** Small muted line under the value, e.g. "across 4 repositories". */
   hint?: ReactNode;
   delta?: StatDelta;
   icon?: ReactNode;
-  /** Colors the icon tile (and the value, for status tones). Default neutral. */
   tone?: StatTone;
-  /**
-   * `number` (default) for counts. `word` for short text values such as "Critical": the value
-   * shrinks on phones so it stays on one line in a two-column grid.
-   */
   valueKind?: 'number' | 'word';
   loading?: boolean;
   sx?: SxProps<Theme>;
@@ -46,10 +38,6 @@ function toneColors(tone: StatTone): { tile: SxProps<Theme>; value: string } {
 
 const DELTA_ICON = { up: TrendingUpIcon, down: TrendingDownIcon, flat: TrendingFlatIcon };
 
-/**
- * One number with its label. Use only for real counts from the API (no invented stats).
- * Status tones color the value too, but the label always says what it is.
- */
 export function StatCard({ label, value, hint, delta, icon, tone = 'neutral', valueKind = 'number', loading = false, sx }: StatCardProps) {
   const colors = toneColors(tone);
   const DeltaIcon = delta ? DELTA_ICON[delta.trend] : null;

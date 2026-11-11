@@ -9,12 +9,11 @@ function loadState(): MockState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return JSON.parse(raw) as MockState;
   } catch {
-    // Corrupt or unavailable storage: fall back to fresh seed data.
+    return createSeedState();
   }
   return createSeedState();
 }
 
-/** Starts the MSW browser worker. State survives reloads via localStorage. */
 export async function startMockWorker(): Promise<void> {
   const holder = { state: loadState() };
   const worker = setupWorker(

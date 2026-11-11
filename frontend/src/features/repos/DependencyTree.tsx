@@ -83,7 +83,6 @@ export function DependencyTree({ graph, selectedNodeId, onSelect }: DependencyTr
   const [expanded, setExpanded] = useState<string[]>(() => collectKeys(roots, 1));
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
-  // Keep the highlighted item in sync when the selection comes from elsewhere (e.g. the URL).
   const effectiveSelected = selectedKey !== null && keyToNode.get(selectedKey) === selectedNodeId ? selectedKey : null;
 
   if (roots.length === 0) {

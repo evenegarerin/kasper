@@ -103,7 +103,6 @@ function Hero() {
       }}
     >
       <Box aria-hidden="true" sx={(t) => ({ position: 'absolute', inset: 0, pointerEvents: 'none', ...gridBackdrop(t) })} />
-      {/* The lamp: a soft warm glow behind the watch log. */}
       <Box
         aria-hidden="true"
         sx={{

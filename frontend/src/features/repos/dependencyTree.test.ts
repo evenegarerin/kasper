@@ -14,7 +14,6 @@ const node = (id: number, name: string, direct = false, kind = 'package'): Techn
   eol: null,
 });
 
-/** Compact rendering: name, with markers for cycle/repeat, and children in brackets. */
 function shape(items: DependencyTreeItem[], names: Map<number, string>): string[] {
   return items.map((i) => {
     const label = names.get(i.nodeId)! + (i.ref === 'cycle' ? '(cycle)' : i.ref === 'repeat' ? '(repeat)' : '');
@@ -36,7 +35,6 @@ describe('buildDependencyTree', () => {
         [1, 4],
       ],
     );
-    // direct-with-parent is a root because it is direct, and expanded only once.
     expect(s).toEqual(['app-dep[child,direct-with-parent(repeat)]', 'direct-with-parent', 'orphan']);
   });
 

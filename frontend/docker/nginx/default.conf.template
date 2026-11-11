@@ -1,29 +1,14 @@
-# Kasper frontend: serves the SPA and reverse-proxies /api/ and /hook/ to the backend.
-#
-# This is an nginx-image template: at container start, /docker-entrypoint.d/20-envsubst-on-templates.sh
-# renders it to /etc/nginx/conf.d/default.conf. Only ${BACKEND_URL} and ${TRUSTED_PROXY_CIDR} are
-# substituted (NGINX_ENVSUBST_FILTER in the Dockerfile), so nginx's own $variables are left alone.
-#
-# TLS terminates upstream (load balancer / ingress). This container speaks plain HTTP on 8080.
-# Forwarded headers (X-Forwarded-For, X-Forwarded-Proto) are honoured only when the direct peer is
-# inside TRUSTED_PROXY_CIDR (default 127.0.0.1/32: effectively no upstream is trusted). Otherwise a
-# client could spoof its IP and bypass the backend's per-IP rate limits.
-
-# 1 when the direct TCP peer (before realip rewrote $remote_addr) is the trusted TLS terminator.
 geo $realip_remote_addr $kasper_from_trusted_proxy {
     default               0;
     ${TRUSTED_PROXY_CIDR} 1;
 }
 
-# Protocol of the original client request: the trusted upstream's X-Forwarded-Proto, else our own
-# scheme. Anything other than http/https from the upstream is ignored as well.
 map "$kasper_from_trusted_proxy:$http_x_forwarded_proto" $kasper_forwarded_proto {
     default   $scheme;
     "1:https" https;
     "1:http"  http;
 }
 
-# HSTS follows the same trusted result, so a client can't trigger it with a spoofed header.
 map $kasper_forwarded_proto $kasper_hsts {
     https   "max-age=31536000; includeSubDomains";
     default "";
@@ -35,59 +20,48 @@ server {
 
     server_tokens off;
 
-    # Real client IP: taken from X-Forwarded-For only if the peer is the trusted upstream; with
-    # real_ip_recursive the right-most untrusted address wins, so client-supplied values are ignored.
     set_real_ip_from ${TRUSTED_PROXY_CIDR};
     real_ip_header X-Forwarded-For;
     real_ip_recursive on;
-    client_max_body_size 6m;  # scan uploads (POST /api/v1/scans) are up to 5 MB
+    client_max_body_size 6m;
 
     root /usr/share/nginx/html;
     index index.html;
 
-    # Compression for our own static files only. Proxied locations turn it off explicitly.
     gzip on;
     gzip_vary on;
     gzip_min_length 1024;
     gzip_types text/css application/javascript image/svg+xml application/json;
 
-    # Liveness probe for HEALTHCHECK / orchestrators. Never proxied.
     location = /healthz {
         access_log off;
         default_type text/plain;
         return 200 "ok\n";
     }
 
-    # Backend API. Cookies (session, XSRF-TOKEN) and headers (X-XSRF-TOKEN) pass through unchanged.
     location /api/ {
-        # No compression of responses that may carry secrets next to reflected input (BREACH).
         gzip off;
         include /etc/nginx/kasper/proxy.conf;
         proxy_pass ${BACKEND_URL};
     }
 
-    # Pre-push hook scripts. Users pin their SHA-256, so bodies must reach the client byte for byte:
-    # no gzip, no sub_filter, and the backend's Cache-Control is passed through untouched.
     location /hook/ {
         gzip off;
         include /etc/nginx/kasper/proxy.conf;
         proxy_pass ${BACKEND_URL};
     }
 
-    # Content-hashed build output: cache forever. Missing files are a 404, never the SPA shell.
     location /assets/ {
         try_files $uri =404;
         include /etc/nginx/kasper/security-headers.conf;
         add_header Cache-Control "public, max-age=31536000, immutable" always;
     }
 
-    # The SPA shell must always be revalidated so new deployments are picked up.
     location = /index.html {
         include /etc/nginx/kasper/security-headers.conf;
         add_header Cache-Control "no-cache" always;
     }
 
-    # Other static files (favicon) and the SPA fallback: unknown paths are client-side routes.
     location / {
         try_files $uri /index.html;
         include /etc/nginx/kasper/security-headers.conf;

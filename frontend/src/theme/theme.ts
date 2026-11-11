@@ -4,11 +4,6 @@ import type { CSSProperties } from 'react';
 import { deDE, enUS } from '@mui/material/locale';
 import { createTheme, type Theme } from '@mui/material/styles';
 
-/**
- * Kasper design tokens. See DESIGN.md for the reasoning.
- * Ink navy carries text and primary actions in light mode; "lamp" yellow is the signature
- * accent (the watchman's lamp) and becomes the primary action color in dark mode.
- */
 export const tokens = {
   ink: '#0E1726',
   inkSoft: '#1C2840',
@@ -38,18 +33,10 @@ export const fonts = {
   mono: '"JetBrains Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace',
 };
 
-/** Radius scale tied to hierarchy: controls < panels < overlays. Badges use `sm`. */
 export const radius = { sm: 4, md: 6, lg: 10, xl: 14 } as const;
 
-/** Content width of the logged-in app; the header aligns to the same column. */
 export const PAGE_MAX_WIDTH = 1360;
 
-/**
- * Status tones. Severity levels plus end of life, "ok" (no findings) and "unrated".
- * `fg` is text/icon color, `bg` the soft badge fill, `border` the soft badge outline,
- * `solid`/`onSolid` the filled treatment (used for critical only, to add a non-color cue).
- * Every `fg` reaches at least 5.4:1 on `bg`, surface and paper in both schemes.
- */
 export type ToneName = 'critical' | 'high' | 'moderate' | 'low' | 'eol' | 'ok' | 'unrated';
 
 export interface ToneColors {
@@ -82,13 +69,8 @@ const darkTones: ToneSet = {
   unrated: { fg: '#B4BDCB', bg: '#1E293B', border: '#334158', solid: '#B4BDCB', onSolid: tokens.night },
 };
 
-/** Raw tone values, for the rare non-`sx` context. Prefer `sx={{ color: 'tone.critical.fg' }}`. */
 export const toneTokens = { light: lightTones, dark: darkTones } as const;
 
-/**
- * Elevation, tinted toward ink in light mode and plain black (stronger) in dark mode.
- * 1: resting panels; 2: hover / sticky header; 3: menus, popovers; 4: dialogs, drawers.
- */
 const lightElevation = {
   1: '0 1px 2px rgb(14 23 38 / 0.05), 0 1px 1px rgb(14 23 38 / 0.03)',
   2: '0 2px 4px -1px rgb(14 23 38 / 0.06), 0 6px 16px -4px rgb(14 23 38 / 0.10)',
@@ -102,10 +84,8 @@ const darkElevation = {
   4: '0 30px 60px -16px rgb(0 0 0 / 0.75), 0 4px 12px rgb(0 0 0 / 0.40)',
 };
 
-/** CSS var for an elevation level; works in both color schemes. Same as `boxShadow: 1..4` mapping below. */
 export const elevation = (level: 1 | 2 | 3 | 4) => `var(--mui-palette-elevation-${level})`;
 
-/** MUI's 25 shadow slots collapse onto the 4 levels (Menu uses 8, Drawer 16, Dialog 24). */
 const shadows = Array.from({ length: 25 }, (_v, i) => {
   if (i === 0) return 'none';
   if (i === 1) return elevation(1);
@@ -315,7 +295,6 @@ function buildTheme(...locales: object[]) {
         styleOverrides: {
           body: { fontFeatureSettings: '"ss01"', textRendering: 'optimizeLegibility' },
           '::selection': { backgroundColor: tokens.lamp, color: tokens.ink },
-          // Honor reduced motion for every MUI transition and keyframe animation.
           [reducedMotion]: {
             '*, *::before, *::after': {
               animationDuration: '0.01ms !important',
@@ -622,9 +601,6 @@ function buildTheme(...locales: object[]) {
       MuiBreadcrumbs: {
         styleOverrides: { root: { fontSize: '0.875rem' }, separator: { marginInline: 6 } },
       },
-      // In-text links share the ink color with body text in light mode, so they are always underlined
-      // (MUI draws the line at 40% of the link color, full color on hover). Navigation and chrome
-      // links (header nav, footer, breadcrumbs, table rows) opt out with `underline="hover"`.
       MuiLink: {
         defaultProps: { underline: 'always' },
         styleOverrides: {

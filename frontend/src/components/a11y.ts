@@ -1,4 +1,3 @@
-/** Hides content visually while keeping it for screen readers. Note: in `sx`, `width: 1` means 100%, hence explicit px. */
 export const visuallyHidden = {
   position: 'absolute',
   width: '1px',

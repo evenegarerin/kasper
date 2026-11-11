@@ -7,13 +7,10 @@ import { kindLabel } from '../features/repos/technology';
 import { useTranslation } from 'react-i18next';
 
 export interface KindIconProps extends Omit<SvgIconProps, 'titleAccess'> {
-  /** Technology kind: package | container-image | runtime, or any unknown string. */
   kind: string;
-  /** When true, the icon is announced as the kind ("Container image"); otherwise it's decorative. */
   labelled?: boolean;
 }
 
-/** Package = box, container image = cube, runtime = chip, unknown = shapes. */
 export function KindIcon({ kind, labelled = false, ...props }: KindIconProps) {
   useTranslation();
   const a11y = labelled ? { titleAccess: kindLabel(kind) } : { 'aria-hidden': true as const };

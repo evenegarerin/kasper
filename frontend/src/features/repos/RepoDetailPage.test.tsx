@@ -13,7 +13,6 @@ async function branchSelect() {
 describe('repo detail', () => {
   it('selects the default branch by name when no branch is in the URL', async () => {
     renderApp('/app/repos/2');
-    // storefront-web lists "develop" (its default) first only by coincidence; checkout-service tests ordering below.
     expect(await branchSelect()).toHaveTextContent('develop');
   });
 

@@ -4,25 +4,15 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { neutralTile, radius, type ToneName } from '../theme/theme';
 
 export interface IconTileProps {
-  /** One icon, usually an MUI SvgIcon. */
   children: ReactNode;
-  /** Edge length in px. Default 40. */
   size?: number;
-  /** Icon size in px. Default about 55% of `size`. */
   iconSize?: number;
-  /** Status tone from `theme.palette.tone`. Omit for the neutral tile (subtle surface, hairline border, secondary ink). */
   tone?: ToneName;
-  /** Fill the tile with the lamp color. Reserved for the one highlighted item in a set. */
   accent?: boolean;
-  /**
-   * Default true: the tile is hidden from assistive tech. Pass false when the icon carries its own
-   * label (e.g. `<KindIcon labelled />`).
-   */
   decorative?: boolean;
   sx?: SxProps<Theme>;
 }
 
-/** An icon in a rounded square. Used for row leading icons, step cards and status heroes. */
 export function IconTile({ children, size = 40, iconSize, tone, accent = false, decorative = true, sx }: IconTileProps) {
   return (
     <Box

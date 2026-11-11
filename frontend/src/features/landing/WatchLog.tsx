@@ -33,7 +33,6 @@ interface Entry {
   badges?: ReactNode;
 }
 
-/** An illustrative timeline for one example repository. Not real data. */
 function entries(t: TFunction): Entry[] {
   return [
     { key: 'push', day: t('landing.watchLog.day', { day: 0 }), title: 'git push origin main', detail: t('landing.watchLog.push.detail'), tone: 'push' },
@@ -77,10 +76,6 @@ const ICONS: Record<Entry['tone'], ReactNode> = {
   alert: <NotificationsActiveRoundedIcon />,
 };
 
-/**
- * The hero illustration: an always-dark panel. `data-mui-color-scheme="dark"` scopes the dark palette
- * to this subtree, so the severity badges and text tokens use their dark-surface values in both modes.
- */
 export function WatchLog() {
   const { t } = useTranslation();
   const timeline = entries(t);

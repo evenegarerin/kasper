@@ -26,7 +26,6 @@ const TONE_ICONS: Record<ToneName, (props: SvgIconProps) => ReactNode> = {
   unrated: (p) => <HelpOutlineRoundedIcon {...p} />,
 };
 
-/** The shape that goes with a tone: octagon, triangle, circle-!, circle-i, hourglass, check, question mark. */
 export function ToneIcon({ tone, ...props }: { tone: ToneName } & SvgIconProps) {
   return TONE_ICONS[tone]({ 'aria-hidden': true, ...props });
 }
@@ -38,24 +37,15 @@ const SIZES = {
 
 export interface ToneBadgeProps {
   tone: ToneName;
-  /** Visible text. Keep it a plain string so tests and screen readers find it. */
   label: ReactNode;
-  /** Defaults to the tone's icon; pass `false` to hide it or a node to replace it. */
   icon?: ReactNode | false;
   size?: BadgeSize;
-  /** soft = tinted fill (default), solid = filled, outline = border only. */
   emphasis?: BadgeEmphasis;
-  /** Optional trailing number, e.g. the advisory count. */
   count?: number;
-  /** Screen-reader text for the count, e.g. "3 advisories". Defaults to the number. */
   countLabel?: string;
   sx?: SxProps<Theme>;
 }
 
-/**
- * A compact status pill: icon + text + tone color, never color alone.
- * The base for SeverityBadge, EolBadge and FindingSummary; use it directly for other statuses.
- */
 export function ToneBadge({ tone, label, icon, size = 'sm', emphasis = 'soft', count, countLabel, sx }: ToneBadgeProps) {
   const s = SIZES[size];
   const palette = `tone.${tone}`;
@@ -71,7 +61,6 @@ export function ToneBadge({ tone, label, icon, size = 'sm', emphasis = 'soft', c
       component="span"
       sx={[
         {
-          // Contains the visually hidden count text so it can't escape scroll containers.
           position: 'relative',
           display: 'inline-flex',
           alignItems: 'center',

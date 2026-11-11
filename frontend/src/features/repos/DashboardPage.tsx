@@ -31,7 +31,6 @@ import { fonts } from '../../theme/theme';
 import { enter } from './motion';
 import { Trans, useTranslation } from 'react-i18next';
 
-/** Column layout shared by the list header and rows (md and up). Below md, rows stack. */
 const ROW_COLUMNS = {
   md: 'minmax(0, 2.6fr) minmax(0, 1.2fr) 104px 128px minmax(0, 1.7fr) 20px',
 } as const;
@@ -181,7 +180,6 @@ function RepoRow({ repo, index }: { repo: RepoSummary; index: number }) {
               overflow: 'hidden',
               textOverflow: 'ellipsis',
               whiteSpace: 'nowrap',
-              // Stretched link: the whole row is the click target, the link stays the only tab stop.
               '&::after': { content: '""', position: 'absolute', inset: 0, borderRadius: 'inherit' },
               '&:hover': { textDecoration: 'underline' },
               '&:focus-visible': { outline: 'none' },
@@ -196,7 +194,6 @@ function RepoRow({ repo, index }: { repo: RepoSummary; index: number }) {
         </Box>
       </Stack>
 
-      {/* Below md the three meta columns collapse into one wrapping row. */}
       <Stack
         direction="row"
         useFlexGap

@@ -42,7 +42,6 @@ interface TechnologyTableProps {
 
 const ROWS_PER_PAGE = [25, 50, 100];
 
-/** Hidden on phones; the version moves under the name there. */
 const hideXs = { display: { xs: 'none', sm: 'table-cell' } } as const;
 const hideBelowMd = { display: { xs: 'none', md: 'table-cell' } } as const;
 

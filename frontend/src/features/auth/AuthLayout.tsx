@@ -18,9 +18,7 @@ import { LanguageSwitcher } from '../../i18n/LanguageSwitcher';
 interface AuthLayoutProps {
   title: string;
   subtitle?: ReactNode;
-  /** Optional status icon above the title (e.g. a mail icon on "Check your inbox"). */
   icon?: ReactNode;
-  /** Tone of the status icon tile. Defaults to "unrated" (neutral). */
   iconTone?: ToneName;
   children: ReactNode;
 }
@@ -32,7 +30,6 @@ const panelGrid = {
   maskImage: 'radial-gradient(ellipse 80% 60% at 30% 55%, #000 25%, transparent 80%)',
 };
 
-/** Illustrative alert email; decorative, so hidden from assistive tech. */
 function SampleAlert() {
   const { t } = useTranslation();
   const row = (purl: string, detail: string, badge: ReactNode) => (
@@ -77,7 +74,6 @@ function SampleAlert() {
   );
 }
 
-/** Split layout: an ink brand panel with the promise, and the form in a card on the working side. */
 export function AuthLayout({ title, subtitle, icon, iconTone = 'unrated', children }: AuthLayoutProps) {
   const { t } = useTranslation();
   return (
@@ -143,7 +139,6 @@ export function AuthLayout({ title, subtitle, icon, iconTone = 'unrated', childr
         sx={(t) => ({
           position: 'relative',
           bgcolor: 'background.default',
-          // A faint grid behind the card on the working side, too; quieter than the brand panel.
           '&::before': {
             content: '""',
             display: { xs: 'none', md: 'block' },
@@ -184,7 +179,6 @@ export function AuthLayout({ title, subtitle, icon, iconTone = 'unrated', childr
               boxShadow: 2,
               position: 'relative',
               overflow: 'hidden',
-              // The lamp edge, as on the app header.
               '&::before': { content: '""', position: 'absolute', insetInline: 0, top: 0, height: 3, bgcolor: 'lamp.main' },
             }}
           >

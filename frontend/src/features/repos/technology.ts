@@ -2,7 +2,6 @@ import type { TechnologyNode } from '../../api/types';
 import { highestSeverity, severityRank } from '../../components/severity';
 import { i18n } from '../../i18n';
 
-// Severity helpers moved to components/severity; re-exported for existing callers.
 export { highestSeverity, severityRank };
 
 const KIND_KEYS = {

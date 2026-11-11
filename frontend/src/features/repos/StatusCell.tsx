@@ -6,10 +6,6 @@ import { EolBadge, SeverityBadge } from '../../components/SeverityBadge';
 import { highestSeverity, isEol, isVulnerable } from './technology';
 import { useTranslation } from 'react-i18next';
 
-/**
- * Findings for one technology: the highest advisory severity with the advisory count, and an
- * end-of-life badge. Clean rows stay quiet (muted text) so findings stand out in long tables.
- */
 export function TechnologyStatus({ node }: { node: TechnologyNode }) {
   const { t } = useTranslation();
   const vulnerable = isVulnerable(node);

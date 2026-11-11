@@ -6,13 +6,10 @@ import Stack from '@mui/material/Stack';
 export interface TableSkeletonProps {
   rows?: number;
   columns?: number;
-  /** Accessible name for the loading region, e.g. "Loading repositories". */
   label: string;
-  /** Render without the outlined surface (when already inside a SectionCard). */
   bare?: boolean;
 }
 
-/** Placeholder matching a table's header + rows, so content doesn't jump when it loads. */
 export function TableSkeleton({ rows = 5, columns = 4, label, bare = false }: TableSkeletonProps) {
   const widths = ['38%', '18%', '12%', '16%', '14%', '10%'];
   const body = (
@@ -46,12 +43,10 @@ export function TableSkeleton({ rows = 5, columns = 4, label, bare = false }: Ta
 
 export interface CardsSkeletonProps {
   count?: number;
-  /** stat = StatCard shape (default), section = taller SectionCard shape. */
   variant?: 'stat' | 'section';
   label: string;
 }
 
-/** Placeholder row of StatCards or SectionCards, laid out in the same responsive grid. */
 export function CardsSkeleton({ count = 3, variant = 'stat', label }: CardsSkeletonProps) {
   return (
     <Box

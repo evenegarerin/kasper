@@ -6,23 +6,16 @@ import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 export interface EmptyStateProps {
-  /** An icon (rendered on a lamp-lit tile) or a custom illustration node. */
   icon?: ReactNode;
   title: string;
-  /** Why it's empty and what happens next. */
   description?: ReactNode;
-  /** One primary action, optionally a quieter second one. */
   actions?: ReactNode;
-  /** card = own outlined surface (default); plain = no surface, for use inside a SectionCard or table. */
   variant?: 'card' | 'plain';
-  /** Heading level. Default h2. */
   titleComponent?: 'h2' | 'h3';
-  /** start = left aligned (default, matches page text); center for narrow slots. */
   align?: 'start' | 'center';
   sx?: SxProps<Theme>;
 }
 
-/** First-run, no-results and cleared-filter states: say why it's empty and offer the next step. */
 export function EmptyState({
   icon,
   title,
@@ -51,7 +44,6 @@ export function EmptyState({
             borderColor: 'divider',
             color: 'text.primary',
             '& svg': { fontSize: 26 },
-            // The lamp: a small lit dot at the tile's corner.
             '&::after': {
               content: '""',
               position: 'absolute',

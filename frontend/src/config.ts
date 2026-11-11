@@ -1,10 +1,7 @@
 export const config = {
-  // Mocks exist only in the dev server. `import.meta.env.DEV` is a build-time constant, so production
-  // builds fold this to `false` and drop the MSW chunk and mock-only UI entirely.
   useMocks: import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === 'true',
 } as const;
 
-/** The pre-push snippet shown on the landing page, for the hook URL and hash from `GET /api/hook`. */
 export function hookSnippet(url: string, hash: string): string {
   return `(
   url="${url}"

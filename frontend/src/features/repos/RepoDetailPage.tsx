@@ -163,7 +163,6 @@ function MetaItem({ icon, label, children, title }: { icon: ReactNode; label: st
   );
 }
 
-/** Branch picker, branch metadata and the branch-level destructive action, in one tidy bar. */
 function BranchBar({
   repo,
   branch,

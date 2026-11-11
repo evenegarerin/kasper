@@ -1,9 +1,3 @@
-/**
- * Types for the Kasper dashboard API. Field names mirror the JSON contract (camelCase,
- * ISO-8601 timestamps as strings).
- */
-
-/** Entity ids other than technology node ids are not typed by the contract; accept both. */
 export type Id = number | string;
 
 export interface ApiErrorBody {
@@ -11,11 +5,9 @@ export interface ApiErrorBody {
   message?: string;
 }
 
-/** `GET /api/hook`: the released pre-push hook the setup snippet pins. 503 `hook_unavailable` until it is released. */
 export interface HookInfo {
   version: string;
   url: string;
-  /** 64 lowercase hex characters. */
   sha256: string;
 }
 
@@ -59,7 +51,6 @@ export interface RepoSummary {
   id: Id;
   remoteUrl: string;
   displayName: string;
-  /** Branch name, not id. */
   defaultBranch: string | null;
   branchCount: number;
   lastScanAt: string | null;
@@ -83,7 +74,6 @@ export interface RepoDetail {
 }
 
 export type KnownTechnologyKind = 'package' | 'container-image' | 'runtime';
-/** Unknown kinds from newer backends are kept as plain strings and shown generically. */
 export type TechnologyKind = KnownTechnologyKind | (string & {});
 
 export type KnownSeverity = 'CRITICAL' | 'HIGH' | 'MODERATE' | 'LOW';

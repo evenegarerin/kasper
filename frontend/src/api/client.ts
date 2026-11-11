@@ -3,7 +3,6 @@ import type { ApiErrorBody } from './types';
 export const CSRF_COOKIE = 'XSRF-TOKEN';
 export const CSRF_HEADER = 'X-XSRF-TOKEN';
 
-/** Error codes the backend uses with 403 on purpose; any other 403 on a write is treated as a CSRF failure and retried once. */
 const NON_CSRF_FORBIDDEN_CODES = new Set(['email_not_verified']);
 
 export class ApiError extends Error {
@@ -33,10 +32,6 @@ export function readCookie(name: string): string | null {
 
 let csrfRequest: Promise<void> | null = null;
 
-/**
- * Asks the backend for a fresh CSRF cookie (`GET /api/csrf` → 204 + `XSRF-TOKEN` cookie).
- * Concurrent callers share one request.
- */
 export function refreshCsrf(): Promise<void> {
   csrfRequest ??= fetch('/api/csrf', { method: 'GET', credentials: 'include' })
     .then((res) => {
@@ -67,7 +62,6 @@ async function send(method: Method, path: string, options: RequestOptions): Prom
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (method !== 'GET') {
     if (readCookie(CSRF_COOKIE) === null) {
-      // Best effort: the request below still runs and reports the real error if this fails.
       await refreshCsrf().catch(() => undefined);
     }
     const token = readCookie(CSRF_COOKIE);
@@ -82,11 +76,6 @@ async function send(method: Method, path: string, options: RequestOptions): Prom
   });
 }
 
-/**
- * Performs a JSON request against the Kasper API. Writes carry the CSRF header; a 403 that
- * is not a known application error is assumed to be a stale CSRF token and retried once
- * after refreshing it. Non-2xx responses throw {@link ApiError}.
- */
 export async function request<T>(method: Method, path: string, options: RequestOptions = {}): Promise<T> {
   let res = await send(method, path, options);
   if (res.status === 403 && method !== 'GET') {

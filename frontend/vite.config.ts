@@ -1,15 +1,11 @@
-/// <reference types="vitest/config" />
 import { rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { defineConfig, type Plugin } from 'vite';
+import type { Plugin } from 'vite';
+import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 const backend = 'http://localhost:8080';
 
-/**
- * Vite copies everything in public/ into dist/, including the MSW service worker that only the dev
- * server needs. Remove it from production builds so no mock code ships.
- */
 function stripMockServiceWorker(): Plugin {
   let outDir = 'dist';
   return {
@@ -27,7 +23,6 @@ function stripMockServiceWorker(): Plugin {
 export default defineConfig({
   plugins: [react(), stripMockServiceWorker()],
   build: {
-    // Never inline assets as data: URIs, so the production CSP can stay at font-src/img-src 'self'.
     assetsInlineLimit: 0,
   },
   server: {

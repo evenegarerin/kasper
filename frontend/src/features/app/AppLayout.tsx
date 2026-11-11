@@ -33,7 +33,6 @@ import { ColorModeToggle } from '../../theme/ColorModeToggle';
 import { PAGE_MAX_WIDTH } from '../../theme/theme';
 
 const HEADER_HEIGHT = 60;
-/** Horizontal page padding; the header and main column share it so edges line up. */
 const PAGE_PX = { xs: 2, sm: 3, md: 4 } as const;
 
 interface NavItem {
@@ -78,7 +77,6 @@ function DesktopNav({ pathname }: { pathname: string }) {
               px: 1.5,
               '& .MuiButton-startIcon': { opacity: active ? 1 : 0.8 },
               '&:hover': { color: 'text.primary', bgcolor: 'action.hover' },
-              // Active indicator: a bar on the header's bottom edge, primary (ink / lamp).
               '&::after': {
                 content: '""',
                 position: 'absolute',
@@ -156,11 +154,7 @@ function UserMenu({ email }: { email: string }) {
 
   const logout = async () => {
     setPending(true);
-    try {
-      await authApi.logout();
-    } catch {
-      // Even if the server call fails, drop local state; the session cookie expires on its own.
-    }
+    await authApi.logout().catch(() => undefined);
     await refreshCsrf().catch(() => undefined);
     queryClient.clear();
     navigate('/', { replace: true });
@@ -240,7 +234,6 @@ function UserMenu({ email }: { email: string }) {
   );
 }
 
-/** Shell for the logged-in app. Redirects to /login when `GET /api/me` answers 401. */
 export function AppLayout() {
   const { t } = useTranslation();
   const me = useMe();
@@ -294,7 +287,6 @@ export function AppLayout() {
           borderColor: 'divider',
           bgcolor: 'rgb(var(--mui-palette-background-paperChannel) / 0.82)',
           backdropFilter: 'saturate(1.4) blur(12px)',
-          // The lamp: a thin lit edge along the top of the app.
           '&::before': {
             content: '""',
             position: 'absolute',

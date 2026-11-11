@@ -7,25 +7,16 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 export interface SectionCardProps {
   title: ReactNode;
-  /** One sentence on scope or behavior, under the title. */
   description?: ReactNode;
-  /** Right-aligned header slot, e.g. a "Create token" button. Wraps below the title on narrow screens. */
   action?: ReactNode;
-  /** Optional leading icon in the header. */
   icon?: ReactNode;
   children: ReactNode;
-  /** Remove body padding, for edge-to-edge tables and lists. */
   disablePadding?: boolean;
-  /** Heading level of the title. Default h2. */
   titleComponent?: 'h2' | 'h3';
   id?: string;
   sx?: SxProps<Theme>;
 }
 
-/**
- * A titled surface (a `<section>` labelled by its heading). Use it for page regions that are
- * a unit (settings sections, the technology list). Never nest one inside another.
- */
 export function SectionCard({
   title,
   description,

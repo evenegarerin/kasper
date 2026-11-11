@@ -1,9 +1,5 @@
 import { i18n } from '../i18n';
 
-/**
- * Ecosystem marks for EcosystemBadge: a monogram on a muted hue, never a brand logo.
- * Every hue carries white monogram text at 5.2:1 or better.
- */
 export interface EcosystemMark {
   label: string;
   monogram: string;
