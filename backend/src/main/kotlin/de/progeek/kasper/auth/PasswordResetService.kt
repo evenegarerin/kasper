@@ -46,6 +46,8 @@ class PasswordResetService(
         }
     }
 
+    fun deleteExpiredTokens(): Int = tokens.deleteExpired(clock.instant())
+
     companion object {
         val TOKEN_VALIDITY: Duration = Duration.ofHours(1)
     }

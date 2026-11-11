@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Positive
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.validation.annotation.Validated
 import java.nio.file.Path
+import java.time.Duration
 
 @Validated
 @ConfigurationProperties(prefix = "kasper")
@@ -23,6 +24,7 @@ data class KasperProperties(
     @field:Valid val osv: Osv,
     @field:Valid val eol: Eol,
     @field:Valid val jobs: Jobs,
+    @field:Valid val retention: Retention = Retention(),
 ) {
     fun link(pathAndQuery: String): String = baseUrl.trimEnd('/') + pathAndQuery
 
@@ -48,5 +50,18 @@ data class KasperProperties(
     data class Jobs(
         @field:NotBlank val dailyCron: String,
         @field:NotBlank val mailCron: String,
+        @field:NotBlank val retentionCron: String = "0 0 5 * * *",
     )
+
+    data class Retention(
+        val unverifiedAccounts: Duration = Duration.ofDays(7),
+        val notifications: Duration = Duration.ofDays(90),
+        val scans: Duration = Duration.ofDays(180),
+    ) {
+        init {
+            require(!unverifiedAccounts.isNegative && !unverifiedAccounts.isZero) { "kasper.retention.unverified-accounts must be positive" }
+            require(!notifications.isNegative && !notifications.isZero) { "kasper.retention.notifications must be positive" }
+            require(!scans.isNegative && !scans.isZero) { "kasper.retention.scans must be positive" }
+        }
+    }
 }

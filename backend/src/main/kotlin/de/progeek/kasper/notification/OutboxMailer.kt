@@ -59,6 +59,7 @@ class OutboxMailer(
             "vulnerability-alert",
             mapOf("groups" to groupAlerts(items), "count" to items.size),
             MailCategory.NOTIFICATION,
+            recipient.unsubscribeToken,
         )
     }
 
@@ -72,6 +73,7 @@ class OutboxMailer(
             "hook-update",
             mapOf("version" to payload.version),
             MailCategory.NOTIFICATION,
+            recipient.unsubscribeToken,
         )
     }
 
@@ -86,16 +88,16 @@ class OutboxMailer(
     private fun deliver(userId: Long, rows: List<OutboxRow>, send: (MailRecipient) -> Unit) {
         val ids = rows.map { it.id }
         try {
-            send(userService.findMailRecipient(userId))
+            send(userService.findNotificationRecipient(userId))
             notifications.markSent(ids, clock.instant())
         } catch (ex: NotFoundException) {
-            log.warn("Dropping notifications {}: user {} has no primary email", ids, userId)
-            notifications.markSent(ids, clock.instant())
+            rows.forEach { log.warn("Giving up on notification {} ({}): no primary email", it.id, it.kind) }
+            notifications.markFailed(ids, clock.instant())
         } catch (ex: Exception) {
             val attempts = notifications.recordFailedAttempt(ids)
             if (attempts >= MAX_ATTEMPTS) {
-                log.error("Giving up on notifications {} for user {} after {} failed attempts ({})", ids, userId, attempts, ex.javaClass.simpleName)
-                notifications.markSent(ids, clock.instant())
+                rows.forEach { log.warn("Giving up on notification {} ({}) after {} failed attempts", it.id, it.kind, attempts) }
+                notifications.markFailed(ids, clock.instant())
             } else {
                 val nextAttemptAt = clock.instant().plus(retryDelay(attempts))
                 notifications.scheduleRetry(ids, nextAttemptAt)

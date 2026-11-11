@@ -36,4 +36,9 @@ class PasswordResetTokenRepository(private val jdbc: JdbcClient) {
             .param("userId", userId)
             .update()
     }
+
+    fun deleteExpired(now: Instant): Int =
+        jdbc.sql("DELETE FROM password_reset_token WHERE expires_at <= :now")
+            .param("now", now.toDb())
+            .update()
 }

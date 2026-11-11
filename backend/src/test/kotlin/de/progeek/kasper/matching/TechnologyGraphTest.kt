@@ -106,10 +106,17 @@ abstract class TechnologyGraphTest : IntegrationTest() {
         transactionTemplate.executeWithoutResult { events.publishEvent(event) }
     }
 
-    protected data class StoredNotification(val id: Long, val kind: String, val payload: JsonNode, val sent: Boolean, val attempts: Int)
+    protected data class StoredNotification(
+        val id: Long,
+        val kind: String,
+        val payload: JsonNode,
+        val sent: Boolean,
+        val attempts: Int,
+        val failed: Boolean = false,
+    )
 
     protected fun notificationsOf(userId: Long): List<StoredNotification> =
-        jdbc.sql("SELECT id, kind, payload::text AS payload, sent_at, attempts FROM notification WHERE user_id = :u ORDER BY id")
+        jdbc.sql("SELECT id, kind, payload::text AS payload, sent_at, attempts, failed_at FROM notification WHERE user_id = :u ORDER BY id")
             .param("u", userId)
             .query { rs, _ ->
                 StoredNotification(
@@ -118,6 +125,7 @@ abstract class TechnologyGraphTest : IntegrationTest() {
                     payload = jsonMapper.readTree(rs.getString("payload")),
                     sent = rs.getObject("sent_at", OffsetDateTime::class.java) != null,
                     attempts = rs.getInt("attempts"),
+                    failed = rs.getObject("failed_at", OffsetDateTime::class.java) != null,
                 )
             }
             .list()

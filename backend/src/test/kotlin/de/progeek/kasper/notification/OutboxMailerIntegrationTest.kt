@@ -40,11 +40,15 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
     lateinit var properties: KasperProperties
 
     @Autowired
+    lateinit var notificationSettings: NotificationSettingsService
+
+    @Autowired
     lateinit var clock: Clock
 
     private fun hookVersionsFor(dir: Path, version: String) = HookVersionService(
         hookUpdateNotices,
         outbox,
+        notificationSettings,
         HookInfoService(properties.copy(hookDir = dir, hookVersion = version, hookSha256 = null)),
         transactionTemplate,
         clock,
@@ -151,11 +155,38 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
             mailer.sendPending()
             val row = notificationsOf(user.id).single()
             assertEquals(index + 2, row.attempts, "retried once its backoff of $delay has passed")
-            assertEquals(row.attempts >= OutboxMailer.MAX_ATTEMPTS, row.sent)
+            assertEquals(row.attempts >= OutboxMailer.MAX_ATTEMPTS, row.failed)
+            assertFalse(row.sent)
         }
         val row = notificationsOf(user.id).single()
         assertEquals(OutboxMailer.MAX_ATTEMPTS, row.attempts)
-        assertTrue(row.sent, "given up after the fifth failed attempt")
+        assertTrue(row.failed, "given up after the fifth failed attempt")
+        assertFalse(row.sent, "a given-up notification is failed, not sent")
+
+        testClock.advance(Duration.ofDays(1))
+        mailer.sendPending()
+        mailer.sendDailyWarnings()
+        assertEquals(OutboxMailer.MAX_ATTEMPTS, notificationsOf(user.id).single().attempts, "failed rows are never picked up again")
+    }
+
+    @Test
+    fun `notifications of a user without a primary email are marked failed, not sent`() {
+        val user = createUser()
+        outbox.enqueue(user.id, NotificationKind.ALERT, AlertPayload(listOf(vulnerabilityItem(1, 2, "acme/y", "GHSA-p"))))
+        outbox.enqueue(user.id, NotificationKind.HOOK_UPDATE, HookUpdatePayload(7))
+        jdbc.sql("UPDATE user_email SET is_primary = false WHERE user_id = :userId").param("userId", user.id).update()
+
+        mailer.sendPending()
+        mailer.sendDailyWarnings()
+
+        val rows = notificationsOf(user.id)
+        assertEquals(2, rows.size)
+        assertTrue(rows.all { it.failed && !it.sent }, rows.toString())
+        assertTrue(rows.all { it.attempts == 0 })
+
+        mailer.sendPending()
+        mailer.sendDailyWarnings()
+        assertTrue(mailSender.messagesTo(user.email).isEmpty())
     }
 
     @Test

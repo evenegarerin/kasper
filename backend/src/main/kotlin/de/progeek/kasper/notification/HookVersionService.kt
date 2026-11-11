@@ -13,6 +13,7 @@ import java.time.Clock
 class HookVersionService(
     private val notices: HookUpdateNoticeRepository,
     private val outbox: NotificationOutbox,
+    private val settings: NotificationSettingsService,
     private val hookInfo: HookInfoService,
     private val transactionTemplate: TransactionTemplate,
     private val clock: Clock,
@@ -40,8 +41,9 @@ class HookVersionService(
         val outdated = notices.findLatestScannerVersionPerUser()
             .filter { (_, version) -> isOlderThan(version, latest) }
             .map { it.first }
+        val unsubscribed = settings.usersWithGlobalOff(outdated)
         var notified = 0
-        outdated.forEach { userId ->
+        outdated.filterNot { it in unsubscribed }.forEach { userId ->
             val queued = transactionTemplate.execute {
                 val inserted = notices.insertIfAbsent(userId, latest, clock.instant())
                 if (inserted) outbox.enqueue(userId, NotificationKind.HOOK_UPDATE, HookUpdatePayload(latest))

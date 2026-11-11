@@ -37,4 +37,4 @@ enum class MailLanguage(val code: String, val locale: Locale) {
     }
 }
 
-data class MailRecipient(val email: String, val language: MailLanguage)
+data class MailRecipient(val email: String, val language: MailLanguage, val unsubscribeToken: String? = null)

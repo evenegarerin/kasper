@@ -88,3 +88,8 @@ kasper:
   jobs:
     daily-cron: "0 30 3 * * *"
     mail-cron: "0 * * * * *"
+    retention-cron: "0 0 5 * * *"
+  retention:
+    unverified-accounts: 7d
+    notifications: 90d
+    scans: 180d

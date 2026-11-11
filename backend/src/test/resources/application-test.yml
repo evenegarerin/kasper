@@ -10,3 +10,4 @@ kasper:
   jobs:
     daily-cron: "-"
     mail-cron: "-"
+    retention-cron: "-"

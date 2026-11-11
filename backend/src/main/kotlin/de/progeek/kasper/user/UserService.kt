@@ -4,6 +4,7 @@ import de.progeek.kasper.web.NotFoundException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
+import java.time.Instant
 
 @Service
 class UserService(
@@ -32,11 +33,26 @@ class UserService(
     @Transactional(readOnly = true)
     fun findMailLanguage(userId: Long): MailLanguage = users.findMailLanguage(userId) ?: MailLanguage.DEFAULT
 
-    @Transactional(readOnly = true)
-    fun findMailRecipient(userId: Long): MailRecipient {
+    @Transactional
+    fun findNotificationRecipient(userId: Long): MailRecipient {
         val email = users.findPrimaryEmail(userId) ?: throw NotFoundException("User not found")
-        return MailRecipient(email, findMailLanguage(userId))
+        val unsubscribeToken = users.ensureUnsubscribeToken(userId) ?: throw NotFoundException("User not found")
+        return MailRecipient(email, findMailLanguage(userId), unsubscribeToken)
     }
+
+    @Transactional(readOnly = true)
+    fun findUserIdByUnsubscribeToken(token: String): Long? =
+        token.trim().takeIf { it.isNotEmpty() }?.let { users.findUserIdByUnsubscribeToken(it) }
+
+    @Transactional
+    fun deleteUser(userId: Long) = users.deleteUser(userId)
+
+    @Transactional
+    fun deleteUnverifiedUsersCreatedBefore(cutoff: Instant): Int =
+        users.deleteUnverifiedUsersCreatedBefore(cutoff, clock.instant())
+
+    @Transactional
+    fun deleteExpiredVerificationTokens(): Int = users.deleteExpiredVerificationTokens(clock.instant())
 
     @Transactional
     fun updateMailLanguage(userId: Long, language: MailLanguage): UserResponse? {

@@ -55,6 +55,16 @@ class NotificationSettingsService(private val settings: NotificationSettingsRepo
         return get(userId)
     }
 
+    @Transactional
+    fun turnOffAll(userId: Long) {
+        settings.upsertDefault(userId, NotificationMode.OFF)
+        settings.deleteRepositoryOverrides(userId, NotificationMode.ON)
+    }
+
+    @Transactional(readOnly = true)
+    fun usersWithGlobalOff(userIds: Collection<Long>): Set<Long> =
+        settings.findUsersWithDefault(userIds, NotificationMode.OFF)
+
     @Transactional(readOnly = true)
     fun effectiveMode(userId: Long, repositoryId: Long): NotificationMode =
         settings.findEffective(userId, repositoryId) ?: NotificationMode.DEFAULT

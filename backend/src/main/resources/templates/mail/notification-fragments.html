@@ -10,6 +10,8 @@
         <td style="font-size:13px;line-height:20px;color:#616e7c;padding-top:24px;border-top:1px solid #e4e7eb;">
             <span th:text="#{mail.footer.reason}">You receive this email because you use Kasper to monitor your repositories.</span>
             <a th:href="${baseUrl + '/app/settings'}" th:text="#{mail.footer.preferences}" href="#" style="color:#3f51b5;">Change your notification preferences</a>.
+            <br th:if="${unsubscribeUrl != null}">
+            <a th:if="${unsubscribeUrl != null}" th:href="${unsubscribeUrl}" th:text="#{mail.footer.unsubscribe}" href="#" style="color:#3f51b5;">Unsubscribe from all notification emails</a>
         </td>
     </tr>
 </table>

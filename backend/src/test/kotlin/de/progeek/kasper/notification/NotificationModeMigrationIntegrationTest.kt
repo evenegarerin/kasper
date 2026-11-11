@@ -72,7 +72,7 @@ class NotificationModeMigrationIntegrationTest : IntegrationTest() {
 
         Flyway.configure().configuration(flyway.configuration).dataSource(dataSource).load().migrate()
 
-        assertEquals("204", latestVersion(db))
+        assertEquals("206", latestVersion(db))
         assertEquals("ON", db.sql("SELECT mode FROM notification_setting WHERE user_id = :u AND repository_id IS NULL").param("u", userId).query(String::class.java).single())
         assertEquals("OFF", db.sql("SELECT mode FROM notification_setting WHERE user_id = :u AND repository_id IS NULL").param("u", offUser).query(String::class.java).single())
         assertEquals(

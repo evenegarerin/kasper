@@ -30,11 +30,13 @@ class SecurityConfig {
         errorHandler: JsonSecurityErrorHandler,
     ): SecurityFilterChain {
         val scanIngest = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/v1/scans")
+        val unsubscribe = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/unsubscribe")
+        val oneClickUnsubscribe = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/unsubscribe/one-click")
 
         http
             .authorizeHttpRequests {
                 it
-                    .requestMatchers(scanIngest).permitAll()
+                    .requestMatchers(scanIngest, unsubscribe, oneClickUnsubscribe).permitAll()
                     .requestMatchers("/api/auth/**", "/api/csrf", "/api/hook", "/hook/**", "/error").permitAll()
                     .requestMatchers("/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
                     .requestMatchers("/api/**").authenticated()
@@ -42,7 +44,7 @@ class SecurityConfig {
             }
             .csrf {
                 it.spa()
-                it.ignoringRequestMatchers(scanIngest)
+                it.ignoringRequestMatchers(scanIngest, unsubscribe, oneClickUnsubscribe)
             }
             .addFilterAfter(CsrfCookieFilter(), BasicAuthenticationFilter::class.java)
             .securityContext { it.securityContextRepository(securityContextRepository) }

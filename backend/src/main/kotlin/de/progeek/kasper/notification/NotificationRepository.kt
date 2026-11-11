@@ -36,7 +36,7 @@ class NotificationRepository(private val jdbc: JdbcClient) {
         jdbc.sql(
             """
             SELECT id, user_id, kind, payload::text AS payload, attempts FROM notification
-            WHERE sent_at IS NULL AND kind IN (:kinds)
+            WHERE sent_at IS NULL AND failed_at IS NULL AND kind IN (:kinds)
               AND (next_attempt_at IS NULL OR next_attempt_at <= :now)
             ORDER BY created_at, id
             LIMIT :limit
@@ -52,7 +52,7 @@ class NotificationRepository(private val jdbc: JdbcClient) {
         jdbc.sql(
             """
             SELECT id, user_id, kind, payload::text AS payload, attempts FROM notification
-            WHERE sent_at IS NULL AND kind = :kind AND attempts > 0
+            WHERE sent_at IS NULL AND failed_at IS NULL AND kind = :kind AND attempts > 0
               AND (next_attempt_at IS NULL OR next_attempt_at <= :now)
             ORDER BY created_at, id
             LIMIT :limit
@@ -65,7 +65,7 @@ class NotificationRepository(private val jdbc: JdbcClient) {
             .list()
 
     fun findUsersWithFirstAttemptPending(kind: String): List<Long> =
-        jdbc.sql("SELECT DISTINCT user_id FROM notification WHERE sent_at IS NULL AND kind = :kind AND attempts = 0 ORDER BY user_id")
+        jdbc.sql("SELECT DISTINCT user_id FROM notification WHERE sent_at IS NULL AND failed_at IS NULL AND kind = :kind AND attempts = 0 ORDER BY user_id")
             .param("kind", kind)
             .query(Long::class.javaObjectType)
             .list()
@@ -75,7 +75,7 @@ class NotificationRepository(private val jdbc: JdbcClient) {
         jdbc.sql(
             """
             SELECT id, user_id, kind, payload::text AS payload, attempts FROM notification
-            WHERE sent_at IS NULL AND kind = :kind AND attempts = 0 AND user_id = :userId
+            WHERE sent_at IS NULL AND failed_at IS NULL AND kind = :kind AND attempts = 0 AND user_id = :userId
             ORDER BY created_at, id
             """,
         )
@@ -91,6 +91,30 @@ class NotificationRepository(private val jdbc: JdbcClient) {
             .param("ids", ids)
             .update()
     }
+
+    fun markFailed(ids: Collection<Long>, now: Instant) {
+        if (ids.isEmpty()) return
+        jdbc.sql("UPDATE notification SET failed_at = :now WHERE id IN (:ids) AND sent_at IS NULL AND failed_at IS NULL")
+            .param("now", now.toDb())
+            .param("ids", ids)
+            .update()
+    }
+
+    fun deletePending(userId: Long, kinds: Collection<String>): Int =
+        jdbc.sql("DELETE FROM notification WHERE user_id = :userId AND kind IN (:kinds) AND sent_at IS NULL AND failed_at IS NULL")
+            .param("userId", userId)
+            .param("kinds", kinds)
+            .update()
+
+    fun deleteFinishedBefore(cutoff: Instant): Int =
+        jdbc.sql(
+            """
+            DELETE FROM notification
+            WHERE (sent_at IS NOT NULL OR failed_at IS NOT NULL) AND coalesce(sent_at, failed_at) < :cutoff
+            """,
+        )
+            .param("cutoff", cutoff.toDb())
+            .update()
 
     fun recordFailedAttempt(ids: Collection<Long>): Int {
         if (ids.isEmpty()) return 0

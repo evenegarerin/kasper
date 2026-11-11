@@ -9,6 +9,7 @@ import org.springframework.mail.javamail.MimeMessageHelper
 import org.springframework.stereotype.Service
 import org.thymeleaf.ITemplateEngine
 import org.thymeleaf.context.Context
+import java.net.URLEncoder
 import java.util.Locale
 
 enum class MailCategory {
@@ -36,11 +37,20 @@ class MailService(
         template: String,
         model: Map<String, Any?>,
         category: MailCategory = MailCategory.TRANSACTIONAL,
+        unsubscribeToken: String? = null,
     ) {
         require(TEMPLATE_NAME.matches(template)) { "Invalid mail template name: $template" }
+        require(category != MailCategory.NOTIFICATION || !unsubscribeToken.isNullOrBlank()) {
+            "Notification mails need an unsubscribe token"
+        }
         try {
             val subject = messageSource.getMessage(subjectKey, subjectArgs.toTypedArray(), locale)
-            val variables = model + mapOf("baseUrl" to properties.baseUrl.trimEnd('/'), "fmt" to MailFormat(locale))
+            val encodedToken = unsubscribeToken?.let { URLEncoder.encode(it, Charsets.UTF_8) }
+            val variables = model + mapOf(
+                "baseUrl" to properties.baseUrl.trimEnd('/'),
+                "fmt" to MailFormat(locale),
+                "unsubscribeUrl" to encodedToken?.let { properties.link("$UNSUBSCRIBE_PAGE_PATH?token=$it") },
+            )
             val context = Context(locale, variables)
             val html = templateEngine.process("mail/$template", context)
             val message = mailSender.createMimeMessage()
@@ -52,7 +62,8 @@ class MailService(
                 setText(HtmlToText.convert(html), html)
             }
             if (category == MailCategory.NOTIFICATION) {
-                message.setHeader("List-Unsubscribe", "<${properties.link(SETTINGS_PATH)}>")
+                message.setHeader("List-Unsubscribe", "<${properties.link("$ONE_CLICK_UNSUBSCRIBE_PATH?token=$encodedToken")}>")
+                message.setHeader("List-Unsubscribe-Post", "List-Unsubscribe=One-Click")
                 message.setHeader("Auto-Submitted", "auto-generated")
             }
             mailSender.send(message)
@@ -66,6 +77,8 @@ class MailService(
     private companion object {
         val TEMPLATE_NAME = Regex("[a-z0-9][a-z0-9-]*")
 
-        const val SETTINGS_PATH = "/app/settings"
+        const val UNSUBSCRIBE_PAGE_PATH = "/unsubscribe"
+
+        const val ONE_CLICK_UNSUBSCRIBE_PATH = "/api/unsubscribe/one-click"
     }
 }

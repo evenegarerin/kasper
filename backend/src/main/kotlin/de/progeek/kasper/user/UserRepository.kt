@@ -1,5 +1,6 @@
 package de.progeek.kasper.user
 
+import de.progeek.kasper.common.SecureTokens
 import de.progeek.kasper.common.getInstant
 import de.progeek.kasper.common.getInstantOrNull
 import de.progeek.kasper.common.toDb
@@ -24,15 +25,59 @@ class UserRepository(private val jdbc: JdbcClient) {
     }
 
     fun insertUser(passwordHash: String, now: Instant): Long =
-        jdbc.sql("INSERT INTO users (password_hash, created_at) VALUES (:hash, :now) RETURNING id")
+        jdbc.sql(
+            "INSERT INTO users (password_hash, created_at, unsubscribe_token) VALUES (:hash, :now, :unsubscribeToken) RETURNING id",
+        )
             .param("hash", passwordHash)
             .param("now", now.toDb())
+            .param("unsubscribeToken", SecureTokens.generate())
             .query(Long::class.javaObjectType)
             .single()
 
     fun deleteUser(userId: Long) {
         jdbc.sql("DELETE FROM users WHERE id = :id").param("id", userId).update()
     }
+
+    fun ensureUnsubscribeToken(userId: Long): String? {
+        jdbc.sql("UPDATE users SET unsubscribe_token = :token WHERE id = :id AND unsubscribe_token IS NULL")
+            .param("token", SecureTokens.generate())
+            .param("id", userId)
+            .update()
+        return jdbc.sql("SELECT unsubscribe_token FROM users WHERE id = :id")
+            .param("id", userId)
+            .query(String::class.java)
+            .list()
+            .firstOrNull()
+    }
+
+    fun findUserIdByUnsubscribeToken(token: String): Long? =
+        jdbc.sql("SELECT id FROM users WHERE unsubscribe_token = :token")
+            .param("token", token)
+            .query(Long::class.javaObjectType)
+            .list()
+            .firstOrNull()
+
+    fun deleteUnverifiedUsersCreatedBefore(cutoff: Instant, now: Instant): Int =
+        jdbc.sql(
+            """
+            DELETE FROM users u
+            WHERE u.created_at < :cutoff
+              AND NOT EXISTS (SELECT 1 FROM user_email e WHERE e.user_id = u.id AND e.verified_at IS NOT NULL)
+              AND NOT EXISTS (
+                  SELECT 1 FROM email_verification_token t
+                  JOIN user_email e ON e.id = t.user_email_id
+                  WHERE e.user_id = u.id AND t.used_at IS NULL AND t.expires_at > :now
+              )
+            """,
+        )
+            .param("cutoff", cutoff.toDb())
+            .param("now", now.toDb())
+            .update()
+
+    fun deleteExpiredVerificationTokens(now: Instant): Int =
+        jdbc.sql("DELETE FROM email_verification_token WHERE expires_at <= :now")
+            .param("now", now.toDb())
+            .update()
 
     fun findUser(userId: Long): UserRow? =
         jdbc.sql("SELECT id, password_hash, created_at, mail_language FROM users WHERE id = :id")

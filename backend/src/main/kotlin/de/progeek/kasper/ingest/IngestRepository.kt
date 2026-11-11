@@ -151,4 +151,49 @@ class IngestRepository(
             .param("branchId", branchId)
             .update()
     }
+
+    fun deleteScansReceivedBefore(cutoff: Instant): Int =
+        jdbc.sql(
+            """
+            DELETE FROM scan s
+            WHERE s.received_at < :cutoff
+              AND EXISTS (
+                  SELECT 1 FROM scan newer
+                  WHERE newer.branch_id = s.branch_id
+                    AND (newer.received_at > s.received_at OR (newer.received_at = s.received_at AND newer.id > s.id))
+              )
+            """,
+        )
+            .param("cutoff", cutoff.toDb())
+            .update()
+
+    fun lockOrphanedTechnologies(limit: Int): List<Long> =
+        jdbc.sql(
+            """
+            SELECT t.id FROM technology t
+            WHERE $TECHNOLOGY_IS_ORPHANED
+            ORDER BY t.id
+            LIMIT :limit
+            FOR UPDATE OF t SKIP LOCKED
+            """,
+        )
+            .param("limit", limit)
+            .query(Long::class.javaObjectType)
+            .list()
+            .filterNotNull()
+
+    fun deleteOrphanedTechnologies(ids: Collection<Long>): Int {
+        if (ids.isEmpty()) return 0
+        return jdbc.sql("DELETE FROM technology t WHERE t.id IN (:ids) AND $TECHNOLOGY_IS_ORPHANED")
+            .param("ids", ids)
+            .update()
+    }
+
+    private companion object {
+        const val TECHNOLOGY_IS_ORPHANED = """
+            NOT EXISTS (SELECT 1 FROM branch_technology bt WHERE bt.technology_id = t.id)
+            AND NOT EXISTS (SELECT 1 FROM branch_edge be WHERE be.parent_technology_id = t.id)
+            AND NOT EXISTS (SELECT 1 FROM branch_edge be WHERE be.child_technology_id = t.id)
+        """
+    }
 }
