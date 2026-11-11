@@ -49,12 +49,21 @@ class IngestRepository(
     fun upsertTechnologies(keys: List<TechnologyKey>, purls: Map<TechnologyKey, String?>, now: Instant): TechnologyIds {
         if (keys.isEmpty()) return TechnologyIds(emptyMap(), emptyList())
         val sorted = keys.distinct().sortedWith(compareBy({ it.kind }, { it.ecosystem }, { it.name }, { it.version }))
-        val kinds = sorted.map { it.kind }.toTypedArray()
-        val ecosystems = sorted.map { it.ecosystem }.toTypedArray()
-        val names = sorted.map { it.name }.toTypedArray()
-        val versions = sorted.map { it.version }.toTypedArray()
+        val idsByKey = HashMap<TechnologyKey, Long>(sorted.size * 2)
+        val createdIds = ArrayList<Long>()
+        var missing = sorted
+        repeat(MAX_UPSERT_ROUNDS) {
+            if (missing.isEmpty()) return@repeat
+            createdIds += insertMissingTechnologies(missing, purls, now)
+            idsByKey += lockTechnologies(missing)
+            missing = missing.filterNot { it in idsByKey }
+        }
+        check(missing.isEmpty()) { "Technology upsert resolved ${idsByKey.size} of ${sorted.size} ids" }
+        return TechnologyIds(idsByKey, createdIds)
+    }
 
-        val createdIds = jdbcTemplate.query(
+    private fun insertMissingTechnologies(sorted: List<TechnologyKey>, purls: Map<TechnologyKey, String?>, now: Instant): List<Long> =
+        jdbcTemplate.query(
             """
             INSERT INTO technology (kind, ecosystem, name, version, purl, created_at)
             SELECT k.kind, k.ecosystem, k.name, k.version, k.purl, ?
@@ -66,15 +75,16 @@ class IngestRepository(
             """,
             { ps: PreparedStatement ->
                 ps.setObject(1, now.toDb())
-                ps.setArray(2, ps.connection.createArrayOf("text", kinds))
-                ps.setArray(3, ps.connection.createArrayOf("text", ecosystems))
-                ps.setArray(4, ps.connection.createArrayOf("text", names))
-                ps.setArray(5, ps.connection.createArrayOf("text", versions))
+                ps.setArray(2, ps.connection.createArrayOf("text", sorted.map { it.kind }.toTypedArray()))
+                ps.setArray(3, ps.connection.createArrayOf("text", sorted.map { it.ecosystem }.toTypedArray()))
+                ps.setArray(4, ps.connection.createArrayOf("text", sorted.map { it.name }.toTypedArray()))
+                ps.setArray(5, ps.connection.createArrayOf("text", sorted.map { it.version }.toTypedArray()))
                 ps.setArray(6, ps.connection.createArrayOf("text", sorted.map { purls[it] }.toTypedArray()))
             },
             { rs, _ -> rs.getLong("id") },
         )
 
+    private fun lockTechnologies(sorted: List<TechnologyKey>): Map<TechnologyKey, Long> {
         val idsByKey = HashMap<TechnologyKey, Long>(sorted.size * 2)
         jdbcTemplate.query(
             """
@@ -82,19 +92,20 @@ class IngestRepository(
             FROM technology t
             JOIN unnest(?::text[], ?::text[], ?::text[], ?::text[]) AS k(kind, ecosystem, name, version)
                 ON t.kind = k.kind AND t.ecosystem = k.ecosystem AND t.name = k.name AND t.version = k.version
+            ORDER BY t.id
+            FOR KEY SHARE OF t
             """,
             { ps: PreparedStatement ->
-                ps.setArray(1, ps.connection.createArrayOf("text", kinds))
-                ps.setArray(2, ps.connection.createArrayOf("text", ecosystems))
-                ps.setArray(3, ps.connection.createArrayOf("text", names))
-                ps.setArray(4, ps.connection.createArrayOf("text", versions))
+                ps.setArray(1, ps.connection.createArrayOf("text", sorted.map { it.kind }.toTypedArray()))
+                ps.setArray(2, ps.connection.createArrayOf("text", sorted.map { it.ecosystem }.toTypedArray()))
+                ps.setArray(3, ps.connection.createArrayOf("text", sorted.map { it.name }.toTypedArray()))
+                ps.setArray(4, ps.connection.createArrayOf("text", sorted.map { it.version }.toTypedArray()))
             },
         ) { rs ->
             val key = TechnologyKey(rs.getString("kind"), rs.getString("ecosystem"), rs.getString("name"), rs.getString("version"))
             idsByKey[key] = rs.getLong("id")
         }
-        check(idsByKey.size == sorted.size) { "Technology upsert resolved ${idsByKey.size} of ${sorted.size} ids" }
-        return TechnologyIds(idsByKey, createdIds)
+        return idsByKey
     }
 
     fun replaceBranchTechnologies(branchId: Long, directByTechnologyId: Map<Long, Boolean>) {
@@ -190,6 +201,7 @@ class IngestRepository(
     }
 
     private companion object {
+        const val MAX_UPSERT_ROUNDS = 3
         const val TECHNOLOGY_IS_ORPHANED = """
             NOT EXISTS (SELECT 1 FROM branch_technology bt WHERE bt.technology_id = t.id)
             AND NOT EXISTS (SELECT 1 FROM branch_edge be WHERE be.parent_technology_id = t.id)
