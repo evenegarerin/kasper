@@ -1,4 +1,4 @@
-{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"eacd131cee17c81d24323e705aceb0ff26304dac"},"technologies":[
+{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"e038a4374e3d18bdaad7409ca1518b276db92061"},"technologies":[
 {"id":"pkg:pypi/attrs@23.1.0","kind":"package","ecosystem":"PyPI","name":"attrs","version":"23.1.0","purl":"pkg:pypi/attrs@23.1.0","direct":true,"source":"compact/environment.yaml"},
 {"id":"pkg:pypi/django@4.2.7","kind":"package","ecosystem":"PyPI","name":"django","version":"4.2.7","purl":"pkg:pypi/django@4.2.7","direct":true,"source":"environment.yml"},
 {"id":"pkg:pypi/flask","kind":"package","ecosystem":"PyPI","name":"flask","purl":"pkg:pypi/flask","direct":true,"source":"environment.yml"},

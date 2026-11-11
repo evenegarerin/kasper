@@ -320,8 +320,12 @@ class PythonProjects:
             entries = poetry_lock_entries(document)
         elif kind == "pdm.lock":
             entries = pdm_lock_entries(document)
-        else:
+        elif kind == "uv.lock":
             entries = uv_lock_entries(document)
+        else:
+            entries = pylock_entries(path, document)
+            if entries is None:
+                return
         direct_is_known = kind == "uv.lock" or directory_of(path) in self.pyproject_directories
         direct_names = {name for role, _, _, dependencies in entries if role == "project" for name, _ in dependencies}
         packages = [(name, version) for role, name, version, _ in entries if role == "package"]
@@ -452,6 +456,25 @@ def uv_lock_entries(document):
     return entries
 
 
+PYLOCK_FILE_NAME = re.compile(r"^pylock\.([^.]+\.)?toml$")
+PYLOCK_VERSION = re.compile(r"^1(\.[0-9]+)?$")
+
+
+def pylock_entries(path, document):
+    lock_version = document.get("lock-version")
+    if not isinstance(lock_version, str) or not PYLOCK_VERSION.match(lock_version):
+        warn(path, f"unsupported lock-version {lock_version!r}")
+        return None
+    entries = []
+    packages = document.get("packages")
+    for entry in packages if isinstance(packages, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        role = "other" if any(key in entry for key in ("vcs", "directory", "archive")) else "package"
+        entries.append(lock_entry(string_at(entry, "name"), string_at(entry, "version"), role, uv_dependencies(entry.get("dependencies"))))
+    return entries
+
+
 def python_mode(repo, paths):
     projects = PythonProjects(repo)
     readers = {
@@ -467,7 +490,7 @@ def python_mode(repo, paths):
         if reader is not None:
             reader(path)
     for path in paths:
-        if posixpath.basename(path) in ("poetry.lock", "uv.lock", "pdm.lock"):
+        if posixpath.basename(path) in ("poetry.lock", "uv.lock", "pdm.lock") or PYLOCK_FILE_NAME.match(posixpath.basename(path)):
             projects.read_lockfile(path)
 
 

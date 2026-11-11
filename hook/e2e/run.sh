@@ -13,7 +13,8 @@
 #   3. computes the expected technologies with each ecosystem's own tooling in
 #      pinned Docker images (hook/e2e/oracle/*; results are cached per commit
 #      and oracle version):
-#        npm    @npmcli/arborist loadVirtual (bundled with the image's npm)
+#        npm    @npmcli/arborist loadVirtual (bundled with the image's npm);
+#               npm-package-arg and semver for package.json without a lockfile
 #        yarn   @yarnpkg/lockfile (classic) and @yarnpkg/parsers parseSyml
 #               (berry), workspaces matched with minimatch
 #        pnpm   js-yaml
@@ -23,12 +24,16 @@
 #               (with pip-compile/uv "# via" edges); tomllib, json,
 #               configparser, ast and packaging for pyproject.toml, Pipfile,
 #               setup.cfg, setup.py, poetry.lock, uv.lock, pdm.lock,
-#               Pipfile.lock, .python-version and runtime.txt
+#               Pipfile.lock, pylock.toml, .python-version and runtime.txt;
+#               conda's environment loader and MatchSpec for environment.yml
 #        Maven  Maven's DefaultModelBuilder, resolving parents and BOMs
 #               among the repository's own poms only
 #        Gradle tomllib for version catalogs, line parsers for lockfiles
 #               and the wrapper, hand-reviewed build script records from
 #               hook/e2e/gradle-reviewed/<id>.tsv
+#        Rust, PHP, Ruby manifests without a lockfile: tomllib with Cargo's
+#               rules, Composer's VersionParser, Bundler's Dsl (Gemfile) and
+#               Prism (gemspec literals)
 #   4. runs `script.sh --user-mode` twice (timed; both outputs must be
 #      byte-identical) and validates the JSON with check-payload.py;
 #   5. diffs expected and actual records for the whole repository (identical
@@ -64,6 +69,7 @@ go_image="golang:1.25.4-alpine3.22"
 maven_image="maven:3.9.11-eclipse-temurin-21-alpine"
 composer_image="composer:2.8.12"
 ruby_image="ruby:3.4.7-alpine3.22"
+conda_image="condaforge/miniforge3:25.9.1-0"
 python_image="kasper-hook-e2e-python:1"
 container_oracle_image="kasper-hook-e2e-container:1"
 node_oracle_image="kasper-hook-e2e-node:1"
@@ -120,7 +126,7 @@ while IFS=$'\t' read -r id ecosystem url sha notes; do
   fi
 done <"$e2e/corpus.tsv"
 [ "${#corpus[@]}" -gt 0 ] || {
-  say "no corpus entry matches '$filter' (use a repo id or npm, yarn, pnpm, bun, gomod, requirements, python, pipenv, maven, gradle, cargo, composer, bundler, nuget, container, runtime)"
+  say "no corpus entry matches '$filter' (use a repo id or npm, yarn, pnpm, bun, gomod, requirements, python, pipenv, conda, maven, gradle, cargo, composer, bundler, nuget, container, runtime)"
   exit 2
 }
 
@@ -128,7 +134,7 @@ done <"$e2e/corpus.tsv"
 
 prepare_images() {
   local image
-  for image in "$node_image" "$go_image" "$maven_image" "$composer_image" "$ruby_image"; do
+  for image in "$node_image" "$go_image" "$maven_image" "$composer_image" "$ruby_image" "$conda_image"; do
     docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
   done
   docker build -q -t "$python_image" -f "$e2e/oracle/python.Dockerfile" "$e2e/oracle" >/dev/null
@@ -143,7 +149,7 @@ prepare_images() {
 # Identifies the oracle implementation; a change invalidates cached results.
 oracle_version() {
   {
-    printf '%s\n' "$node_image" "$go_image" "$maven_image" "$composer_image" "$ruby_image"
+    printf '%s\n' "$node_image" "$go_image" "$maven_image" "$composer_image" "$ruby_image" "$conda_image"
     docker image inspect -f '{{.Id}}' "$python_image"
     docker image inspect -f '{{.Id}}' "$node_oracle_image"
     docker image inspect -f '{{.Id}}' "$container_oracle_image"
@@ -176,7 +182,8 @@ check_out_manifests() { # <dir> <sha>
     '.tool-versions' '.sdkmanrc' 'mise.toml' '.mise.toml' 'rust-toolchain' 'rust-toolchain.toml' 'Cargo.lock' \
     'composer.lock' 'composer.json' 'Gemfile.lock' 'gems.locked' '*.csproj' '*.fsproj' '*.vbproj' 'packages.config' \
     'packages.lock.json' 'packages.*.lock.json' 'global.json' 'Directory.Build.props' 'Directory.Build.targets' \
-    'Directory.Packages.props' </dev/null 2>/dev/null &&
+    'Directory.Packages.props' 'environment.yml' 'environment.yaml' 'pylock.toml' 'pylock.*.toml' 'Cargo.toml' 'Gemfile' \
+    'gems.rb' '*.gemspec' </dev/null 2>/dev/null &&
     git -C "$1" -c advice.detachedHead=false checkout -q --detach "$2" </dev/null
 }
 
@@ -203,6 +210,9 @@ fetch_repo() { # <id> <url> <sha>
 # outside the excluded directories (dependency,
 # virtualenv, cache and fixture directories) and not named like a secret.
 # Every package.json passing the same rules is listed as "package-json".
+# package.json, Cargo.toml, composer.json, Gemfile, gems.rb and *.gemspec files
+# without a lockfile of their ecosystem in their directory or above are listed
+# as "npm-manifest", "cargo-manifest", "composer-manifest", "bundler-manifest".
 list_manifests() { # <repo dir>
   git -C "$1" ls-tree -r -z --full-tree HEAD | tr '\n\0' '\001\n' | awk -F'\t' '
     BEGIN {
@@ -232,11 +242,16 @@ list_manifests() { # <repo dir>
       else if (name == "package.json") {
         print "package-json\t" path
         package_json[path] = substr(path, 1, length(path) - length(name))
+        unlocked["npm-manifest", path] = package_json[path]
       }
       else if (name == "go.mod") print "gomod\t" path
       else if (name ~ /^requirements.*\.(txt|in)$/ || name ~ /.[-_]requirements\.(txt|in)$/) print "requirements\t" path
       else if (count > 1 && part[count - 1] == "requirements" && name ~ /.\.(txt|in)$/) print "requirements\t" path
-      else if (name ~ /^(pyproject\.toml|poetry\.lock|uv\.lock|pdm\.lock|Pipfile|setup\.cfg|setup\.py|\.python-version|runtime\.txt)$/) print "python\t" path
+      else if (name ~ /^(pyproject\.toml|poetry\.lock|uv\.lock|pdm\.lock|pylock\.([^.]+\.)?toml|Pipfile|setup\.cfg|setup\.py|\.python-version|runtime\.txt)$/) print "python\t" path
+      else if (name ~ /^environment\.ya?ml$/) print "conda\t" path
+      else if (name == "Cargo.toml") unlocked["cargo-manifest", path] = substr(path, 1, length(path) - length(name))
+      else if (name == "composer.json") unlocked["composer-manifest", path] = substr(path, 1, length(path) - length(name))
+      else if (name == "Gemfile" || name == "gems.rb" || name ~ /.\.gemspec$/) unlocked["bundler-manifest", path] = substr(path, 1, length(path) - length(name))
       else if (name == "Pipfile.lock") print "pipenv\t" path
       else if (name == "Cargo.lock") print "cargo\t" path
       else if (name == "composer.lock") print "composer\t" path
@@ -249,8 +264,18 @@ list_manifests() { # <repo dir>
       else if (name !~ /\.dockerignore$/ && (name ~ /^(Dockerfile|Containerfile)(\..+)?$/ || name ~ /.\.[Dd]ockerfile$/ || name ~ /^(docker-)?compose([.-][^\/]*)?\.ya?ml$/)) print "container\t" path
       else if (name ~ /^(\.nvmrc|\.node-version|\.ruby-version|\.java-version|\.go-version|\.terraform-version|\.tool-versions|\.sdkmanrc|\.?mise\.toml|rust-toolchain|rust-toolchain\.toml)$/) print "runtime\t" path
       if (name ~ /^(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?)$/) lockfile_directory[substr(path, 1, length(path) - length(name))] = 1
+      if (name ~ /^(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lock)$/) covered["npm-manifest", substr(path, 1, length(path) - length(name))] = 1
+      if (name == "Cargo.lock") covered["cargo-manifest", substr(path, 1, length(path) - length(name))] = 1
+      if (name == "composer.lock") covered["composer-manifest", substr(path, 1, length(path) - length(name))] = 1
+      if (name == "Gemfile.lock" || name == "gems.locked") covered["bundler-manifest", substr(path, 1, length(path) - length(name))] = 1
     }
     END {
+      for (key in unlocked) {
+        split(key, parts, SUBSEP)
+        directory = unlocked[key]
+        while (!((parts[1], directory) in covered) && directory != "") sub(/[^\/]*\/$/, "", directory)
+        if (!((parts[1], directory) in covered)) print parts[1] "\t" parts[2]
+      }
       for (path in package_json) if (package_json[path] in lockfile_directory) print "runtime\t" path
       if (dotnet_project_found) for (i = 1; i <= nuget_count; i++) print "nuget\t" nuget_file[i]
     }' | sort
@@ -286,6 +311,15 @@ run_oracle() { # <ecosystem> <repo dir> <package.json list> <paths...>; records 
     cargo) docker_run "${mounts[@]}" "$python_image" python -I /oracle/cargo-oracle.py /repo "$@" ;;
     composer) docker_run "${mounts[@]}" --entrypoint php "$composer_image" /oracle/composer-oracle.php /repo "$@" ;;
     bundler) docker_run "${mounts[@]}" -e HOME=/tmp -w /tmp "$ruby_image" ruby /oracle/bundler-oracle.rb /repo "$@" ;;
+    npm-manifest) docker_run "${mounts[@]}" "$node_image" node /oracle/npm-manifest-oracle.js /repo "$@" ;;
+    conda) docker_run --network none "${mounts[@]}" -e HOME=/tmp "$conda_image" python -I /oracle/conda-oracle.py /repo "$@" ;;
+    cargo-manifest) docker_run "${mounts[@]}" "$python_image" python -I /oracle/cargo-manifest-oracle.py /repo "$@" ;;
+    composer-manifest)
+      docker_run --network none "${mounts[@]}" --entrypoint php "$composer_image" /oracle/composer-manifest-oracle.php /repo "$@"
+      ;;
+    bundler-manifest)
+      docker_run --network none "${mounts[@]}" -e HOME=/tmp -w /tmp "$ruby_image" ruby /oracle/gem-manifest-oracle.rb /repo "$@"
+      ;;
     nuget) docker_run --network none -v "$repo:/repo:ro" "$nuget_oracle_image" /repo "$@" ;;
     container) docker_run -v "$repo:/repo:ro" "$container_oracle_image" container-oracle /repo "$@" ;;
     runtime) docker_run "${mounts[@]}" "$python_image" python -I /oracle/runtime-oracle.py /repo "$@" ;;
@@ -306,7 +340,7 @@ expected_records() { # <id> <repo dir> <manifests file> <out dir>; writes expect
   : >"$out/expected.raw"
   : >"$out/oracle.log"
   awk -F'\t' '$1 == "package-json" { print $2 }' "$manifests" >"$out/package-json.txt"
-  for ecosystem in npm yarn pnpm bun gomod requirements python pipenv maven gradle cargo composer bundler nuget container runtime; do
+  for ecosystem in npm npm-manifest yarn pnpm bun gomod requirements python pipenv conda maven gradle cargo cargo-manifest composer composer-manifest bundler bundler-manifest nuget container runtime; do
     mapfile -t paths < <(awk -F'\t' -v e="$ecosystem" '$1 == e { print $2 }' "$manifests")
     [ "${#paths[@]}" -gt 0 ] || continue
     key=$( (printf '%s\n' "$id" "$(git -C "$repo" rev-parse HEAD)" "$oracle_key" "${paths[@]}" && cat "$out/package-json.txt" "$reviewed_records") | sha256sum | cut -c1-16)
@@ -332,8 +366,8 @@ expected_records() { # <id> <repo dir> <manifests file> <out dir>; writes expect
 # way the hook merges its graph: one node per kind/ecosystem/name/version,
 # direct if any manifest says so, all sources kept (comma-separated); edges
 # deduplicated, self-edges dropped (the hook never emits a node depending on
-# itself); a Maven, PyPI or NuGet package without a version is dropped when the same
-# package also has a version.
+# itself); a Maven, PyPI, NuGet, npm, Packagist, crates.io or RubyGems package or
+# a container image without a version is dropped when the same package also has a version.
 merge_expected() { # <raw> <out>
   awk -F'\t' -v OFS='\t' '
     $1 == "node" {
@@ -352,7 +386,7 @@ merge_expected() { # <raw> <out>
       }
       for (i = 1; i <= count; i++) {
         split(order[i], f, OFS)
-        if ((f[2] == "Maven" || f[2] == "PyPI" || f[2] == "NuGet" || f[2] == "docker") && f[4] == "" && ((f[1] OFS f[2] OFS f[3]) in versioned)) continue
+        if (f[2] ~ /^(Maven|PyPI|NuGet|docker|npm|Packagist|crates\.io|RubyGems)$/ && f[4] == "" && ((f[1] OFS f[2] OFS f[3]) in versioned)) continue
         print "node", order[i], direct[order[i]], sources[order[i]]
       }
       for (edge in edges) print "edge", edge
