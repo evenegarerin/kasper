@@ -2,7 +2,7 @@
 
 Review date: 2026-11-10, at commit `59e1bff`. No code was changed for this review.
 
-Updated 2026-11-11: status notes added for findings fixed or made obsolete since the review (outbox backoff, the single daily job, Flyway ordering, comment removal). Backend line numbers were replaced by function names because the comment removal shifted every line.
+Updated 2026-11-11: status notes added for findings fixed or made obsolete since the review (outbox backoff, the single daily job, Flyway ordering, comment removal, email squatting, rate limits). Backend line numbers were replaced by function names because the comment removal shifted every line.
 
 Paths are relative to the repo root. Backend paths below `backend/src/main/kotlin/de/progeek/kasper/` are shortened to `kasper/...`.
 
@@ -20,8 +20,8 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 
 1. **H: Re-releasing hook v1 blocks every developer's push.** Fix: immutable release ids, old releases kept online. See [Hook 1](#hook-client).
 2. **H → M: An SMTP outage permanently drops queued notifications.** Partly fixed: retries now back off (1, 5, 30, 120 minutes), so the outage has to last about 2.5 hours. Given-up rows are still marked *sent*. See [Backend 1](#backend).
-3. **H: Email squatting.** An unverified extra address blocks the real owner from ever registering. See [Backend 2](#backend).
-4. **H: No rate limit on mail-sending endpoints.** Register, password reset and add-email can be abused to flood any inbox. See [Backend 3](#backend).
+3. **Resolved: Email squatting.** Unverified addresses no longer block anyone (`ffbd28c`). See [Backend 2](#backend).
+4. **Resolved: No rate limit on mail-sending endpoints.** Mail-sending, login, account deletion and unsubscribe are limited per address and per IP (`ffbd28c`). See [Backend 3](#backend).
 5. **H: Kasper downtime blocks all `git push`.** This includes tags and branch deletions. The snippet download has no timeout and no local cache. See [Hook 2, 3](#hook-client).
 6. **M: Scan payloads are unbounded.** There is no `maxItems`/`maxLength`, and large `IN (...)` lists can exceed Postgres' bind-parameter limit. See [Backend 10](#backend).
 7. **M: No CI pipeline.** None of the tests run automatically. See [Repo 1](#repository-tooling-and-process).
@@ -105,11 +105,13 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 - **Where:** `kasper/user/UserEmailService.kt` (`addEmail`), `kasper/user/UserService.kt` (`registerOrRefreshUnverified`), `V1__init.sql` (`user_email.email` UNIQUE).
 - **What's wrong:** An attacker adds `ceo@victim.com` as an unverified extra address. The real owner's registration then silently does nothing.
 - **Fix:** Unverified extras must not reserve the address. Use a partial unique index or expire them, and resolve uniqueness when the address is verified.
+- **Status:** Resolved (`ffbd28c`). `V207` makes addresses unique per user and globally only among verified rows; verifying removes every other unverified claim (pending accounts included), a verified address can't be claimed or verified again, and retention drops unverified extras after 7 days.
 
 **3. Unauthenticated mail sending is unthrottled.**
 - **Where:** `kasper/auth/AuthController.kt` (register, password-reset/request) and `kasper/user/MeController.kt` (add email).
 - **What's wrong:** These endpoints can be used to flood a victim's inbox, which also damages the sender domain's reputation.
 - **Fix:** Limit per target address and per IP, with the limiter state stored in the database.
+- **Status:** Resolved (`ffbd28c`). Register, reset and add-email are limited per IP (429 `rate_limited` + `Retry-After`) and per target address (mail silently skipped, same response); limits under `kasper.rate-limit`. The state is in memory, not the database; see Backend 8.
 
 ### Medium
 
@@ -121,6 +123,7 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 **5. `409 email_taken` on add-email lets anyone check whether an address is registered.**
 - **Where:** `kasper/user/UserEmailService.kt` (`addEmail`).
 - **Fix:** Answer uniformly.
+- **Status:** Resolved (`ffbd28c`). Add-email always answers 201 `verified: false` for addresses that aren't the caller's own verified ones; an address verified elsewhere gets no mail. The timing difference of the skipped mail remains part of Backend 4.
 
 **6. A password reset doesn't end existing sessions.**
 - **Where:** `kasper/auth/PasswordResetService.kt`.
@@ -129,10 +132,12 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 **7. The login limiter is keyed by `email|ip` only.**
 - **What's wrong:** Password spraying and distributed guessing are not limited.
 - **Fix:** Also limit per account and per IP.
+- **Status:** Resolved (`ffbd28c`). Failed logins are limited per email and IP, per email and per IP; wrong passwords on `DELETE /api/me` count per account and towards the same per-IP limit.
 
 **8. Running more than one instance is unsafe.**
 - **What's wrong:** Sessions live in Tomcat memory, and both rate limiters are per instance. Restarts log everyone out.
 - **Fix:** Use `spring-session-jdbc` and DB-backed limits, or document that only one instance is supported.
+- **Status:** Still open. All rate limits now share one in-memory `common/RateLimiter` (`InMemoryRateLimiter`): counters are per instance and reset on restart. Production starts single-instance; for more instances, swap the implementation for a database- or Redis-backed one behind the same interface.
 
 **9. Post-ingest events are lost on a crash.**
 - **Where:** `@ApplicationModuleListener` in `kasper/matching/ScanIngestedListener.kt`.
@@ -164,6 +169,7 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
   - There is no retention for `scan`, sent `notification`, expired tokens or orphaned `technology` rows.
   - `HookUpdateNoticeRepository.findLatestScannerVersionPerUser` runs `DISTINCT ON` over all scans every day.
 - **Fix:** Add a retention job and store the latest scanner version on `branch`/`users` at ingest time.
+- **Status:** Partly fixed. The retention job exists; ingest locks the technology rows it reuses (`FOR KEY SHARE`), so deleting orphaned technologies can no longer break a running ingest (`9be4c7c`). The scanner-version query is unchanged.
 
 ### Low
 
@@ -175,6 +181,7 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 
 **15. Re-registering an unverified primary address overwrites the pending account's password and verification links.**
 - **Impact:** Griefing.
+- **Status:** Resolved (`ffbd28c`). Each registration creates its own pending account; the one that is verified first wins and the others are removed.
 
 **16. The global `technology.purl` is set by the first uploader.**
 - **Where:** `kasper/ingest/IngestRepository.kt`.

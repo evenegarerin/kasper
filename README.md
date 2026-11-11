@@ -379,8 +379,8 @@ nginx renders its config from templates at startup).
 | `APP_BASE_URL` | yes | Public HTTPS URL, used for links in emails and the hook URL in `GET /api/hook` |
 | `SMTP_USERNAME` / `SMTP_PASSWORD` | no | Credentials for the relay |
 | `SMTP_AUTH` | no | `true` to authenticate (default `false`) |
-| `SMTP_STARTTLS` | no | `true` to upgrade with STARTTLS, typically on port 587 |
-| `SMTP_SSL` | no | `true` for implicit TLS, typically on port 465 |
+| `SMTP_STARTTLS` / `SMTP_SSL` | one of them | `true` for STARTTLS (typically port 587) or implicit TLS (typically port 465); the `prod` profile refuses to start unless one is `true`, see [SMTP](#smtp) |
+| `SMTP_ALLOW_PLAINTEXT` | no | `true` lets the `prod` profile start with unencrypted SMTP; only for throwaway test stacks such as `just prod-smoke` |
 | `MAIL_REPLY_TO` | no | Reply-To address for warning emails |
 | `SESSION_COOKIE_SECURE` | no | Defaults to `true` in the prod stack |
 | `TAG` | no | Image tag for `prod-up` (default `local`) |
@@ -402,6 +402,36 @@ SMTP_HOST=smtp.mail-provider.example SMTP_PORT=465 SMTP_AUTH=true SMTP_SSL=true
 ```
 
 Do not set both `SMTP_STARTTLS` and `SMTP_SSL`.
+
+Encryption is mandatory in production: the backend refuses to start under the `prod` profile unless
+`SMTP_STARTTLS=true` or `SMTP_SSL=true`. With STARTTLS the upgrade is also required
+(`mail.smtp.starttls.required`), so a relay that does not offer it fails instead of falling back to
+plaintext, and the server certificate's host name is checked. `SMTP_ALLOW_PLAINTEXT=true` turns
+the startup check off; it exists only for throwaway test stacks that talk to a local Mailpit, such
+as `just prod-smoke`, and must never be set on a real deployment.
+
+### Rate limits
+
+Kasper limits the endpoints that send mail or check a password. A blocked request gets
+`429 {"error":"rate_limited","message":"..."}` with a `Retry-After` header (seconds). Each limit
+counts requests in a sliding window:
+
+| Setting (`kasper.rate-limit.*`) | Default | Applies to |
+|---|---|---|
+| `mail-per-address` | 5 per 1h | Mails to one address from register, password reset and add-email. Over the limit the request still gets its normal answer (201/204) and no mail is sent, so the response never shows whether the address exists |
+| `mail-per-client` | 20 per 1h | Register, password reset and add-email per client IP (429); add-email also per account |
+| `login-per-account-and-client` | 10 per 15m | Failed logins for one email from one IP; a successful login resets it |
+| `login-per-account` | 50 per 1h | Failed logins for one email from any IP |
+| `password-per-client` | 100 per 1h | Failed logins and failed account-deletion passwords per client IP |
+| `password-confirm-per-user` | 10 per 15m | Wrong passwords on `DELETE /api/me` per account, so a stolen session cannot guess the password |
+| `unsubscribe-per-client` | 60 per 1h | `POST /api/unsubscribe` (429) and `POST /api/unsubscribe/one-click` per client IP; one-click always answers 200 and silently ignores requests over the limit |
+
+The scan upload keeps its own limit, `kasper.ingest.rate-limit-per-minute` (30 per API token).
+Override a setting with an environment variable such as `KASPER_RATELIMIT_MAILPERADDRESS_MAX=10`
+or `KASPER_RATELIMIT_LOGINPERACCOUNT_WINDOW=30m`; in the prod stack the variable also has to be
+added to the backend's `environment` in `docker-compose.prod.yml`. The client IP is the address
+Spring resolves from the trusted proxy (`TRUSTED_PROXY_CIDR`). The counters live in the backend's
+memory: they reset on restart and are per instance, which is fine for the single-instance setup.
 
 ### Deliverability checklist
 
