@@ -189,7 +189,7 @@ def own_packages(repository):
 def drop_own(packages, own):
     dropped = 0
     for key in list(packages.versions):
-        if key in own or (key[0] == "npm" and key[1].startswith((".", "/"))):
+        if key in own or key[1].startswith((".", "/")):
             del packages.versions[key]
             packages.locations.pop(key, None)
             dropped += 1
@@ -442,7 +442,7 @@ def seconds_text(value):
 
 def file_kind(path):
     base = path.rsplit("/", 1)[-1]
-    if re.match(r"^\.github/workflows/[^/]+\.ya?ml$", path):
+    if re.match(r"^(.*/)?\.github/workflows/[^/]+\.ya?ml$", path):
         return ".github/workflows/*.yml"
     if base in ("action.yml", "action.yaml"):
         return "action.yml"
@@ -550,7 +550,7 @@ def report(run_directory, output, coverage_text):
     out.append(f"- **Script runtime:** p50 {seconds_text(quantile(runtimes, 0.5))}, p95 {seconds_text(quantile(runtimes, 0.95))}, max {seconds_text(max(runtimes) if runtimes else None)}; {len(script_problems)} errors or timeouts.")
     out.append(f"- **Reference failures:** {len(scanner_problems)} scanner runs failed or timed out; those repositories are compared with the other scanner only.")
     out.append("")
-    out.append("Definitions: a package is `(ecosystem, name, version)` with ecosystem-specific name normalisation. *Exact* recall counts reference packages with a version that Kasper reports with the same version; *by name* counts reference `(ecosystem, name)` pairs Kasper reports with any or no version. The reference is the union of Syft and osv-scanner. *Supported* means npm, PyPI, Maven, Go, crates.io, Packagist, RubyGems, NuGet and container images; *in scope* additionally drops packages found only under directories Kasper ignores by design (`node_modules`, `vendor`, `third_party`, `testdata`, `test/fixtures`, ...). *Without GitHub Actions* drops the `uses:` references in workflow files that Syft reports, which Kasper's interface has no ecosystem for. The repository's own packages (names declared in its `package.json`, `pyproject.toml`, `setup.cfg`, `Cargo.toml`, `composer.json`, `go.mod`, `pubspec.yaml` and gemspecs, and npm workspace links) are dropped from all three sides. Runtimes (`kind: runtime`) are left out of the comparison. Packages only Kasper reports are not errors: the references miss things too.")
+    out.append("Definitions: a package is `(ecosystem, name, version)` with ecosystem-specific name normalisation. *Exact* recall counts reference packages with a version that Kasper reports with the same version; *by name* counts reference `(ecosystem, name)` pairs Kasper reports with any or no version. The reference is the union of Syft and osv-scanner. *Supported* means npm, PyPI, Maven, Go, crates.io, Packagist, RubyGems, NuGet and container images; *in scope* additionally drops packages found only under directories Kasper ignores by design (`node_modules`, `vendor`, `third_party`, `testdata`, `test/fixtures`, ...). *Without GitHub Actions* drops the `uses:` references in workflow files that Syft reports, which Kasper's interface has no ecosystem for. The repository's own packages (names declared in its `package.json`, `pyproject.toml`, `setup.cfg`, `Cargo.toml`, `composer.json`, `go.mod`, `pubspec.yaml` and gemspecs) and path-like names (npm workspace links, Go `replace` targets such as `../api`) are dropped from all three sides. osv-scanner reports the lower bound of a requirements range (`foo>=1.2`) as the version, while Kasper leaves ranged requirements out, so some PyPI misses are a reference quirk. Runtimes (`kind: runtime`) are left out of the comparison. Packages only Kasper reports are not errors: the references miss things too.")
     out.append("")
     out.append("## Recall")
     out.append("")

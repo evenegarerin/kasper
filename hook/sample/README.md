@@ -89,9 +89,12 @@ images, scheme and `.git` stripped for SwiftURL, lowercase for everything else. 
 RubyGems, `UNKNOWN` and `*` mean no version.
 
 The repository's own packages (names declared in its `package.json`, `pyproject.toml`,
-`setup.cfg`, `Cargo.toml`, `composer.json`, `go.mod`, `pubspec.yaml` and gemspecs, plus npm workspace
-links like `..`) are dropped on all sides: Syft lists the root project of a lockfile, Kasper does
-not.
+`setup.cfg`, `Cargo.toml`, `composer.json`, `go.mod`, `pubspec.yaml` and gemspecs) and path-like
+names (npm workspace links like `..`, Go `replace` targets like `../api`) are dropped on all sides:
+Syft lists the root project of a lockfile and local replacements, Kasper does not.
+
+Known reference quirk: osv-scanner reports the lower bound of a requirements range (`foo>=1.2`) as
+the version `1.2`. Kasper leaves ranged requirements out, so such packages count as missed.
 
 ## Metrics
 
