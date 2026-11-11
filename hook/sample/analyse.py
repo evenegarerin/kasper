@@ -8,7 +8,7 @@ import tomllib
 
 from packageurl import PackageURL
 
-KASPER_ECOSYSTEMS = {"npm", "PyPI", "Maven", "Go", "crates.io", "Packagist", "RubyGems", "NuGet", "docker"}
+KASPER_ECOSYSTEMS = {"npm", "PyPI", "Maven", "Go", "crates.io", "Packagist", "RubyGems", "NuGet", "GitHub Actions", "docker"}
 EXCLUDED_DIRECTORIES = {"node_modules", "bower_components", "jspm_packages", "vendor", "third_party", "Pods", "Carthage", ".yarn", ".venv", "venv", "site-packages", "__pycache__", ".git", "testdata", "__fixtures__"}
 FIXTURE_PARENTS = {"test", "tests", "spec"}
 PURL_ECOSYSTEMS = {
@@ -44,6 +44,7 @@ PURL_ECOSYSTEMS = {
 }
 OSV_ECOSYSTEM_ALIASES = {"Github Actions": "GitHub Actions", "Swift": "SwiftURL"}
 GO_PSEUDO_PACKAGES = {"stdlib", "toolchain"}
+ACTION_FULL_VERSION = re.compile(r"[vV]?[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?")
 RUBY_PLATFORM = re.compile(r"-(x86_64|x86|x64|i386|i686|arm64|armv\d\w*|arm|aarch64|universal|java|jruby|mswin\w*|mingw\w*|darwin|linux|musl|freebsd|solaris)([-.].*)?$")
 GENERIC_EXTENSIONS = (".csproj", ".fsproj", ".vbproj", ".gemspec", ".jar", ".war", ".ear", ".aar", ".whl", ".egg", ".exe", ".dll", ".so", ".dylib", ".nupkg", ".cabal", ".rockspec", ".podspec", ".nuspec", ".sln", ".props", ".apk", ".zip", ".tgz")
 CI_ECOSYSTEMS = {"GitHub Actions"}
@@ -62,6 +63,8 @@ def normal_name(ecosystem, name):
             if name.startswith(prefix):
                 name = name[len(prefix):]
         return name[len("library/"):] if name.startswith("library/") else name
+    if ecosystem == "GitHub Actions":
+        return "/".join(name.lower().split("/")[:2])
     if ecosystem == "SwiftURL":
         name = re.sub(r"^[a-z]+://", "", name.lower())
         return name[:-4] if name.endswith(".git") else name
@@ -74,6 +77,8 @@ def normal_version(ecosystem, version):
         return ""
     if ecosystem in ("Go", "Packagist", "npm", "crates.io", "NuGet", "Pub", "SwiftURL") and re.match(r"^[vV]\d", version):
         version = version[1:]
+    if ecosystem == "GitHub Actions":
+        return version.lstrip("vV") if ACTION_FULL_VERSION.fullmatch(version) else ""
     if ecosystem == "RubyGems":
         version = RUBY_PLATFORM.sub("", version)
     if ecosystem == "PyPI":
@@ -550,7 +555,7 @@ def report(run_directory, output, coverage_text):
     out.append(f"- **Script runtime:** p50 {seconds_text(quantile(runtimes, 0.5))}, p95 {seconds_text(quantile(runtimes, 0.95))}, max {seconds_text(max(runtimes) if runtimes else None)}; {len(script_problems)} errors or timeouts.")
     out.append(f"- **Reference failures:** {len(scanner_problems)} scanner runs failed or timed out; those repositories are compared with the other scanner only.")
     out.append("")
-    out.append("Definitions: a package is `(ecosystem, name, version)` with ecosystem-specific name normalisation. *Exact* recall counts reference packages with a version that Kasper reports with the same version; *by name* counts reference `(ecosystem, name)` pairs Kasper reports with any or no version. The reference is the union of Syft and osv-scanner. *Supported* means npm, PyPI, Maven, Go, crates.io, Packagist, RubyGems, NuGet and container images; *in scope* additionally drops packages found only under directories Kasper ignores by design (`node_modules`, `vendor`, `third_party`, `testdata`, `test/fixtures`, ...). *Without GitHub Actions* drops the `uses:` references in workflow files that Syft reports, which Kasper's interface has no ecosystem for. The repository's own packages (names declared in its `package.json`, `pyproject.toml`, `setup.cfg`, `Cargo.toml`, `composer.json`, `go.mod`, `pubspec.yaml` and gemspecs) and path-like names (npm workspace links, Go `replace` targets such as `../api`) are dropped from all three sides. osv-scanner reports the lower bound of a requirements range (`foo>=1.2`) as the version, while Kasper leaves ranged requirements out, so some PyPI misses are a reference quirk. Runtimes (`kind: runtime`) are left out of the comparison. Packages only Kasper reports are not errors: the references miss things too.")
+    out.append("Definitions: a package is `(ecosystem, name, version)` with ecosystem-specific name normalisation. *Exact* recall counts reference packages with a version that Kasper reports with the same version; *by name* counts reference `(ecosystem, name)` pairs Kasper reports with any or no version. The reference is the union of Syft and osv-scanner. *Supported* means npm, PyPI, Maven, Go, crates.io, Packagist, RubyGems, NuGet, GitHub Actions and container images; *in scope* additionally drops packages found only under directories Kasper ignores by design (`node_modules`, `vendor`, `third_party`, `testdata`, `test/fixtures`, ...). *Without GitHub Actions* drops the `uses:` references of workflows and `action.yml` files, which dominate the package counts of small repositories; GitHub Actions are named `owner/repo` in lowercase, and a reference version counts only when it is a full version (`v4.1.2`), because Kasper reports moving tags (`v4`), branches and bare commit shas without a version (it takes the version of a sha pin from its `# v4.1.2` comment, which the references don't read). The repository's own packages (names declared in its `package.json`, `pyproject.toml`, `setup.cfg`, `Cargo.toml`, `composer.json`, `go.mod`, `pubspec.yaml` and gemspecs) and path-like names (npm workspace links, Go `replace` targets such as `../api`) are dropped from all three sides. osv-scanner reports the lower bound of a requirements range (`foo>=1.2`) as the version, while Kasper reports ranged requirements without a version, so they match by name but some PyPI exact misses are a reference quirk. Runtimes (`kind: runtime`) are left out of the comparison. Packages only Kasper reports are not errors: the references miss things too.")
     out.append("")
     out.append("## Recall")
     out.append("")

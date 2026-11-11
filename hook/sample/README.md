@@ -78,15 +78,20 @@ Raw outputs stay in `hook/sample/.cache/runs/<timestamp>-seed<seed>/repos/<owner
 Every package becomes `(ecosystem, name, version)` with OSV ecosystem names. Syft packages are
 mapped by purl type (`npm`, `pypi` to `PyPI`, `maven`, `golang` to `Go`, `cargo` to `crates.io`,
 `composer` to `Packagist`, `gem` to `RubyGems`, `nuget`, `pub`, `swift` to `SwiftURL`, `cocoapods`,
-`hex`, `github` to `GitHub Actions`, `conan`, ...; other types keep their purl type), osv-scanner
-packages by their ecosystem. Kasper's container images are ecosystem `docker`; its runtimes are
+`hex`, `github` and `githubactions` to `GitHub Actions`, `conan`, ...; other types keep their purl
+type), osv-scanner packages by their ecosystem (`Github Actions` as `GitHub Actions`, `Swift` as
+`SwiftURL`). Kasper's container images are ecosystem `docker`; its runtimes are
 left out because neither reference reports runtimes. Syft packages without a purl (local paths)
 and Go's `stdlib`/`toolchain` pseudo-packages are dropped.
 
 Names: PEP 503 for PyPI, lowercase and `_` as `-` for crates.io, `docker.io/library/` stripped for
-images, scheme and `.git` stripped for SwiftURL, lowercase for everything else. Versions: a leading
-`v` is stripped for Go, Packagist, npm, crates.io, NuGet, Pub and SwiftURL, the platform suffix for
-RubyGems, `UNKNOWN` and `*` mean no version.
+images, scheme and `.git` stripped for SwiftURL, lowercase `owner/repo` for GitHub Actions (a
+sub-path or workflow path after it dropped, like Kasper), lowercase for everything else. Versions:
+a leading `v` is stripped for Go, Packagist, npm, crates.io, NuGet, Pub, SwiftURL and GitHub
+Actions, the platform suffix for RubyGems, `UNKNOWN` and `*` mean no version. A GitHub Actions ref
+counts as a version only when it is a full version (`v4.1.2`): Syft reports the ref as written, and
+moving tags (`v4`), branches and commit shas are not exact versions, which Kasper reports without
+a version (a sha pin gets the version from its `# v4.1.2` comment, which Syft doesn't read).
 
 The repository's own packages (names declared in its `package.json`, `pyproject.toml`,
 `setup.cfg`, `Cargo.toml`, `composer.json`, `go.mod`, `pubspec.yaml` and gemspecs) and path-like
@@ -94,7 +99,8 @@ names (npm workspace links like `..`, Go `replace` targets like `../api`) are dr
 Syft lists the root project of a lockfile and local replacements, Kasper does not.
 
 Known reference quirk: osv-scanner reports the lower bound of a requirements range (`foo>=1.2`) as
-the version `1.2`. Kasper leaves ranged requirements out, so such packages count as missed.
+the version `1.2`. Kasper reports ranged requirements without a version, so such packages match
+by name but count as missed in exact recall.
 
 ## Metrics
 
@@ -105,9 +111,9 @@ reference for that repository; if both fail, the repository is left out of the r
   reports. **By name:** reference `(ecosystem, name)` pairs that Kasper reports with any or no
   version. Each is given as the mean over repositories (every repository counts the same) and pooled
   over all packages (big lockfiles dominate).
-- **Scopes:** *all*; *without GitHub Actions* (Syft reports every `uses:` in workflows, which
-  Kasper's interface has no ecosystem for); *supported* (npm, PyPI, Maven, Go, crates.io, Packagist,
-  RubyGems, NuGet, docker); *in scope* (supported, and found at least once outside the directories
+- **Scopes:** *all*; *without GitHub Actions* (the `uses:` references of workflows and
+  `action.yml` files, which dominate small repositories); *supported* (npm, PyPI, Maven, Go, crates.io, Packagist,
+  RubyGems, NuGet, GitHub Actions, docker); *in scope* (supported, and found at least once outside the directories
   Kasper ignores by design: `node_modules`, `vendor`, `third_party`, `testdata`, `test/fixtures`, ...).
 - **Applicability:** of the repositories where the references find packages other than GitHub
   Actions, the share where Kasper finds at least one package. Repositories where the references

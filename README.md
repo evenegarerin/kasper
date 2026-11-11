@@ -45,7 +45,7 @@ just test             # backend, frontend and hook tests
 just hook-test        # hook script tests (hook/test/cases) with the host's bash and awk
 just hook-test-portable  # the same under bash 3.2 with busybox awk and mawk (Docker)
 just hook-lint        # shellcheck the hook scripts (Docker)
-just hook-e2e         # end-to-end: hook scans of pinned real repos vs. npm/yarn/pnpm/bun/Go/pip/Maven/Gradle/Cargo/Composer/Bundler/NuGet/SwiftPM/pub/Docker tooling (network + Docker, slow)
+just hook-e2e         # end-to-end: hook scans of pinned real repos vs. npm/yarn/pnpm/bun/Go/pip/Maven/Gradle/Cargo/Composer/Bundler/NuGet/SwiftPM/pub/GitHub Actions/Docker tooling (network + Docker, slow)
 just hook-release     # copy hook/v1/script.sh to dist/hook/v1/script.sh, print the snippet hash
 just hook-hash        # print the snippet hash of dist/hook/v1/script.sh
 just down             # stop Docker services (data is kept)
@@ -110,11 +110,11 @@ length of a command-line argument.
    learns its direct dependencies from the `pyproject.toml` beside it, and all .NET project files,
    so `Directory.Build.props`, `Directory.Packages.props` and `Directory.Build.targets` apply to the
    projects below them. Build scripts (Gradle
-   scripts, `setup.py`, MSBuild projects, `Package.swift`) are read as text and never run; Dockerfiles and compose files are read as
+   scripts, `setup.py`, MSBuild projects, `Package.swift`) are read as text and never run; Dockerfiles, compose files and GitHub Actions workflows are read as
    text too, nothing is built or pulled, and compose `.env` files are never read.
 4. **Graph.** Every technology and dependency edge is appended to a graph as it is found; identical
    technologies from several files are merged into one node, and a Maven, PyPI, NuGet, npm, Packagist,
-   crates.io, RubyGems, SwiftURL or Pub package or a container image found without a version is dropped when the same package is also found with one. A node's id depends only on the
+   crates.io, RubyGems, SwiftURL, Pub or GitHub Actions package or a container image found without a version is dropped when the same package is also found with one. A node's id depends only on the
    technology, so consecutive scans can be compared node by node: the purl for packages
    (`pkg:npm/express@4.18.2`), `runtime:<name>@<version>` for runtimes, and
    `<kind>:<ecosystem>:<name>@<version>` (percent-escaped) when a purl does not identify the node
@@ -154,6 +154,7 @@ Supported project types:
 | Swift | `Package.resolved` (versions 1 to 3, also inside `*.xcodeproj/project.xcworkspace` and `*.xcworkspace`) | every remote source-control pin as a `SwiftURL` package named by its repository URL (`github.com/apple/swift-nio`: scheme, user, port and `.git` dropped, host lowercase) with its version; direct when the `Package.swift` beside it declares the URL in a literal `.package(url: "...")` call (the file is never run), transitive when it declares every dependency that way, unknown otherwise; pins on a branch or revision without a version; local and registry pins are not reported |
 | Dart | `pubspec.lock` | every hosted package from pub.dev (`Pub`) with its exact version, direct for `direct main`, `direct dev` and `direct overridden`, transitive for `transitive`; `sdk`, `git` and `path` packages and packages from other package servers are not reported |
 | Dart | `pubspec.yaml` without a `pubspec.lock` in its directory or above | `dependencies`, `dev_dependencies` and `dependency_overrides` as direct packages, a version only for an exact `1.2.3` (`^`, ranges and `any` without one); `sdk`, `git`, `path` and other-server dependencies are skipped |
+| GitHub Actions | `.github/workflows/*.yml` and `*.yaml` (the workflows directory at the root, not its subdirectories), `action.yml`/`action.yaml` anywhere | every `uses:` of `jobs.<id>.steps`, of reusable workflow calls (`jobs.<id>.uses`) and of composite actions (`runs.steps`) as a direct `GitHub Actions` package named `owner/repo` in lowercase (`actions/checkout`, purl `pkg:githubactions/actions/checkout@4.1.2`; a sub-path or workflow path is dropped), with a version only for a full version tag (`@v4.1.2`, `v` dropped) or a commit sha with a version comment on the same line (`@<sha> # v4.1.2`, also `# 4.1.2`, `# tag=v4.1.2`, `# pin@v4.1.2`, `# ratchet:owner/repo@v4.1.2`); moving tags (`@v4`, `@v4.1`), branches and bare shas without one; `docker://` images and the `runs.image` of docker actions as container images; local `./` actions and workflows and `${{ }}` expressions are skipped |
 | Docker | `Dockerfile`, `Containerfile`, `Dockerfile.*`, `Containerfile.*`, `*.Dockerfile`; compose files `compose.yaml`, `docker-compose.yml`, `compose.*.yaml`, `docker-compose.*.yml` (`.yml`/`.yaml`) | container images as direct technologies (ecosystem `docker`): every `FROM` and `COPY --from=<image>` (stages and `scratch` skipped, `ARG` defaults before the first `FROM` substituted) and every compose `services.*.image` (also through anchors and `<<` merges, `${VAR:-default}` substituted); names normalised like Docker does (lowercase, `docker.io/` and `library/` dropped, other registries and ports kept), the tag as the version, `latest` for an untagged image, no version for a digest-only reference or a tag that needs an unknown variable |
 | Runtimes | `.nvmrc`, `.node-version`, `.ruby-version`, `.java-version`, `.go-version`, `.terraform-version`, `.tool-versions`, `mise.toml`/`.mise.toml`, `.sdkmanrc`, `rust-toolchain`, `rust-toolchain.toml`, `package.json` beside a JavaScript lockfile | runtimes named after their endoflife.date product (`nodejs`, `ruby`, `java`, `go`, `terraform`, `rust`, `python`, `deno`, `bun`, `elixir`, `erlang`, `php`, `kotlin`, `dotnet`, `gradle`, `apache-maven`) when the file pins one exact version (`20.11.1`, `v20`); `package.json` `engines.node` and `volta.node` |
 
@@ -200,7 +201,7 @@ could not parse, which the script turns into warnings (.NET uses it to evaluate 
 The project rule `.claude/rules/hook-script.md` applies: the script has a
 single header comment and no other comments.
 
-**End-to-end test.** `just hook-e2e [<repo id | npm | yarn | pnpm | bun | gomod | requirements | python | pipenv | conda | maven | gradle | cargo | composer | bundler | nuget | swift | pub | container | runtime>]` runs user mode
+**End-to-end test.** `just hook-e2e [<repo id | npm | yarn | pnpm | bun | gomod | requirements | python | pipenv | conda | maven | gradle | cargo | composer | bundler | nuget | swift | pub | actions | container | runtime>]` runs user mode
 on real open-source repositories pinned to fixed commits in `hook/e2e/corpus.tsv` and compares the
 result with each ecosystem's own tooling in pinned Docker images: npm's arborist, `@yarnpkg/lockfile` and `@yarnpkg/parsers` for yarn, `js-yaml` for pnpm,
 `jsonc-parser` for bun, `go mod edit -json`,
@@ -217,7 +218,8 @@ gemspec literals (run without network), and for .NET MSBuild's own evaluation (`
 plus NuGet's `PackagesLockFileFormat`, `PackagesConfigReader`, `VersionRange` and `NuGetFramework` from a pinned
 `mcr.microsoft.com/dotnet/sdk` image, for `Package.resolved` a decoder of SwiftPM's pin-store formats with direct dependencies
 from `swift package dump-package` (pinned `swift` image), and for Dart `package:yaml` with pub's lockfile rules and
-`pubspec_parse`/`pub_semver` for `pubspec.yaml` (pinned `dart` image), all run without network. Gradle build scripts are programs
+`pubspec_parse`/`pub_semver` for `pubspec.yaml` (pinned `dart` image), and PyYAML's composer (with the source line of each
+`uses:` value for its version comment) for GitHub Actions workflows and `action.yml` files, all run without network. Gradle build scripts are programs
 that cannot be evaluated offline, so their expected records are hand-reviewed lists in `hook/e2e/gradle-reviewed/<id>.tsv`
 (oracle record lines; `unreviewed<TAB><path>` lines name scripts whose records were recorded from the hook without a
 line-by-line review). It also checks that the JSON is
