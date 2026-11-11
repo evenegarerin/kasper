@@ -177,6 +177,27 @@ abstract class TechnologyGraphTest : IntegrationTest() {
         """.trimIndent()
     }
 
+    protected fun actionVulnJson(
+        id: String,
+        packageName: String,
+        events: List<Pair<String, String>> = emptyList(),
+        versions: List<String> = emptyList(),
+        modified: String = "2026-01-01T00:00:00Z",
+        withdrawn: String? = null,
+    ): String {
+        val ranges = if (events.isEmpty()) "" else
+            """"ranges":[{"type":"ECOSYSTEM","events":[${events.joinToString(",") { (kind, value) -> """{"$kind":"$value"}""" }}]}],"""
+        val withdrawnField = withdrawn?.let { """"withdrawn":"$it",""" }.orEmpty()
+        return """
+            {"id":"$id","modified":"$modified",$withdrawnField"summary":"Summary of $id",
+             "database_specific":{"severity":"HIGH"},
+             "affected":[{"package":{"ecosystem":"GitHub Actions","name":"$packageName"},$ranges
+                          "versions":[${versions.joinToString(",") { "\"$it\"" }}]}]}
+        """.trimIndent()
+    }
+
+    protected fun numericSuffix(): Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE)
+
     /** Serves `GET /v1/vulns/{id}` from [vulns] (id -> JSON). */
     protected fun serveVulns(vulns: Map<String, String>) {
         vulns.forEach { (id, json) -> stub.on("GET", "/osv/v1/vulns/$id") { stub.json(json) } }

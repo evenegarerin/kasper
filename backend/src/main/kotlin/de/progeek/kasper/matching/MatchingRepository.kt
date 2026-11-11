@@ -83,6 +83,15 @@ class MatchingRepository(private val jdbc: JdbcClient) {
             .toMap()
     }
 
+    fun findAdvisoryRaw(ids: Collection<String>): Map<String, String> {
+        if (ids.isEmpty()) return emptyMap()
+        return jdbc.sql("SELECT id, raw::text AS raw FROM advisory WHERE id IN (:ids)")
+            .param("ids", ids)
+            .query { rs, _ -> rs.getString("id") to rs.getString("raw") }
+            .list()
+            .toMap()
+    }
+
     /** Inserts or updates an advisory; an older record never overwrites a newer one. */
     fun upsertAdvisory(record: AdvisoryRecord) {
         jdbc.sql(
@@ -123,6 +132,18 @@ class MatchingRepository(private val jdbc: JdbcClient) {
             .query(Long::class.javaObjectType)
             .optional()
             .isPresent
+
+    fun unlinkAdvisoriesExcept(technologyId: Long, keptAdvisoryIds: Collection<String>): Int =
+        if (keptAdvisoryIds.isEmpty()) {
+            jdbc.sql("DELETE FROM technology_advisory WHERE technology_id = :technologyId")
+                .param("technologyId", technologyId)
+                .update()
+        } else {
+            jdbc.sql("DELETE FROM technology_advisory WHERE technology_id = :technologyId AND advisory_id NOT IN (:kept)")
+                .param("technologyId", technologyId)
+                .param("kept", keptAdvisoryIds)
+                .update()
+        }
 
     fun markChecked(ids: Collection<Long>, now: Instant) {
         if (ids.isEmpty()) return

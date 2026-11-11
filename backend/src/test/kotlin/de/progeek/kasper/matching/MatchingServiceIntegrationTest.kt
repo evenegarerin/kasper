@@ -294,61 +294,148 @@ class MatchingServiceIntegrationTest : TechnologyGraphTest() {
     }
 
     @Test
-    fun `GitHub Actions are queried as owner and repository with the stored version under the OSV ecosystem name`() {
+    fun `GitHub Actions are queried by name without a version and linked by local range evaluation`() {
         val suffix = unique("a").removePrefix("a-")
         val actionName = "acme-$suffix/changed-files"
-        val kubectlVersion = "1.0.$suffix"
-        val action = technology("package", "GitHub Actions", actionName, "45.0.8")
-        val fixedAction = technology("package", "GitHub Actions", actionName, "46.0.1")
+        val lintName = "acme-$suffix/lint"
+        val kubectlVersion = "2.0.${numericSuffix()}"
+        val npmName = "acme-npm-$suffix"
+        val affected = technology("package", "GitHub Actions", actionName, "45.0.8")
+        val fixed = technology("package", "GitHub Actions", actionName, "46.0.1")
+        val listed = technology("package", "GitHub Actions", lintName, "0.31.0")
+        val unlisted = technology("package", "GitHub Actions", lintName, "0.32.0")
         val kubectl = technology("package", "GitHub Actions", "azure/setup-kubectl", kubectlVersion)
         val movingTag = technology("package", "GitHub Actions", actionName, "")
+        val npmPackage = npm(npmName, "1.0.0")
         val actionId = "GHSA-${unique("action")}"
+        val lintId = "GHSA-${unique("lint")}"
         val kubectlId = "GHSA-${unique("kubectl")}"
-        stub.on("POST", "/osv/v1/querybatch") { request ->
-            val queries = jsonMapper.readTree(request.body).path("queries")
-            val results = queries.joinToString(",") { query ->
-                val ecosystem = query.path("package").path("ecosystem").asString()
-                val name = query.path("package").path("name").asString()
-                val version = query.path("version").asString()
-                val id = when {
-                    ecosystem != "GitHub Actions" -> null
-                    name == actionName && version == "45.0.8" -> actionId
-                    name == "Azure/setup-kubectl" && version == kubectlVersion -> kubectlId
-                    else -> null
-                }
-                if (id != null) """{"vulns":[{"id":"$id","modified":"2026-05-01T00:00:00Z"}]}""" else "{}"
+        val npmId = "GHSA-${unique("npm")}"
+        serveQueryBatch { pkg, version ->
+            when {
+                pkg == actionName && version.isEmpty() -> listOf(actionId to "2026-05-01T00:00:00Z")
+                pkg == lintName && version.isEmpty() -> listOf(lintId to "2026-05-01T00:00:00Z")
+                pkg == "Azure/setup-kubectl" && version.isEmpty() -> listOf(kubectlId to "2026-05-01T00:00:00Z")
+                pkg == npmName && version == "1.0.0" -> listOf(npmId to "2026-05-01T00:00:00Z")
+                else -> emptyList()
             }
-            stub.json("""{"results":[$results]}""")
         }
         serveVulns(
             mapOf(
-                actionId to vulnJson(actionId, actionName, ecosystem = "GitHub Actions"),
-                kubectlId to vulnJson(kubectlId, "Azure/setup-kubectl", ecosystem = "GitHub Actions"),
+                actionId to actionVulnJson(actionId, actionName, listOf("introduced" to "0", "fixed" to "46.0.1")),
+                lintId to actionVulnJson(lintId, "$lintName/slim", versions = listOf("v0.31.0", "v0.30.0")),
+                kubectlId to actionVulnJson(kubectlId, "Azure/setup-kubectl", listOf("introduced" to "0", "fixed" to "3")),
+                npmId to vulnJson(npmId, npmName),
             ),
         )
 
-        val matches = matching.matchTechnologies(listOf(action, fixedAction, kubectl, movingTag))
+        val matches = matching.matchTechnologies(listOf(affected, fixed, listed, unlisted, kubectl, movingTag, npmPackage))
 
-        assertEquals(setOf(NewAdvisoryMatch(action, actionId), NewAdvisoryMatch(kubectl, kubectlId)), matches.toSet())
-        assertEquals(emptyList(), advisoryLinks(fixedAction))
-        assertNotNull(lastCheckedAt(fixedAction))
+        assertEquals(
+            setOf(
+                NewAdvisoryMatch(affected, actionId),
+                NewAdvisoryMatch(listed, lintId),
+                NewAdvisoryMatch(kubectl, kubectlId),
+                NewAdvisoryMatch(npmPackage, npmId),
+            ),
+            matches.toSet(),
+        )
+        assertEquals(emptyList(), advisoryLinks(fixed))
+        assertNotNull(lastCheckedAt(fixed))
+        assertEquals(emptyList(), advisoryLinks(unlisted))
+        assertNotNull(lastCheckedAt(unlisted))
         assertEquals(emptyList(), advisoryLinks(movingTag))
         assertEquals(null, lastCheckedAt(movingTag))
 
         val sent = requestsTo("POST", "/osv/v1/querybatch").filter { suffix in it.body }
             .flatMap { jsonMapper.readTree(it.body).path("queries").values() }
-            .map { Triple(it.path("package").path("ecosystem").asString(), it.path("package").path("name").asString(), it.path("version").asString()) }
+            .map { Triple(it.path("package").path("ecosystem").asString(), it.path("package").path("name").asString(), it.path("version").takeIf { v -> !v.isMissingNode }?.asString()) }
         assertEquals(
             listOf(
-                Triple("GitHub Actions", actionName, "45.0.8"),
-                Triple("GitHub Actions", actionName, "46.0.1"),
-                Triple("GitHub Actions", "Azure/setup-kubectl", kubectlVersion),
+                Triple("GitHub Actions", actionName, null),
+                Triple("GitHub Actions", actionName, null),
+                Triple("GitHub Actions", lintName, null),
+                Triple("GitHub Actions", lintName, null),
+                Triple("GitHub Actions", "Azure/setup-kubectl", null),
+                Triple("npm", npmName, "1.0.0"),
             ),
             sent,
         )
+        assertEquals(1, requestsTo("GET", "/osv/v1/vulns/$actionId").size)
         assertEquals("GitHub Actions", advisory(actionId).ecosystem)
         assertEquals(actionName, advisory(actionId).packageName)
         assertEquals("Azure/setup-kubectl", advisory(kubectlId).packageName)
+    }
+
+    @Test
+    fun `changed and withdrawn GitHub Actions advisories unlink, other ecosystems keep their links`() {
+        val suffix = unique("u").removePrefix("u-")
+        val actionName = "acme-$suffix/deploy"
+        val npmName = "acme-npm-$suffix"
+        val action = technology("package", "GitHub Actions", actionName, "1.5.0")
+        val otherAction = technology("package", "GitHub Actions", actionName, "0.9.0")
+        val npmPackage = npm(npmName, "1.0.0")
+        val narrowedId = "GHSA-${unique("narrowed")}"
+        val withdrawnId = "GHSA-${unique("withdrawn")}"
+        val vanishedId = "GHSA-${unique("vanished")}"
+        val npmId = "GHSA-${unique("npmkept")}"
+        val wide = listOf("introduced" to "0", "fixed" to "2.0.0")
+        serveQueryBatch { pkg, _ ->
+            when (pkg) {
+                actionName -> listOf(narrowedId to "2026-05-01T00:00:00Z", withdrawnId to "2026-05-01T00:00:00Z", vanishedId to "2026-05-01T00:00:00Z")
+                npmName -> listOf(npmId to "2026-05-01T00:00:00Z")
+                else -> emptyList()
+            }
+        }
+        serveVulns(
+            mapOf(
+                narrowedId to actionVulnJson(narrowedId, actionName, wide, modified = "2026-05-01T00:00:00Z"),
+                withdrawnId to actionVulnJson(withdrawnId, actionName, wide, modified = "2026-05-01T00:00:00Z"),
+                vanishedId to actionVulnJson(vanishedId, actionName, wide, modified = "2026-05-01T00:00:00Z"),
+                npmId to vulnJson(npmId, npmName),
+            ),
+        )
+        matching.matchTechnologies(listOf(action, otherAction, npmPackage))
+        assertEquals(setOf(narrowedId, withdrawnId, vanishedId), advisoryLinks(action).toSet())
+        assertEquals(setOf(narrowedId, withdrawnId, vanishedId), advisoryLinks(otherAction).toSet())
+        assertEquals(listOf(npmId), advisoryLinks(npmPackage))
+
+        serveQueryBatch { pkg, _ ->
+            when (pkg) {
+                actionName -> listOf(narrowedId to "2026-06-01T00:00:00Z", withdrawnId to "2026-06-01T00:00:00Z")
+                else -> emptyList()
+            }
+        }
+        serveVulns(
+            mapOf(
+                narrowedId to actionVulnJson(narrowedId, actionName, listOf("introduced" to "0", "fixed" to "1.0.0"), modified = "2026-06-01T00:00:00Z"),
+                withdrawnId to actionVulnJson(withdrawnId, actionName, wide, modified = "2026-06-01T00:00:00Z", withdrawn = "2026-06-01T00:00:00Z"),
+            ),
+        )
+        val matches = matching.matchTechnologies(listOf(action, otherAction, npmPackage))
+
+        assertEquals(emptyList(), matches)
+        assertEquals(emptyList(), advisoryLinks(action))
+        assertEquals(listOf(narrowedId), advisoryLinks(otherAction))
+        assertEquals(listOf(npmId), advisoryLinks(npmPackage))
+    }
+
+    @Test
+    fun `GitHub Actions advisories without details neither link nor remove existing links`() {
+        val suffix = unique("f").removePrefix("f-")
+        val actionName = "acme-$suffix/flaky"
+        val action = technology("package", "GitHub Actions", actionName, "1.0.0")
+        val linkedId = "GHSA-${unique("linked")}"
+        serveQueryBatch { pkg, _ -> if (pkg == actionName) listOf(linkedId to "2026-05-01T00:00:00Z") else emptyList() }
+        serveVulns(mapOf(linkedId to actionVulnJson(linkedId, actionName, listOf("introduced" to "0"), modified = "2026-05-01T00:00:00Z")))
+        matching.matchTechnologies(listOf(action))
+        assertEquals(listOf(linkedId), advisoryLinks(action))
+
+        val unknownId = "GHSA-${unique("unknown")}"
+        serveQueryBatch { pkg, _ -> if (pkg == actionName) listOf(linkedId to "2026-05-01T00:00:00Z", unknownId to "2026-05-01T00:00:00Z") else emptyList() }
+        matching.matchTechnologies(listOf(action))
+
+        assertEquals(listOf(linkedId), advisoryLinks(action))
     }
 
     @Test

@@ -207,15 +207,16 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
     }
 
     @Test
-    fun `GitHub Actions feed is read from the URL-encoded path and re-matches owner and repository names`() {
+    fun `GitHub Actions feed is read from the URL-encoded path and re-matches by local range evaluation`() {
         val ecosystem = "GitHub Actions"
         val cursorName = "osv:GitHub Actions"
         jdbc.sql("DELETE FROM job_cursor WHERE name = :n").param("n", cursorName).update()
         val suffix = unique("g").removePrefix("g-")
         val actionName = "acme-$suffix/changed-files"
         val linterName = "acme-$suffix/linter"
-        val kubectlVersion = "3.$suffix"
+        val kubectlVersion = "2.${numericSuffix()}"
         val action = technology("package", ecosystem, actionName, "45.0.8")
+        val fixedAction = technology("package", ecosystem, actionName, "46.0.1")
         val linter = technology("package", ecosystem, linterName, "7.0.0")
         val kubectl = technology("package", ecosystem, "azure/setup-kubectl", kubectlVersion)
         val movingTag = technology("package", ecosystem, actionName, "")
@@ -242,16 +243,17 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
         )
         serveVulns(
             mapOf(
-                actionId to vulnJson(actionId, actionName, ecosystem = ecosystem),
-                linterId to vulnJson(linterId, "$linterName/slim", ecosystem = ecosystem),
-                kubectlId to vulnJson(kubectlId, "Azure/setup-kubectl", ecosystem = ecosystem),
+                actionId to actionVulnJson(actionId, actionName, listOf("introduced" to "0", "fixed" to "46.0.1"), modified = "2026-11-02T10:00:00Z"),
+                linterId to actionVulnJson(linterId, "$linterName/slim", listOf("introduced" to "6.0.0", "fixed" to "8.3.1"), modified = "2026-11-02T11:00:00Z"),
+                kubectlId to actionVulnJson(kubectlId, "Azure/setup-kubectl", listOf("introduced" to "0", "fixed" to "3"), modified = "2026-11-02T12:00:00Z"),
             ),
         )
         serveQueryBatch { pkg, version ->
             when {
-                pkg == actionName && version == "45.0.8" -> listOf(actionId to "2026-11-02T10:00:00Z")
-                pkg == linterName && version == "7.0.0" -> listOf(linterId to "2026-11-02T11:00:00Z")
-                pkg == "Azure/setup-kubectl" && version == kubectlVersion -> listOf(kubectlId to "2026-11-02T12:00:00Z")
+                version.isNotEmpty() -> emptyList()
+                pkg == actionName -> listOf(actionId to "2026-11-02T10:00:00Z")
+                pkg == linterName -> listOf(linterId to "2026-11-02T11:00:00Z")
+                pkg == "Azure/setup-kubectl" -> listOf(kubectlId to "2026-11-02T12:00:00Z")
                 else -> emptyList()
             }
         }
@@ -259,6 +261,7 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
 
         assertEquals("2026-11-02T12:00:00Z", cursor(cursorName))
         assertEquals(listOf(actionId), advisoryLinks(action))
+        assertEquals(emptyList(), advisoryLinks(fixedAction))
         assertEquals(listOf(linterId), advisoryLinks(linter))
         assertEquals(listOf(kubectlId), advisoryLinks(kubectl))
         assertEquals(emptyList(), advisoryLinks(movingTag))
@@ -267,6 +270,16 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
         assertEquals(null, lastCheckedAt(unrelated))
         assertEquals(emptyList(), requestsTo("GET", "/osv-feed/GitHub Actions/modified_id.csv"))
         assertEquals(emptyList(), requestsTo("GET", "/osv-feed/GitHub+Actions/modified_id.csv"))
+
+        serveActionsFeed("2026-11-03T10:00:00Z,$actionId", "2026-11-02T12:00:00Z,$kubectlId")
+        serveVulns(mapOf(actionId to actionVulnJson(actionId, actionName, listOf("introduced" to "0", "fixed" to "45.0.0"), modified = "2026-11-03T10:00:00Z")))
+        serveQueryBatch { pkg, version -> if (pkg == actionName && version.isEmpty()) listOf(actionId to "2026-11-03T10:00:00Z") else emptyList() }
+        jobs.processFeed(ecosystem)
+
+        assertEquals("2026-11-03T10:00:00Z", cursor(cursorName))
+        assertEquals(emptyList(), advisoryLinks(action))
+        assertEquals(listOf(kubectlId), advisoryLinks(kubectl))
+        assertEquals(listOf(linterId), advisoryLinks(linter))
     }
 
     @Test
@@ -284,25 +297,38 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
     }
 
     @Test
-    fun `recheck job re-matches stale GitHub Actions with a version and skips versionless ones`() {
+    fun `recheck job re-evaluates stale GitHub Actions, unlinks narrowed advisories and skips versionless ones`() {
         val suffix = unique("v").removePrefix("v-")
         val name = "acme-$suffix/stale-action"
-        val versioned = technology("package", "GitHub Actions", name, "2.0.0")
+        val inside = technology("package", "GitHub Actions", name, "2.0.0")
+        val outside = technology("package", "GitHub Actions", name, "3.0.0")
         val movingTag = technology("package", "GitHub Actions", name, "")
         val longAgo = Instant.parse("2000-01-01T00:00:00Z").atOffset(ZoneOffset.UTC)
-        jdbc.sql("UPDATE technology SET last_checked_at = :at WHERE id IN (:ids)").param("at", longAgo).param("ids", listOf(versioned, movingTag)).update()
+        fun makeStale() = jdbc.sql("UPDATE technology SET last_checked_at = :at WHERE id IN (:ids)")
+            .param("at", longAgo).param("ids", listOf(inside, outside, movingTag)).update()
+        makeStale()
         val staleIds = repository.findStaleMatchableIds(Instant.now().minus(OsvJobs.RECHECK_AFTER), Int.MAX_VALUE)
-        assertTrue(versioned in staleIds)
+        assertTrue(inside in staleIds)
+        assertTrue(outside in staleIds)
         assertTrue(movingTag !in staleIds)
 
         val ghsa = "GHSA-${unique("staleaction")}"
-        serveQueryBatch { pkg, version -> if (pkg == name && version == "2.0.0") listOf(ghsa to "2026-05-01T00:00:00Z") else emptyList() }
-        serveVulns(mapOf(ghsa to vulnJson(ghsa, name, ecosystem = "GitHub Actions")))
+        serveQueryBatch { pkg, version -> if (pkg == name && version.isEmpty()) listOf(ghsa to "2026-05-01T00:00:00Z") else emptyList() }
+        serveVulns(mapOf(ghsa to actionVulnJson(ghsa, name, listOf("introduced" to "1.0.0", "fixed" to "4"), modified = "2026-05-01T00:00:00Z")))
         jobs.recheckStaleTechnologies(OsvJobs.RECHECK_LIMIT)
 
-        assertEquals(listOf(ghsa), advisoryLinks(versioned))
+        assertEquals(listOf(ghsa), advisoryLinks(inside))
+        assertEquals(listOf(ghsa), advisoryLinks(outside))
         assertEquals(emptyList(), advisoryLinks(movingTag))
         assertEquals(longAgo.toInstant(), lastCheckedAt(movingTag)!!.toInstant())
+
+        makeStale()
+        serveQueryBatch { pkg, version -> if (pkg == name && version.isEmpty()) listOf(ghsa to "2026-06-01T00:00:00Z") else emptyList() }
+        serveVulns(mapOf(ghsa to actionVulnJson(ghsa, name, listOf("introduced" to "1.0.0", "fixed" to "2.1.0"), modified = "2026-06-01T00:00:00Z")))
+        jobs.recheckStaleTechnologies(OsvJobs.RECHECK_LIMIT)
+
+        assertEquals(listOf(ghsa), advisoryLinks(inside))
+        assertEquals(emptyList(), advisoryLinks(outside))
     }
 
     @Test

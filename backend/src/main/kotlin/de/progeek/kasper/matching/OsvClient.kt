@@ -64,6 +64,9 @@ object OsvEcosystems {
     fun storedNameCandidates(ecosystem: String, osvName: String): List<String> =
         (listOf(osvName) + storedNamesQueriedAs(ecosystem, osvName) + listOfNotNull(actionRepository(ecosystem, osvName))).distinct()
 
+    fun affectsStoredName(ecosystem: String, osvName: String, storedName: String): Boolean =
+        storedNameCandidates(ecosystem, osvName).any { sameName(ecosystem, it, storedName) }
+
     private fun actionRepository(ecosystem: String, osvName: String): String? {
         if (ecosystem != GITHUB_ACTIONS) return null
         val segments = osvName.replaceFirst(GITHUB_URL_PREFIX, "").split('/')
@@ -76,7 +79,7 @@ object OsvEcosystems {
 
 enum class OsvNameFolding { EXACT, LOWERCASE, PEP_503 }
 
-data class OsvQuery(val ecosystem: String, val name: String, val version: String)
+data class OsvQuery(val ecosystem: String, val name: String, val version: String?)
 
 /** A vulnerability reference from `querybatch` (only id and modification time). */
 data class OsvVulnRef(val id: String, val modified: Instant?)
@@ -113,7 +116,7 @@ class OsvClient(
                         val query = queries[index]
                         buildMap {
                             put("package", mapOf("ecosystem" to query.ecosystem, "name" to query.name))
-                            put("version", query.version)
+                            if (query.version != null) put("version", query.version)
                             if (pageToken != null) put("page_token", pageToken)
                         }
                     },

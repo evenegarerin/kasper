@@ -30,7 +30,7 @@ class MatchingService(
             .filter { it.ecosystem in OsvEcosystems.ALL && it.version.isNotEmpty() }
         if (technologies.isEmpty()) return emptyList()
 
-        val results = osv.queryBatch(technologies.map { OsvQuery(it.ecosystem, OsvEcosystems.queryName(it.ecosystem, it.name), it.version) })
+        val results = osv.queryBatch(technologies.map { OsvQuery(it.ecosystem, OsvEcosystems.queryName(it.ecosystem, it.name), queriedVersion(it)) })
         val refsByTechnology = technologies.zip(results)
         val stored = repository.findAdvisoryModifiedAt(results.flatten().map { it.id }.toSet())
 
@@ -50,10 +50,22 @@ class MatchingService(
                 }
             }
 
+        val locallyEvaluated = loadLocallyEvaluated(refsByTechnology, available)
         val now = clock.instant()
         val newMatches = refsByTechnology.flatMap { (technology, refs) ->
-            refs.map { it.id }.distinct()
-                .filter { it in available && repository.linkAdvisory(technology.id, it, now) }
+            val returnedIds = refs.map { it.id }.distinct()
+            val affectedIds = if (OsvVersionRanges.evaluatesLocally(technology.ecosystem)) {
+                val affected = returnedIds.filter { id ->
+                    locallyEvaluated[id]?.let { OsvVersionRanges.affects(it, technology.ecosystem, technology.name, technology.version) } == true
+                }
+                val unlinked = repository.unlinkAdvisoriesExcept(technology.id, affected + returnedIds.filter { it !in available })
+                if (unlinked > 0) log.info("Unlinked {} advisories that no longer affect technology {}", unlinked, technology.id)
+                affected
+            } else {
+                returnedIds.filter { it in available }
+            }
+            affectedIds
+                .filter { repository.linkAdvisory(technology.id, it, now) }
                 .map { NewAdvisoryMatch(technology.id, it) }
         }
         repository.markChecked(technologies.map { it.id }, now)
@@ -66,6 +78,17 @@ class MatchingService(
         repository.upsertAdvisory(
             OsvAdvisories.toRecord(vuln, jsonMapper.writeValueAsString(vuln), ecosystem, packageName, clock.instant()),
         )
+    }
+
+    private fun queriedVersion(technology: StoredTechnology): String? =
+        technology.version.takeUnless { OsvVersionRanges.evaluatesLocally(technology.ecosystem) }
+
+    private fun loadLocallyEvaluated(refsByTechnology: List<Pair<StoredTechnology, List<OsvVulnRef>>>, available: Set<String>): Map<String, JsonNode> {
+        val ids = refsByTechnology.filter { (technology, _) -> OsvVersionRanges.evaluatesLocally(technology.ecosystem) }
+            .flatMap { (_, refs) -> refs.map { it.id } }
+            .filter { it in available }
+            .toSet()
+        return repository.findAdvisoryRaw(ids).mapValues { (_, raw) -> jsonMapper.readTree(raw) }
     }
 
     private fun needsFetch(ref: OsvVulnRef, storedModified: java.time.Instant?): Boolean =
