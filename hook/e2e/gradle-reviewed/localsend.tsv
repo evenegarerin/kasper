@@ -1,0 +1,4 @@
+node	runtime	runtime	java	17		app/android/app/build.gradle
+node	runtime	runtime	kotlin	2.2.0		app/android/settings.gradle
+node	package	Maven	com.android.tools.build:gradle	7.3.0	true	packages/localsend_isolates/rust_builder/android/build.gradle
+node	runtime	runtime	java	8		packages/localsend_isolates/rust_builder/android/build.gradle

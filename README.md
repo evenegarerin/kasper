@@ -45,7 +45,7 @@ just test             # backend, frontend and hook tests
 just hook-test        # hook script tests (hook/test/cases) with the host's bash and awk
 just hook-test-portable  # the same under bash 3.2 with busybox awk and mawk (Docker)
 just hook-lint        # shellcheck the hook scripts (Docker)
-just hook-e2e         # end-to-end: hook scans of pinned real repos vs. npm/yarn/pnpm/bun/Go/pip/Maven/Gradle/Docker tooling (network + Docker, slow)
+just hook-e2e         # end-to-end: hook scans of pinned real repos vs. npm/yarn/pnpm/bun/Go/pip/Maven/Gradle/Cargo/Composer/Bundler/NuGet/SwiftPM/pub/Docker tooling (network + Docker, slow)
 just hook-release     # copy hook/v1/script.sh to dist/hook/v1/script.sh, print the snippet hash
 just hook-hash        # print the snippet hash of dist/hook/v1/script.sh
 just down             # stop Docker services (data is kept)
@@ -97,10 +97,10 @@ length of a command-line argument.
 2. **Project types.** Files are read from the pushed commit with `git ls-tree` and one
    `git cat-file --batch` per commit (only the selected manifests, so a partial clone fetches just
    those, plus the `package.json` files npm v1 and yarn lockfiles need, the `Pipfile` beside a
-   `Pipfile.lock` and the `composer.json` beside a `composer.lock`), never from the working tree. A `package.json` is read for its runtime only when
-   a JavaScript lockfile is beside it. A `package.json`, `composer.json`, `Cargo.toml`, `Gemfile` or `*.gemspec` is read for its declared
+   `Pipfile.lock`, the `composer.json` beside a `composer.lock` and the `Package.swift` beside a `Package.resolved`), never from the working tree. A `package.json` is read for its runtime only when
+   a JavaScript lockfile is beside it. A `package.json`, `composer.json`, `Cargo.toml`, `Gemfile`, `*.gemspec` or `pubspec.yaml` is read for its declared
    dependencies only when no lockfile of its ecosystem is in its directory or any directory above it; otherwise the lockfile is authoritative. Manifests in subdirectories count (monorepos); files under
-   `node_modules`, `bower_components`, `jspm_packages`, `vendor`, `third_party`, `Pods`, `Carthage`, `.yarn`, `.venv`, `venv`, `site-packages`, `__pycache__`, `.git`, `testdata`, `__fixtures__`, `test/fixtures`, `tests/fixtures` and `spec/fixtures` directories are ignored (and .NET files under `bin` and `obj` build output), and
+   `node_modules`, `bower_components`, `jspm_packages`, `vendor`, `third_party`, `Pods`, `Carthage`, `.yarn`, `.venv`, `venv`, `site-packages`, `__pycache__`, `.build`, `.dart_tool`, `.pub-cache`, `.git`, `testdata`, `__fixtures__`, `test/fixtures`, `tests/fixtures` and `spec/fixtures` directories are ignored (and .NET files under `bin` and `obj` build output), and
    files that look like secrets (`.env*`, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `.dockercfg`, `.htpasswd`, `credentials*`, `secret`/`secrets` with any extension, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.kdbx`; matched on the file name, ignoring case) are never read.
 3. **Dependencies.** Each manifest is parsed by a small awk program; files that can't be parsed are
    skipped with a warning. All `pom.xml` files of the commit go to one awk run, so parents,
@@ -110,11 +110,11 @@ length of a command-line argument.
    learns its direct dependencies from the `pyproject.toml` beside it, and all .NET project files,
    so `Directory.Build.props`, `Directory.Packages.props` and `Directory.Build.targets` apply to the
    projects below them. Build scripts (Gradle
-   scripts, `setup.py`, MSBuild projects) are read as text and never run; Dockerfiles and compose files are read as
+   scripts, `setup.py`, MSBuild projects, `Package.swift`) are read as text and never run; Dockerfiles and compose files are read as
    text too, nothing is built or pulled, and compose `.env` files are never read.
 4. **Graph.** Every technology and dependency edge is appended to a graph as it is found; identical
    technologies from several files are merged into one node, and a Maven, PyPI, NuGet, npm, Packagist,
-   crates.io or RubyGems package or a container image found without a version is dropped when the same package is also found with one. A node's id depends only on the
+   crates.io, RubyGems, SwiftURL or Pub package or a container image found without a version is dropped when the same package is also found with one. A node's id depends only on the
    technology, so consecutive scans can be compared node by node: the purl for packages
    (`pkg:npm/express@4.18.2`), `runtime:<name>@<version>` for runtimes, and
    `<kind>:<ecosystem>:<name>@<version>` (percent-escaped) when a purl does not identify the node
@@ -150,7 +150,10 @@ Supported project types:
 | PHP | `composer.json` without a `composer.lock` in its directory or above | `require` and `require-dev` as direct packages (platform requirements skipped), a version only for an exact constraint (`1.2.3`, `v1.2.3`, `=1.2.3`), runtime `php` from an exact `config.platform.php` |
 | Ruby | `Gemfile.lock`, `gems.locked` (Bundler 1 and 2) | every gem of a `GEM` section from rubygems.org (`RubyGems`, the platform suffix of `1.16.0-x86_64-linux` removed, one package for all platforms) with `dependsOn` edges from the spec dependency lines; direct when `DEPENDENCIES` lists it; runtime `ruby` from `RUBY VERSION` | gems from `GIT` and `PATH` sections (their registry dependencies stay as transitive packages) and from `GEM` sections of other gem servers (private servers), `BUNDLED WITH`, a JRuby `RUBY VERSION` |
 | Ruby | `Gemfile`, `gems.rb`, `*.gemspec` without a `Gemfile.lock`/`gems.locked` in their directory or above (read as text, never run) | `gem` lines and gemspec `add_*dependency` calls with literal names as direct packages, a version only for one exact requirement (`'1.2.3'`, `'= 1.2.3'`), runtime `ruby` from an exact `ruby` line; git, github, path and private-server gems are skipped |
-| .NET | `packages.lock.json` (also `packages.<project>.lock.json`); `*.csproj`, `*.fsproj`, `*.vbproj` with `Directory.Build.props`, `Directory.Packages.props` and `Directory.Build.targets`; `packages.config`; `global.json` | lockfile: every package of every target framework (`NuGet`, the id as written) with its resolved version and `dependsOn` edges, `Direct` = direct, `Transitive`/`CentralTransitive` = transitive; projects without a lockfile beside them: `PackageReference` items (`Include`/`Update`/`Remove`, `Version` attribute or element) as direct packages, evaluated like MSBuild for every target framework (`$(Property)` values, simple conditions, the `Directory.*` files found walking up and imported from each other, Central Package Management with `PackageVersion`, `VersionOverride` and `GlobalPackageReference`); `packages.config` packages; a version only when exact (`1.2.3`, NuGet's minimum and the usual pin, or `[1.2.3]`); runtime `dotnet` from `net5.0`+/`netcoreapp*` target frameworks (`net8.0` as `8.0`) and `global.json` `sdk.version` | `Project` lockfile entries; ranges, floating versions and unresolved properties as versions (the package is reported without one); transitive packages without a lockfile; other imported `.props`/`.targets` files and property functions; `netstandard*` and .NET Framework (`net48`) target frameworks as runtimes |
+| .NET | `packages.lock.json` (also `packages.<project>.lock.json`); `*.csproj`, `*.fsproj`, `*.vbproj` with `Directory.Build.props`, `Directory.Packages.props` and `Directory.Build.targets`; `packages.config`; `global.json` | lockfile: every package of every target framework (`NuGet`, the id as written) with its resolved version and `dependsOn` edges, `Direct` = direct, `Transitive`/`CentralTransitive` = transitive; projects without a lockfile beside them: `PackageReference` items (`Include`/`Update`/`Remove`, `Version` attribute or element) as direct packages, evaluated like MSBuild for every target framework (`$(Property)` values, simple conditions, the `Directory.*` files found walking up and imported from each other, Central Package Management with `PackageVersion`, `VersionOverride` and `GlobalPackageReference`); `packages.config` packages; a version only when exact (`1.2.3`, NuGet's minimum and the usual pin, or `[1.2.3]`); runtime `dotnet` from `net5.0`+/`netcoreapp*` target frameworks (`net8.0` as `8.0`) and `global.json` `sdk.version`; runtime `dotnetfx` from .NET Framework target frameworks (`net48` as `4.8`, `net472` as `4.7.2`) and an old-style `TargetFrameworkVersion` (`v4.7.2`) | `Project` lockfile entries; ranges, floating versions and unresolved properties as versions (the package is reported without one); transitive packages without a lockfile; other imported `.props`/`.targets` files and property functions; `netstandard*` target frameworks as runtimes |
+| Swift | `Package.resolved` (versions 1 to 3, also inside `*.xcodeproj/project.xcworkspace` and `*.xcworkspace`) | every remote source-control pin as a `SwiftURL` package named by its repository URL (`github.com/apple/swift-nio`: scheme, user, port and `.git` dropped, host lowercase) with its version; direct when the `Package.swift` beside it declares the URL in a literal `.package(url: "...")` call (the file is never run), transitive when it declares every dependency that way, unknown otherwise; pins on a branch or revision without a version; local and registry pins are not reported |
+| Dart | `pubspec.lock` | every hosted package from pub.dev (`Pub`) with its exact version, direct for `direct main`, `direct dev` and `direct overridden`, transitive for `transitive`; `sdk`, `git` and `path` packages and packages from other package servers are not reported |
+| Dart | `pubspec.yaml` without a `pubspec.lock` in its directory or above | `dependencies`, `dev_dependencies` and `dependency_overrides` as direct packages, a version only for an exact `1.2.3` (`^`, ranges and `any` without one); `sdk`, `git`, `path` and other-server dependencies are skipped |
 | Docker | `Dockerfile`, `Containerfile`, `Dockerfile.*`, `Containerfile.*`, `*.Dockerfile`; compose files `compose.yaml`, `docker-compose.yml`, `compose.*.yaml`, `docker-compose.*.yml` (`.yml`/`.yaml`) | container images as direct technologies (ecosystem `docker`): every `FROM` and `COPY --from=<image>` (stages and `scratch` skipped, `ARG` defaults before the first `FROM` substituted) and every compose `services.*.image` (also through anchors and `<<` merges, `${VAR:-default}` substituted); names normalised like Docker does (lowercase, `docker.io/` and `library/` dropped, other registries and ports kept), the tag as the version, `latest` for an untagged image, no version for a digest-only reference or a tag that needs an unknown variable |
 | Runtimes | `.nvmrc`, `.node-version`, `.ruby-version`, `.java-version`, `.go-version`, `.terraform-version`, `.tool-versions`, `mise.toml`/`.mise.toml`, `.sdkmanrc`, `rust-toolchain`, `rust-toolchain.toml`, `package.json` beside a JavaScript lockfile | runtimes named after their endoflife.date product (`nodejs`, `ruby`, `java`, `go`, `terraform`, `rust`, `python`, `deno`, `bun`, `elixir`, `erlang`, `php`, `kotlin`, `dotnet`, `gradle`, `apache-maven`) when the file pins one exact version (`20.11.1`, `v20`); `package.json` `engines.node` and `volta.node` |
 
@@ -188,7 +191,7 @@ be scanned, 2 on a usage error. Pipe the output into `python3 -m json.tool` or `
 Adding an ecosystem means adding two functions to the script, `<name>_detect` (prints the file paths
 it handles, matched by file name) and `<name>_scan <path> <file>` (prints graph records), and adding
 `<name>` to `ECOSYSTEMS`. Two optional hooks exist: `<name>_inputs` selects extra files a scan
-needs (yarn and npm v1 read `package.json` files, Pipfile.lock its `Pipfile`, composer.lock its `composer.json`); they are read in the
+needs (yarn and npm v1 read `package.json` files, Pipfile.lock its `Pipfile`, composer.lock its `composer.json`, Package.resolved its `Package.swift`); they are read in the
 same batch and passed via `collect_selected_inputs`. `<name>_scan_all <list> <skipped>` replaces the
 per-file `<name>_scan` with one call for all of the ecosystem's files (Maven, Gradle and Python
 resolve across files this way); it writes `path<TAB>message` lines to `<skipped>` for files it
@@ -197,7 +200,7 @@ could not parse, which the script turns into warnings (.NET uses it to evaluate 
 The project rule `.claude/rules/hook-script.md` applies: the script has a
 single header comment and no other comments.
 
-**End-to-end test.** `just hook-e2e [<repo id | npm | yarn | pnpm | bun | gomod | requirements | python | pipenv | conda | maven | gradle | cargo | composer | bundler | nuget | container | runtime>]` runs user mode
+**End-to-end test.** `just hook-e2e [<repo id | npm | yarn | pnpm | bun | gomod | requirements | python | pipenv | conda | maven | gradle | cargo | composer | bundler | nuget | swift | pub | container | runtime>]` runs user mode
 on real open-source repositories pinned to fixed commits in `hook/e2e/corpus.tsv` and compares the
 result with each ecosystem's own tooling in pinned Docker images: npm's arborist, `@yarnpkg/lockfile` and `@yarnpkg/parsers` for yarn, `js-yaml` for pnpm,
 `jsonc-parser` for bun, `go mod edit -json`,
@@ -211,8 +214,10 @@ for `Gemfile.lock`, npm's `npm-package-arg` and `semver` for `package.json` with
 `MatchSpec` (pinned `condaforge/miniforge3` image) for `environment.yml`, `tomllib` per PEP 751 for `pylock.toml`, `tomllib` with Cargo's
 rules for `Cargo.toml`, Composer's `VersionParser` for `composer.json`, Bundler's `Dsl` for `Gemfile` and Ruby's Prism parser for
 gemspec literals (run without network), and for .NET MSBuild's own evaluation (`Microsoft.Build`, missing imports ignored, every target framework)
-plus NuGet's `PackagesLockFileFormat`, `PackagesConfigReader` and `VersionRange` from a pinned
-`mcr.microsoft.com/dotnet/sdk` image, run without network. Gradle build scripts are programs
+plus NuGet's `PackagesLockFileFormat`, `PackagesConfigReader`, `VersionRange` and `NuGetFramework` from a pinned
+`mcr.microsoft.com/dotnet/sdk` image, for `Package.resolved` a decoder of SwiftPM's pin-store formats with direct dependencies
+from `swift package dump-package` (pinned `swift` image), and for Dart `package:yaml` with pub's lockfile rules and
+`pubspec_parse`/`pub_semver` for `pubspec.yaml` (pinned `dart` image), all run without network. Gradle build scripts are programs
 that cannot be evaluated offline, so their expected records are hand-reviewed lists in `hook/e2e/gradle-reviewed/<id>.tsv`
 (oracle record lines; `unreviewed<TAB><path>` lines name scripts whose records were recorded from the hook without a
 line-by-line review). It also checks that the JSON is

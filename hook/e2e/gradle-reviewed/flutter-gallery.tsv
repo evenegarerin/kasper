@@ -1,0 +1,10 @@
+node	runtime	runtime	java	8		android/app/build.gradle
+node	package	Maven	org.jetbrains.kotlin:kotlin-stdlib-jdk7	1.7.10	true	android/app/build.gradle
+node	package	Maven	com.google.android.play:core	1.10.0	true	android/app/build.gradle
+node	package	Maven	com.android.tools.build:gradle	7.4.2	true	android/build.gradle
+node	package	Maven	com.google.gms:google-services	4.3.10	true	android/build.gradle
+node	package	Maven	com.google.firebase:perf-plugin	1.4.1	true	android/build.gradle
+node	package	Maven	com.google.firebase:firebase-crashlytics-gradle	2.8.1	true	android/build.gradle
+node	package	Maven	org.jetbrains.kotlin:kotlin-gradle-plugin	1.7.10	true	android/build.gradle
+node	runtime	runtime	kotlin	1.7.10		android/build.gradle
+node	runtime	runtime	java	8		android/crane/build.gradle

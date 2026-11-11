@@ -34,6 +34,12 @@
 #        Rust, PHP, Ruby manifests without a lockfile: tomllib with Cargo's
 #               rules, Composer's VersionParser, Bundler's Dsl (Gemfile) and
 #               Prism (gemspec literals)
+#        .NET   MSBuild evaluation with the SDK's own assemblies, NuGet's
+#               lockfile reader and NuGetFramework for target frameworks
+#        Swift  Package.resolved decoded like SwiftPM's pin store (v1 to v3),
+#               direct dependencies from `swift package dump-package`
+#        Dart   package:yaml with pub's lockfile rules for pubspec.lock,
+#               pubspec_parse and pub_semver for pubspec.yaml without a lock
 #   4. runs `script.sh --user-mode` twice (timed; both outputs must be
 #      byte-identical) and validates the JSON with check-payload.py;
 #   5. diffs expected and actual records for the whole repository (identical
@@ -74,6 +80,8 @@ python_image="kasper-hook-e2e-python:1"
 container_oracle_image="kasper-hook-e2e-container:1"
 node_oracle_image="kasper-hook-e2e-node:1"
 nuget_oracle_image="kasper-hook-e2e-nuget:1"
+swift_oracle_image="kasper-hook-e2e-swift:1"
+pub_oracle_image="kasper-hook-e2e-pub:1"
 portable_image="kasper-hook-portability:bash-3.2.57"
 
 # The fetched repositories and the script must not see the user's git config
@@ -126,7 +134,7 @@ while IFS=$'\t' read -r id ecosystem url sha notes; do
   fi
 done <"$e2e/corpus.tsv"
 [ "${#corpus[@]}" -gt 0 ] || {
-  say "no corpus entry matches '$filter' (use a repo id or npm, yarn, pnpm, bun, gomod, requirements, python, pipenv, conda, maven, gradle, cargo, composer, bundler, nuget, container, runtime)"
+  say "no corpus entry matches '$filter' (use a repo id or npm, yarn, pnpm, bun, gomod, requirements, python, pipenv, conda, maven, gradle, cargo, composer, bundler, nuget, swift, pub, container, runtime)"
   exit 2
 }
 
@@ -141,6 +149,8 @@ prepare_images() {
   docker build -q -t "$node_oracle_image" -f "$e2e/oracle/node.Dockerfile" "$e2e/oracle" >/dev/null
   docker build -q -t "$container_oracle_image" "$e2e/oracle/container" >/dev/null
   docker build -q -t "$nuget_oracle_image" "$e2e/oracle/nuget" >/dev/null
+  docker build -q -t "$swift_oracle_image" "$e2e/oracle/swift" >/dev/null
+  docker build -q -t "$pub_oracle_image" "$e2e/oracle/pub" >/dev/null
   if [ "$portable" = 1 ]; then
     printf 'FROM bash:3.2.57\nRUN apk add --no-cache git mawk\n' | docker build -q -t "$portable_image" - >/dev/null
   fi
@@ -154,6 +164,8 @@ oracle_version() {
     docker image inspect -f '{{.Id}}' "$node_oracle_image"
     docker image inspect -f '{{.Id}}' "$container_oracle_image"
     docker image inspect -f '{{.Id}}' "$nuget_oracle_image"
+    docker image inspect -f '{{.Id}}' "$swift_oracle_image"
+    docker image inspect -f '{{.Id}}' "$pub_oracle_image"
     find "$e2e/oracle" -type f -print0 | sort -z | xargs -0 cat
   } | sha256sum | cut -c1-16
 }
@@ -183,7 +195,7 @@ check_out_manifests() { # <dir> <sha>
     'composer.lock' 'composer.json' 'Gemfile.lock' 'gems.locked' '*.csproj' '*.fsproj' '*.vbproj' 'packages.config' \
     'packages.lock.json' 'packages.*.lock.json' 'global.json' 'Directory.Build.props' 'Directory.Build.targets' \
     'Directory.Packages.props' 'environment.yml' 'environment.yaml' 'pylock.toml' 'pylock.*.toml' 'Cargo.toml' 'Gemfile' \
-    'gems.rb' '*.gemspec' </dev/null 2>/dev/null &&
+    'gems.rb' '*.gemspec' 'Package.resolved' 'Package.swift' 'pubspec.lock' 'pubspec.yaml' </dev/null 2>/dev/null &&
     git -C "$1" -c advice.detachedHead=false checkout -q --detach "$2" </dev/null
 }
 
@@ -206,17 +218,19 @@ fetch_repo() { # <id> <url> <sha>
 # Prints "<ecosystem>\t<path>" for every manifest of the commit, using the
 # hook's documented rules: regular files (no symlinks) named package-lock.json,
 # npm-shrinkwrap.json, yarn.lock, pnpm-lock.yaml, bun.lock, go.mod,
-# requirements files, Python project files, pom.xml or Gradle build files,
+# requirements files, Python project files, pom.xml, Gradle build files,
+# Package.resolved or pubspec.lock,
 # outside the excluded directories (dependency,
 # virtualenv, cache and fixture directories) and not named like a secret.
 # Every package.json passing the same rules is listed as "package-json".
-# package.json, Cargo.toml, composer.json, Gemfile, gems.rb and *.gemspec files
-# without a lockfile of their ecosystem in their directory or above are listed
-# as "npm-manifest", "cargo-manifest", "composer-manifest", "bundler-manifest".
+# package.json, Cargo.toml, composer.json, Gemfile, gems.rb, *.gemspec and
+# pubspec.yaml files without a lockfile of their ecosystem in their directory or
+# above are listed as "npm-manifest", "cargo-manifest", "composer-manifest",
+# "bundler-manifest", "pub-manifest".
 list_manifests() { # <repo dir>
   git -C "$1" ls-tree -r -z --full-tree HEAD | tr '\n\0' '\001\n' | awk -F'\t' '
     BEGIN {
-      n = split("node_modules bower_components jspm_packages vendor third_party Pods Carthage .yarn .venv venv site-packages __pycache__ .git testdata __fixtures__", names, " ")
+      n = split("node_modules bower_components jspm_packages vendor third_party Pods Carthage .yarn .venv venv site-packages __pycache__ .build .dart_tool .pub-cache .git testdata __fixtures__", names, " ")
       for (i = 1; i <= n; i++) excluded[names[i]] = 1
       fixture_parent["test"] = fixture_parent["tests"] = fixture_parent["spec"] = 1
     }
@@ -252,6 +266,9 @@ list_manifests() { # <repo dir>
       else if (name == "Cargo.toml") unlocked["cargo-manifest", path] = substr(path, 1, length(path) - length(name))
       else if (name == "composer.json") unlocked["composer-manifest", path] = substr(path, 1, length(path) - length(name))
       else if (name == "Gemfile" || name == "gems.rb" || name ~ /.\.gemspec$/) unlocked["bundler-manifest", path] = substr(path, 1, length(path) - length(name))
+      else if (name == "pubspec.yaml") unlocked["pub-manifest", path] = substr(path, 1, length(path) - length(name))
+      else if (name == "Package.resolved") print "swift\t" path
+      else if (name == "pubspec.lock") print "pub\t" path
       else if (name == "Pipfile.lock") print "pipenv\t" path
       else if (name == "Cargo.lock") print "cargo\t" path
       else if (name == "composer.lock") print "composer\t" path
@@ -268,6 +285,7 @@ list_manifests() { # <repo dir>
       if (name == "Cargo.lock") covered["cargo-manifest", substr(path, 1, length(path) - length(name))] = 1
       if (name == "composer.lock") covered["composer-manifest", substr(path, 1, length(path) - length(name))] = 1
       if (name == "Gemfile.lock" || name == "gems.locked") covered["bundler-manifest", substr(path, 1, length(path) - length(name))] = 1
+      if (name == "pubspec.lock") covered["pub-manifest", substr(path, 1, length(path) - length(name))] = 1
     }
     END {
       for (key in unlocked) {
@@ -321,6 +339,9 @@ run_oracle() { # <ecosystem> <repo dir> <package.json list> <paths...>; records 
       docker_run --network none "${mounts[@]}" -e HOME=/tmp -w /tmp "$ruby_image" ruby /oracle/gem-manifest-oracle.rb /repo "$@"
       ;;
     nuget) docker_run --network none -v "$repo:/repo:ro" "$nuget_oracle_image" /repo "$@" ;;
+    swift) docker_run --network none -e HOME=/tmp -v "$repo:/repo:ro" "$swift_oracle_image" swift-oracle /repo "$@" ;;
+    pub) docker_run --network none -v "$repo:/repo:ro" "$pub_oracle_image" pub-oracle lock /repo "$@" ;;
+    pub-manifest) docker_run --network none -v "$repo:/repo:ro" "$pub_oracle_image" pub-oracle manifest /repo "$@" ;;
     container) docker_run -v "$repo:/repo:ro" "$container_oracle_image" container-oracle /repo "$@" ;;
     runtime) docker_run "${mounts[@]}" "$python_image" python -I /oracle/runtime-oracle.py /repo "$@" ;;
   esac
@@ -340,7 +361,7 @@ expected_records() { # <id> <repo dir> <manifests file> <out dir>; writes expect
   : >"$out/expected.raw"
   : >"$out/oracle.log"
   awk -F'\t' '$1 == "package-json" { print $2 }' "$manifests" >"$out/package-json.txt"
-  for ecosystem in npm npm-manifest yarn pnpm bun gomod requirements python pipenv conda maven gradle cargo cargo-manifest composer composer-manifest bundler bundler-manifest nuget container runtime; do
+  for ecosystem in npm npm-manifest yarn pnpm bun gomod requirements python pipenv conda maven gradle cargo cargo-manifest composer composer-manifest bundler bundler-manifest nuget swift pub pub-manifest container runtime; do
     mapfile -t paths < <(awk -F'\t' -v e="$ecosystem" '$1 == e { print $2 }' "$manifests")
     [ "${#paths[@]}" -gt 0 ] || continue
     key=$( (printf '%s\n' "$id" "$(git -C "$repo" rev-parse HEAD)" "$oracle_key" "${paths[@]}" && cat "$out/package-json.txt" "$reviewed_records") | sha256sum | cut -c1-16)
@@ -366,8 +387,9 @@ expected_records() { # <id> <repo dir> <manifests file> <out dir>; writes expect
 # way the hook merges its graph: one node per kind/ecosystem/name/version,
 # direct if any manifest says so, all sources kept (comma-separated); edges
 # deduplicated, self-edges dropped (the hook never emits a node depending on
-# itself); a Maven, PyPI, NuGet, npm, Packagist, crates.io or RubyGems package or
-# a container image without a version is dropped when the same package also has a version.
+# itself); a Maven, PyPI, NuGet, npm, Packagist, crates.io, RubyGems, SwiftURL or
+# Pub package or a container image without a version is dropped when the same
+# package also has a version.
 merge_expected() { # <raw> <out>
   awk -F'\t' -v OFS='\t' '
     $1 == "node" {
@@ -386,7 +408,7 @@ merge_expected() { # <raw> <out>
       }
       for (i = 1; i <= count; i++) {
         split(order[i], f, OFS)
-        if (f[2] ~ /^(Maven|PyPI|NuGet|docker|npm|Packagist|crates\.io|RubyGems)$/ && f[4] == "" && ((f[1] OFS f[2] OFS f[3]) in versioned)) continue
+        if (f[2] ~ /^(Maven|PyPI|NuGet|docker|npm|Packagist|crates\.io|RubyGems|SwiftURL|Pub)$/ && f[4] == "" && ((f[1] OFS f[2] OFS f[3]) in versioned)) continue
         print "node", order[i], direct[order[i]], sources[order[i]]
       }
       for (edge in edges) print "edge", edge

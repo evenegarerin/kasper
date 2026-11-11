@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Microsoft.Build.Evaluation;
+using NuGet.Frameworks;
 using NuGet.LibraryModel;
 using NuGet.Packaging;
 using NuGet.ProjectModel;
@@ -34,6 +35,9 @@ public static class NugetOracle
     static readonly Regex NumericVersion = new Regex(@"^[0-9]+(\.[0-9]+)*$");
     static readonly Regex CoreFramework = new Regex(@"^netcoreapp([0-9]+\.[0-9]+)$");
     static readonly Regex ModernFramework = new Regex(@"^net([0-9]+)\.([0-9]+)$");
+    static readonly HashSet<string> ReleasedFrameworkVersions = new HashSet<string> {
+        "1.0", "1.1", "2.0", "3.0", "3.5", "4.0", "4.5", "4.5.1", "4.5.2", "4.6", "4.6.1", "4.6.2", "4.7", "4.7.1", "4.7.2", "4.8", "4.8.1"
+    };
 
     static string repository;
     static readonly List<string> Records = new List<string>();
@@ -84,8 +88,10 @@ public static class NugetOracle
     static void AddPackage(string id, string version, string direct, string source) =>
         Records.Add($"node\tpackage\tNuGet\t{id}\t{version}\t{direct}\t{source}");
 
-    static void AddRuntime(string version, string source) =>
-        Records.Add($"node\truntime\truntime\tdotnet\t{version}\t\t{source}");
+    static void AddRuntime(string version, string source) => AddRuntime("dotnet", version, source);
+
+    static void AddRuntime(string product, string version, string source) =>
+        Records.Add($"node\truntime\truntime\t{product}\t{version}\t\t{source}");
 
     static void ScanLockfile(string path)
     {
@@ -167,6 +173,34 @@ public static class NugetOracle
         return "";
     }
 
+    static string ReleasedFrameworkVersion(Version version)
+    {
+        var text = version.Major + "." + version.Minor + (version.Build > 0 ? "." + version.Build : "");
+        return ReleasedFrameworkVersions.Contains(text) ? text : "";
+    }
+
+    static string FrameworkRuntimeVersion(string framework)
+    {
+        framework = framework.Trim();
+        var dash = framework.IndexOf('-');
+        if (dash >= 0) framework = framework.Substring(0, dash);
+        var parsed = NuGetFramework.Parse(framework);
+        if (parsed.Framework != FrameworkConstants.FrameworkIdentifiers.Net) return "";
+        return ReleasedFrameworkVersion(parsed.Version);
+    }
+
+    static string TargetFrameworkVersionRuntime(Project project)
+    {
+        var identifier = project.GetPropertyValue("TargetFrameworkIdentifier").Trim();
+        if (identifier.Length > 0 && !string.Equals(identifier, ".NETFramework", StringComparison.OrdinalIgnoreCase)) return "";
+        var property = project.GetProperty("TargetFrameworkVersion");
+        var file = property?.Xml?.ContainingProject?.FullPath;
+        if (file == null || !file.StartsWith(repository + "/")) return "";
+        var text = property.EvaluatedValue.Trim();
+        if (text.StartsWith("v") || text.StartsWith("V")) text = text.Substring(1);
+        return Version.TryParse(text, out var version) ? ReleasedFrameworkVersion(version) : "";
+    }
+
     static IEnumerable<string> FrameworkList(string text) =>
         text.Split(';').Select(framework => framework.Trim()).Where(framework => framework.Length > 0).Distinct();
 
@@ -181,6 +215,12 @@ public static class NugetOracle
         {
             var runtime = RuntimeVersion(framework);
             if (runtime != "") AddRuntime(runtime, path);
+            else if (FrameworkRuntimeVersion(framework) != "") AddRuntime("dotnetfx", FrameworkRuntimeVersion(framework), path);
+        }
+        if (frameworkText.Trim().Length == 0)
+        {
+            var frameworkVersion = TargetFrameworkVersionRuntime(outer);
+            if (frameworkVersion != "") AddRuntime("dotnetfx", frameworkVersion, path);
         }
         if (!packagesWanted) return;
         var innerFrameworks = FrameworkList(outer.GetPropertyValue("TargetFrameworks")).ToList();

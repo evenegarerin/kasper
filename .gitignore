@@ -12,6 +12,7 @@ out/
 *.class
 *.tsbuildinfo
 .vite/
+.dart_tool/
 
 # --- Test / coverage outputs ---
 hook/sample/.cache/
