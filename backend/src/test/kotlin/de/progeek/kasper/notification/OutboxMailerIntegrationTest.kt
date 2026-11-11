@@ -6,7 +6,13 @@ import de.progeek.kasper.hook.HookInfoService
 import de.progeek.kasper.matching.TechnologyGraphTest
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import de.progeek.kasper.mail.MailService
+import de.progeek.kasper.user.UserService
 import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -43,6 +49,30 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
         transactionTemplate,
         clock,
     )
+
+    @Autowired
+    lateinit var notifications: NotificationRepository
+
+    @Autowired
+    lateinit var mailService: MailService
+
+    @Autowired
+    lateinit var userService: UserService
+
+    private class MutableClock(private var now: Instant) : Clock() {
+        fun advance(duration: Duration) {
+            now = now.plus(duration)
+        }
+
+        override fun instant(): Instant = now
+
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+
+        override fun withZone(zone: ZoneId): Clock = this
+    }
+
+    private fun mailerWith(testClock: Clock) =
+        OutboxMailer(notifications, mailService, userService, jsonMapper, properties, testClock)
 
     private val baseUrl = "http://localhost:5173"
 
@@ -104,22 +134,62 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
     }
 
     @Test
-    fun `failed warnings are retried by the outbox job and given up after five attempts`() {
+    fun `failed warnings are retried by the outbox job with backoff and given up after five attempts`() {
+        val testClock = MutableClock(clock.instant())
+        val mailer = mailerWith(testClock)
         val user = createUser("unterminated <${unique("bad")}@example.com")
         outbox.enqueue(user.id, NotificationKind.ALERT, AlertPayload(listOf(vulnerabilityItem(1, 2, "acme/x", "GHSA-r"))))
 
         mailer.sendDailyWarnings()
         assertEquals(1, notificationsOf(user.id).single().attempts)
-        repeat(3) { attempt ->
+        OutboxMailer.RETRY_DELAYS.forEachIndexed { index, delay ->
+            testClock.advance(delay.minusSeconds(1))
+            mailer.sendPending()
+            assertEquals(index + 1, notificationsOf(user.id).single().attempts, "not retried before its backoff of $delay")
+
+            testClock.advance(Duration.ofSeconds(1))
             mailer.sendPending()
             val row = notificationsOf(user.id).single()
-            assertEquals(attempt + 2, row.attempts)
-            assertFalse(row.sent)
+            assertEquals(index + 2, row.attempts, "retried once its backoff of $delay has passed")
+            assertEquals(row.attempts >= OutboxMailer.MAX_ATTEMPTS, row.sent)
         }
-        mailer.sendPending()
         val row = notificationsOf(user.id).single()
         assertEquals(OutboxMailer.MAX_ATTEMPTS, row.attempts)
         assertTrue(row.sent, "given up after the fifth failed attempt")
+    }
+
+    @Test
+    fun `a failed hook update mail waits for its backoff and is delivered on the next due run`() {
+        val testClock = MutableClock(clock.instant())
+        val mailer = mailerWith(testClock)
+        val user = createUser()
+        val id = outbox.enqueue(user.id, NotificationKind.HOOK_UPDATE, HookUpdatePayload(9))
+        jdbc.sql("UPDATE user_email SET email = :email WHERE user_id = :userId")
+            .param("email", "unterminated <${unique("bad")}@example.com").param("userId", user.id).update()
+
+        mailer.sendPending()
+        assertEquals(1, notificationsOf(user.id).single().attempts)
+
+        jdbc.sql("UPDATE user_email SET email = :email WHERE user_id = :userId")
+            .param("email", user.email).param("userId", user.id).update()
+        testClock.advance(OutboxMailer.retryDelay(1).minusSeconds(1))
+        mailer.sendPending()
+        assertTrue(mailSender.messagesTo(user.email).isEmpty(), "not retried before the backoff")
+        assertFalse(notificationsOf(user.id).single().sent)
+
+        testClock.advance(Duration.ofSeconds(1))
+        mailer.sendPending()
+        assertEquals("Kasper: pre-push hook v9 is available", mailSender.messagesTo(user.email).single().subject)
+        assertTrue(notificationsOf(user.id).single { it.id == id }.sent)
+    }
+
+    @Test
+    fun `retry delays grow with each failed attempt and stay at the longest delay`() {
+        assertEquals(Duration.ofMinutes(1), OutboxMailer.retryDelay(1))
+        assertEquals(Duration.ofMinutes(5), OutboxMailer.retryDelay(2))
+        assertEquals(Duration.ofMinutes(30), OutboxMailer.retryDelay(3))
+        assertEquals(Duration.ofMinutes(120), OutboxMailer.retryDelay(4))
+        assertEquals(Duration.ofMinutes(120), OutboxMailer.retryDelay(9))
     }
 
     @Test

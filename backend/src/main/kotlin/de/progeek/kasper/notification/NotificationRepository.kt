@@ -32,30 +32,34 @@ class NotificationRepository(private val jdbc: JdbcClient) {
             .query(Long::class.javaObjectType)
             .single()
 
-    fun findUnsent(kinds: Collection<String>, limit: Int): List<OutboxRow> =
+    fun findUnsent(kinds: Collection<String>, now: Instant, limit: Int): List<OutboxRow> =
         jdbc.sql(
             """
             SELECT id, user_id, kind, payload::text AS payload, attempts FROM notification
             WHERE sent_at IS NULL AND kind IN (:kinds)
+              AND (next_attempt_at IS NULL OR next_attempt_at <= :now)
             ORDER BY created_at, id
             LIMIT :limit
             """,
         )
             .param("kinds", kinds)
+            .param("now", now.toDb())
             .param("limit", limit)
             .query { rs, _ -> rs.toOutboxRow() }
             .list()
 
-    fun findUnsentRetries(kind: String, limit: Int): List<OutboxRow> =
+    fun findDueRetries(kind: String, now: Instant, limit: Int): List<OutboxRow> =
         jdbc.sql(
             """
             SELECT id, user_id, kind, payload::text AS payload, attempts FROM notification
             WHERE sent_at IS NULL AND kind = :kind AND attempts > 0
+              AND (next_attempt_at IS NULL OR next_attempt_at <= :now)
             ORDER BY created_at, id
             LIMIT :limit
             """,
         )
             .param("kind", kind)
+            .param("now", now.toDb())
             .param("limit", limit)
             .query { rs, _ -> rs.toOutboxRow() }
             .list()
@@ -96,6 +100,14 @@ class NotificationRepository(private val jdbc: JdbcClient) {
             .list()
             .filterNotNull()
             .maxOrNull() ?: 0
+    }
+
+    fun scheduleRetry(ids: Collection<Long>, nextAttemptAt: Instant) {
+        if (ids.isEmpty()) return
+        jdbc.sql("UPDATE notification SET next_attempt_at = :nextAttemptAt WHERE id IN (:ids) AND sent_at IS NULL")
+            .param("nextAttemptAt", nextAttemptAt.toDb())
+            .param("ids", ids)
+            .update()
     }
 
     private fun ResultSet.toOutboxRow() = OutboxRow(

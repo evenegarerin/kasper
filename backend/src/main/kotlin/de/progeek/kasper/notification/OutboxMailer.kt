@@ -12,6 +12,7 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
+import java.time.Duration
 
 data class AlertGroup(val repoName: String, val branchName: String, val link: String, val items: List<AlertItem>)
 
@@ -29,10 +30,11 @@ class OutboxMailer(
     @Scheduled(cron = "\${kasper.jobs.mail-cron}")
     @SchedulerLock(name = "mail-outbox")
     fun sendPending() {
-        notifications.findUnsent(listOf(NotificationKind.HOOK_UPDATE), BATCH_SIZE).forEach { row ->
+        val now = clock.instant()
+        notifications.findUnsent(listOf(NotificationKind.HOOK_UPDATE), now, BATCH_SIZE).forEach { row ->
             deliver(row.userId, listOf(row)) { recipient -> sendHookUpdate(recipient, row) }
         }
-        notifications.findUnsentRetries(NotificationKind.ALERT, BATCH_SIZE).groupBy { it.userId }.forEach { (userId, userRows) ->
+        notifications.findDueRetries(NotificationKind.ALERT, now, BATCH_SIZE).groupBy { it.userId }.forEach { (userId, userRows) ->
             deliver(userId, userRows) { recipient -> sendWarning(recipient, userRows) }
         }
     }
@@ -95,7 +97,12 @@ class OutboxMailer(
                 log.error("Giving up on notifications {} for user {} after {} failed attempts ({})", ids, userId, attempts, ex.javaClass.simpleName)
                 notifications.markSent(ids, clock.instant())
             } else {
-                log.warn("Delivery of notifications {} for user {} failed (attempt {}): {}", ids, userId, attempts, ex.javaClass.simpleName)
+                val nextAttemptAt = clock.instant().plus(retryDelay(attempts))
+                notifications.scheduleRetry(ids, nextAttemptAt)
+                log.warn(
+                    "Delivery of notifications {} for user {} failed (attempt {}, next attempt at {}): {}",
+                    ids, userId, attempts, nextAttemptAt, ex.javaClass.simpleName,
+                )
             }
         }
     }
@@ -103,5 +110,13 @@ class OutboxMailer(
     companion object {
         const val MAX_ATTEMPTS = 5
         private const val BATCH_SIZE = 500
+        val RETRY_DELAYS: List<Duration> = listOf(
+            Duration.ofMinutes(1),
+            Duration.ofMinutes(5),
+            Duration.ofMinutes(30),
+            Duration.ofMinutes(120),
+        )
+
+        fun retryDelay(failedAttempts: Int): Duration = RETRY_DELAYS[(failedAttempts - 1).coerceIn(0, RETRY_DELAYS.lastIndex)]
     }
 }
