@@ -152,6 +152,32 @@ class EolServiceIntegrationTest : TechnologyGraphTest() {
     }
 
     @Test
+    fun `dotnet framework runtimes get end-of-life rows by their release cycle`() {
+        val today = LocalDate.now(ZoneOffset.UTC)
+        val net48 = technology("runtime", "runtime", "dotnetfx", "4.8")
+        val net472 = technology("runtime", "runtime", "dotnetfx", "4.7.2")
+        val net462 = technology("runtime", "runtime", "dotnetfx", "4.6.2")
+        val net35 = technology("runtime", "runtime", "dotnetfx", "3.5")
+        val swift = technology("runtime", "runtime", "swift", "5.10")
+        stub.on("GET", "/eol/dotnetfx.json") {
+            stub.json(
+                """[{"cycle":"4.8.1","eol":false},{"cycle":"4.8","eol":false},{"cycle":"4.7.2","eol":false},""" +
+                    """{"cycle":"4.6.2","eol":"${today.plusDays(60)}"},{"cycle":"4.6.1","eol":"2022-04-26"},""" +
+                    """{"cycle":"3.5-sp1","eol":"${today.plusDays(900)}"}]""",
+            )
+        }
+
+        eolService.checkTechnologies(listOf(net48, net472, net462, net35, swift))
+
+        assertEquals(EolRow("dotnetfx", "4.8", null, false), eolRow(net48))
+        assertEquals(EolRow("dotnetfx", "4.7.2", null, false), eolRow(net472))
+        assertEquals(EolRow("dotnetfx", "4.6.2", today.plusDays(60), false), eolRow(net462))
+        assertEquals(EolRow("dotnetfx", "3.5-sp1", today.plusDays(900), false), eolRow(net35))
+        assertEquals(null, eolRow(swift))
+        assertEquals(emptyList(), requestsTo("GET", "/eol/swift.json"))
+    }
+
+    @Test
     fun `refresh deletes rows of technologies that no longer match and keeps them when the API fails`() {
         val today = LocalDate.now(ZoneOffset.UTC)
         val patch = Random.nextInt(1_000_000, 9_999_999)

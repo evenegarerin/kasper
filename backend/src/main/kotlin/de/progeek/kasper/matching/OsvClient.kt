@@ -13,17 +13,23 @@ import java.time.format.DateTimeParseException
 
 /** OSV package ecosystems Kasper matches. Ingest writes these exact names into `technology.ecosystem`. */
 object OsvEcosystems {
-    val ALL: Set<String> = setOf("npm", "Maven", "PyPI", "Go", "crates.io", "Packagist", "RubyGems", "NuGet")
+    val ALL: Set<String> = setOf("npm", "Maven", "PyPI", "Go", "crates.io", "Packagist", "RubyGems", "NuGet", "SwiftURL", "Pub")
 
     private val PYPI_NAME_SEPARATORS = Regex("[-_.]+")
 
     private val QUERY_NAME_ALIASES: Map<Pair<String, String>, String> = mapOf(
         ("Packagist" to "magento/product-community-edition") to "magento/community-edition",
+        ("SwiftURL" to "github.com/marmelroy/zip") to "github.com/marmelroy/Zip",
+        ("SwiftURL" to "github.com/migueldeicaza/swiftterm") to "github.com/migueldeicaza/SwiftTerm",
+        ("SwiftURL" to "github.com/sparkle-project/sparkle") to "github.com/sparkle-project/Sparkle",
+        ("SwiftURL" to "github.com/weichsel/zipfoundation") to "github.com/weichsel/ZIPFoundation",
     )
+
+    private val LOWERCASE_QUERY_ECOSYSTEMS = setOf("Packagist", "Pub")
 
     fun nameFolding(ecosystem: String): OsvNameFolding = when (ecosystem) {
         "PyPI" -> OsvNameFolding.PEP_503
-        "Packagist", "NuGet" -> OsvNameFolding.LOWERCASE
+        "Packagist", "NuGet", "SwiftURL", "Pub" -> OsvNameFolding.LOWERCASE
         else -> OsvNameFolding.EXACT
     }
 
@@ -37,7 +43,7 @@ object OsvEcosystems {
 
     fun queryName(ecosystem: String, name: String): String =
         QUERY_NAME_ALIASES[ecosystem to foldName(ecosystem, name)]
-            ?: if (ecosystem == "Packagist") name.lowercase() else name
+            ?: if (ecosystem in LOWERCASE_QUERY_ECOSYSTEMS) name.lowercase() else name
 
     fun storedNamesQueriedAs(ecosystem: String, osvName: String): List<String> {
         val folded = foldName(ecosystem, osvName)

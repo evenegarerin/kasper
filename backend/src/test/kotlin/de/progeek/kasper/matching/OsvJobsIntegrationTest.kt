@@ -142,6 +142,71 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
     }
 
     @Test
+    fun `Swift and Dart feeds keep their own cursors and re-match stored names case-insensitively`() {
+        val ecosystems = listOf("SwiftURL", "Pub")
+        ecosystems.forEach { jdbc.sql("DELETE FROM job_cursor WHERE name = :n").param("n", "osv:$it").update() }
+        val suffix = unique("w").removePrefix("w-")
+        val swiftName = "github.com/acme-$suffix/swift-feed"
+        val sparkleVersion = "2.6.$suffix"
+        val pubName = "feed_$suffix"
+        val swift = technology("package", "SwiftURL", swiftName, "1.0.0")
+        val sparkle = technology("package", "SwiftURL", "github.com/sparkle-project/sparkle", sparkleVersion)
+        val pub = technology("package", "Pub", pubName, "1.0.0")
+        val unrelated = technology("package", "SwiftURL", "github.com/acme-$suffix/swift-feed-extras", "1.0.0")
+
+        ecosystems.forEach { serveFeed(it, "2026-11-01T10:00:00Z,GHSA-init-$it") }
+        jobs.processFeeds()
+        ecosystems.forEach { assertEquals("2026-11-01T10:00:00Z", cursor("osv:$it"), it) }
+
+        val swiftId = "GHSA-${unique("swiftfeed")}"
+        val sparkleId = "GHSA-${unique("sparklefeed")}"
+        val pubId = "GHSA-${unique("pubfeed")}"
+        serveFeed("SwiftURL", "2026-11-02T11:00:00Z,$sparkleId", "2026-11-02T10:00:00Z,$swiftId", "2026-11-01T10:00:00Z,GHSA-init-SwiftURL")
+        serveFeed("Pub", "2026-11-02T12:00:00Z,$pubId", "2026-11-01T10:00:00Z,GHSA-init-Pub")
+        serveVulns(
+            mapOf(
+                swiftId to vulnJson(swiftId, swiftName, ecosystem = "SwiftURL"),
+                sparkleId to vulnJson(sparkleId, "github.com/sparkle-project/Sparkle", ecosystem = "SwiftURL"),
+                pubId to vulnJson(pubId, pubName, ecosystem = "Pub"),
+            ),
+        )
+        serveQueryBatch { pkg, version ->
+            when {
+                pkg == swiftName -> listOf(swiftId to "2026-11-02T10:00:00Z")
+                pkg == "github.com/sparkle-project/Sparkle" && version == sparkleVersion -> listOf(sparkleId to "2026-11-02T11:00:00Z")
+                pkg == pubName -> listOf(pubId to "2026-11-02T12:00:00Z")
+                else -> emptyList()
+            }
+        }
+        jobs.processFeeds()
+
+        assertEquals("2026-11-02T11:00:00Z", cursor("osv:SwiftURL"))
+        assertEquals("2026-11-02T12:00:00Z", cursor("osv:Pub"))
+        assertEquals(listOf(swiftId), advisoryLinks(swift))
+        assertEquals(listOf(sparkleId), advisoryLinks(sparkle))
+        assertEquals(listOf(pubId), advisoryLinks(pub))
+        assertEquals(emptyList(), advisoryLinks(unrelated))
+        assertEquals(null, lastCheckedAt(unrelated))
+        assertTrue(requestsTo("GET", "/osv-feed/SwiftURL/modified_id.csv").isNotEmpty())
+        assertTrue(requestsTo("GET", "/osv-feed/Pub/modified_id.csv").isNotEmpty())
+    }
+
+    @Test
+    fun `Swift and Dart feed lookups find stored names regardless of case`() {
+        val suffix = unique("l").removePrefix("l-")
+        val swift = technology("package", "SwiftURL", "github.com/acme-$suffix/Swift-Lookup", "1.0.0")
+        val pub = technology("package", "Pub", "lookup_$suffix", "1.0.0")
+        val versionless = technology("package", "Pub", "lookup_$suffix", "")
+
+        assertEquals(listOf(swift), repository.findMatchableIds("SwiftURL", listOf("github.com/acme-$suffix/swift-lookup")))
+        assertEquals(listOf(swift), repository.findMatchableIds("SwiftURL", listOf("github.com/Acme-$suffix/Swift-Lookup")))
+        assertEquals(listOf(pub), repository.findMatchableIds("Pub", listOf("Lookup_$suffix")))
+        assertEquals(emptyList(), repository.findMatchableIds("Pub", listOf("lookup-$suffix")))
+        assertEquals(emptyList(), repository.findMatchableIds("SwiftURL", listOf("lookup_$suffix")))
+        assertTrue(versionless !in repository.findMatchableIds("Pub", listOf("lookup_$suffix")))
+    }
+
+    @Test
     fun `recheck job re-matches technologies not checked for a week`() {
         val name = unique("stale")
         val stale = npm(name, "1.0.0")
@@ -231,6 +296,8 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
         val expected = mapOf(
             "NuGet" to ("technology_ecosystem_lower_name_idx" to "(lower(name) = ANY"),
             "Packagist" to ("technology_ecosystem_lower_name_idx" to "(lower(name) = ANY"),
+            "SwiftURL" to ("technology_ecosystem_lower_name_idx" to "(lower(name) = ANY"),
+            "Pub" to ("technology_ecosystem_lower_name_idx" to "(lower(name) = ANY"),
             "PyPI" to ("technology_ecosystem_pep503_name_idx" to "(regexp_replace(lower(name)"),
             "npm" to ("technology_ecosystem_name_idx" to "(name = ANY"),
         )

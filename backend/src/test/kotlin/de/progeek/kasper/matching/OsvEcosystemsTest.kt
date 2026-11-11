@@ -55,4 +55,38 @@ class OsvEcosystemsTest {
         assertEquals(emptyList(), OsvEcosystems.storedNamesQueriedAs("Packagist", "laravel/framework"))
         assertTrue(OsvEcosystems.sameName("Packagist", "magento/community-edition", "magento/product-community-edition"))
     }
+
+    @Test
+    fun `Swift and Dart packages are matched against OSV under SwiftURL and Pub`() {
+        assertTrue(OsvEcosystems.ALL.containsAll(listOf("SwiftURL", "Pub")))
+        assertFalse("swifturl" in OsvEcosystems.ALL)
+        assertFalse("Swift" in OsvEcosystems.ALL)
+        assertFalse("pub" in OsvEcosystems.ALL)
+        assertEquals(OsvNameFolding.LOWERCASE, OsvEcosystems.nameFolding("SwiftURL"))
+        assertEquals(OsvNameFolding.LOWERCASE, OsvEcosystems.nameFolding("Pub"))
+    }
+
+    @Test
+    fun `Pub names are queried in lowercase`() {
+        assertEquals("shared_preferences", OsvEcosystems.queryName("Pub", "Shared_Preferences"))
+        assertEquals("dio", OsvEcosystems.queryName("Pub", "dio"))
+        assertTrue(OsvEcosystems.sameName("Pub", "dio", "Dio"))
+        assertFalse(OsvEcosystems.sameName("Pub", "dio", "dio_http2_adapter"))
+    }
+
+    @Test
+    fun `SwiftURL names are queried as stored unless OSV files them under another casing`() {
+        assertEquals("github.com/apple/swift-nio", OsvEcosystems.queryName("SwiftURL", "github.com/apple/swift-nio"))
+        assertEquals("github.com/vapor/vapor", OsvEcosystems.queryName("SwiftURL", "github.com/vapor/vapor"))
+        assertEquals("github.com/sparkle-project/Sparkle", OsvEcosystems.queryName("SwiftURL", "github.com/sparkle-project/sparkle"))
+        assertEquals("github.com/sparkle-project/Sparkle", OsvEcosystems.queryName("SwiftURL", "github.com/sparkle-project/Sparkle"))
+        assertEquals("github.com/weichsel/ZIPFoundation", OsvEcosystems.queryName("SwiftURL", "github.com/weichsel/ZipFoundation"))
+        assertEquals("github.com/migueldeicaza/SwiftTerm", OsvEcosystems.queryName("SwiftURL", "github.com/migueldeicaza/swiftterm"))
+        assertEquals("github.com/marmelroy/Zip", OsvEcosystems.queryName("SwiftURL", "github.com/marmelroy/zip"))
+        assertTrue(OsvEcosystems.sameName("SwiftURL", "github.com/sparkle-project/Sparkle", "github.com/sparkle-project/sparkle"))
+        assertTrue(OsvEcosystems.sameName("SwiftURL", "github.com/Apple/Swift-NIO", "github.com/apple/swift-nio"))
+        assertFalse(OsvEcosystems.sameName("SwiftURL", "github.com/apple/swift-nio", "github.com/apple/swift-nio-ssl"))
+        assertEquals(emptyList(), OsvEcosystems.storedNamesQueriedAs("SwiftURL", "github.com/apple/swift-nio"))
+        assertEquals(listOf("github.com/sparkle-project/sparkle"), OsvEcosystems.storedNamesQueriedAs("SwiftURL", "github.com/sparkle-project/Sparkle"))
+    }
 }

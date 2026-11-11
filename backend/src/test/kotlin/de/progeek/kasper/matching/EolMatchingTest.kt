@@ -73,11 +73,15 @@ class EolMatchingTest {
             "rust" to "rust",
             "kotlin" to "kotlin",
             "dotnet" to "dotnet",
+            "dotnetfx" to "dotnetfx",
             "gradle" to "gradle",
             "apache-maven" to "apache-maven",
         )
         expected.forEach { (name, product) -> assertEquals(product, runtime(name), name) }
         assertNull(runtime("perl"))
+        assertNull(runtime("swift"))
+        assertNull(runtime("dart"))
+        assertNull(runtime("flutter"))
         assertNull(runtime("node"))
     }
 
@@ -96,6 +100,29 @@ class EolMatchingTest {
         assertEquals("1", EolCycles.select("1.1.3", cycles("1"))?.cycle)
         assertEquals("3.9", EolCycles.select("3.9.6", cycles("3.10", "3.9", "3.8"))?.cycle)
         assertEquals("21", EolCycles.select("21", cycles("25", "21", "17"))?.cycle)
+    }
+
+    @Test
+    fun `dotnet framework versions select their release cycle`() {
+        val dotnetfx = cycles("4.8.1", "4.8", "4.7.2", "4.7.1", "4.7", "4.6.2", "4.6.1", "4.6", "4.5.2", "4.5.1", "4.5", "4.0", "3.5-sp1")
+        assertEquals("4.8", EolCycles.select("4.8", dotnetfx)?.cycle)
+        assertEquals("4.8.1", EolCycles.select("4.8.1", dotnetfx)?.cycle)
+        assertEquals("4.7.2", EolCycles.select("4.7.2", dotnetfx)?.cycle)
+        assertEquals("4.7", EolCycles.select("4.7", dotnetfx)?.cycle)
+        assertEquals("4.6.2", EolCycles.select("4.6.2", dotnetfx)?.cycle)
+        assertEquals("4.6.2", EolCycles.select("v4.6.2", dotnetfx)?.cycle)
+        assertEquals("4.0", EolCycles.select("4.0", dotnetfx)?.cycle)
+        assertEquals("3.5-sp1", EolCycles.select("3.5", dotnetfx)?.cycle)
+        assertNull(EolCycles.select("4", dotnetfx))
+        assertNull(EolCycles.select("3.0", dotnetfx))
+    }
+
+    @Test
+    fun `cycles with a suffix match by their numeric part only when no plain cycle does`() {
+        assertEquals("3.5-sp1", EolCycles.select("3.5.30729", cycles("4.0", "3.5-sp1"))?.cycle)
+        assertEquals("3.5", EolCycles.select("3.5", cycles("3.5-sp1", "3.5"))?.cycle)
+        assertEquals("3", EolCycles.select("3.5", cycles("3.5-sp1", "3"))?.cycle)
+        assertNull(EolCycles.select("3.50", cycles("3.5-sp1")))
     }
 
     @Test

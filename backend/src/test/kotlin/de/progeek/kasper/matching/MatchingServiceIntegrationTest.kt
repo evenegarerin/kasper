@@ -232,4 +232,64 @@ class MatchingServiceIntegrationTest : TechnologyGraphTest() {
         assertEquals(listOf("magento/community-edition"), sent)
         assertEquals("magento/community-edition", advisory(advisoryId).packageName)
     }
+
+    @Test
+    fun `Swift and Dart packages are matched under SwiftURL and Pub with the names OSV files them under`() {
+        val suffix = unique("s").removePrefix("s-")
+        val swiftName = "github.com/acme-$suffix/swift-lib"
+        val sparkleVersion = "1.20.$suffix"
+        val pubName = "acme_dart_$suffix"
+        val swift = technology("package", "SwiftURL", swiftName, "2.0.0")
+        val swiftOtherCase = technology("package", "SwiftURL", "github.com/Acme-$suffix/Swift-Lib", "2.0.0")
+        val sparkle = technology("package", "SwiftURL", "github.com/sparkle-project/sparkle", sparkleVersion)
+        val pub = technology("package", "Pub", "Acme_Dart_$suffix", "4.0.0")
+        val advisories = mapOf(
+            swiftName to "GHSA-${unique("swift")}",
+            "github.com/sparkle-project/Sparkle" to "GHSA-${unique("sparkle")}",
+            pubName to "GHSA-${unique("pub")}",
+        )
+        val ecosystems = mapOf(swiftName to "SwiftURL", "github.com/sparkle-project/Sparkle" to "SwiftURL", pubName to "Pub")
+        stub.on("POST", "/osv/v1/querybatch") { request ->
+            val queries = jsonMapper.readTree(request.body).path("queries")
+            val results = queries.joinToString(",") { query ->
+                val ecosystem = query.path("package").path("ecosystem").asString()
+                val name = query.path("package").path("name").asString()
+                val id = advisories[name]?.takeIf { ecosystems[name] == ecosystem }
+                if (id != null) """{"vulns":[{"id":"$id","modified":"2026-05-01T00:00:00Z"}]}""" else "{}"
+            }
+            stub.json("""{"results":[$results]}""")
+        }
+        serveVulns(advisories.entries.associate { (name, id) -> id to vulnJson(id, name, ecosystem = ecosystems.getValue(name)) })
+
+        val matches = matching.matchTechnologies(listOf(swift, swiftOtherCase, sparkle, pub))
+
+        assertEquals(
+            setOf(
+                NewAdvisoryMatch(swift, advisories.getValue(swiftName)),
+                NewAdvisoryMatch(sparkle, advisories.getValue("github.com/sparkle-project/Sparkle")),
+                NewAdvisoryMatch(pub, advisories.getValue(pubName)),
+            ),
+            matches.toSet(),
+        )
+        assertEquals(emptyList(), advisoryLinks(swiftOtherCase))
+        assertNotNull(lastCheckedAt(swiftOtherCase))
+
+        val sent = requestsTo("POST", "/osv/v1/querybatch").filter { suffix in it.body }
+            .flatMap { jsonMapper.readTree(it.body).path("queries").values() }
+            .map { it.path("package").path("ecosystem").asString() to it.path("package").path("name").asString() }
+        assertEquals(
+            setOf(
+                "SwiftURL" to swiftName,
+                "SwiftURL" to "github.com/Acme-$suffix/Swift-Lib",
+                "SwiftURL" to "github.com/sparkle-project/Sparkle",
+                "Pub" to pubName,
+            ),
+            sent.toSet(),
+        )
+        assertEquals("SwiftURL", advisory(advisories.getValue(swiftName)).ecosystem)
+        assertEquals(swiftName, advisory(advisories.getValue(swiftName)).packageName)
+        assertEquals("github.com/sparkle-project/Sparkle", advisory(advisories.getValue("github.com/sparkle-project/Sparkle")).packageName)
+        assertEquals("Pub", advisory(advisories.getValue(pubName)).ecosystem)
+        assertEquals(pubName, advisory(advisories.getValue(pubName)).packageName)
+    }
 }

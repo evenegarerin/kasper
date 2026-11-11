@@ -17,6 +17,7 @@ object EolProducts {
         "rust" to "rust",
         "kotlin" to "kotlin",
         "dotnet" to "dotnet",
+        "dotnetfx" to "dotnetfx",
         "gradle" to "gradle",
         "apache-maven" to "apache-maven",
     )
@@ -282,9 +283,8 @@ object EolCycles {
         if (value.isEmpty() || value == "latest") return null
         val numeric = LEADING_NUMBER.find(value)?.groupValues?.get(1)
         if (numeric != null) {
-            return cycles
-                .filter { numeric == it.cycle || numeric.startsWith(it.cycle + ".") }
-                .maxByOrNull { it.cycle.length }
+            return longestPrefixCycle(numeric, cycles) { it.cycle }
+                ?: longestPrefixCycle(numeric, cycles) { cycle -> LEADING_NUMBER.find(cycle.cycle.lowercase())?.groupValues?.get(1) }
         }
         val word = LEADING_WORD.find(value)?.value ?: return null
         return cycles.firstOrNull { cycle ->
@@ -292,4 +292,11 @@ object EolCycles {
             codename == word || codename.substringBefore(' ') == word
         }
     }
+
+    private fun longestPrefixCycle(numeric: String, cycles: List<EolCycle>, key: (EolCycle) -> String?): EolCycle? =
+        cycles
+            .mapNotNull { cycle -> key(cycle)?.let { cycle to it } }
+            .filter { (_, prefix) -> numeric == prefix || numeric.startsWith("$prefix.") }
+            .maxByOrNull { (_, prefix) -> prefix.length }
+            ?.first
 }
