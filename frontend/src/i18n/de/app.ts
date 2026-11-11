@@ -20,12 +20,12 @@ export const app: Translations['app'] = {
   skipToContent: 'Zum Inhalt springen',
   notFound: {
     title: 'Seite nicht gefunden',
-    body: 'Vielleicht ist die Adresse falsch geschrieben, oder die Seite wurde entfernt.',
+    body: 'Vielleicht ein Tippfehler in der Adresse, oder die Seite gibt es nicht mehr.',
     home: 'Zur Startseite',
   },
   crashed: {
     title: 'Diese Seite ist abgestürzt',
-    body: 'Lade die Seite neu. Wenn das immer wieder passiert, sag uns, was du angeklickt hast.',
+    body: 'Lade die Seite neu. Passiert das öfter, sag uns, worauf du geklickt hast.',
     reload: 'Neu laden',
     home: 'Startseite',
   },

@@ -30,7 +30,7 @@ describe('language switcher', () => {
     expect(screen.getAllByRole('link', { name: 'Konto erstellen' }).length).toBeGreaterThan(0);
     expect(screen.getByRole('heading', { name: 'Fünf Minuten, einmal pro Repository' })).toBeInTheDocument();
     expect(document.documentElement.lang).toBe('de');
-    expect(document.title).toBe('Kasper: Dependency-Überwachung bei jedem Push');
+    expect(document.title).toBe('Kasper: Dependency-Wächter für jeden Push');
     expect(localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('de');
   });
 

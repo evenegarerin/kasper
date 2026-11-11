@@ -3,16 +3,16 @@ import type { Translations } from '../types';
 export const repos: Translations['repos'] = {
   dashboard: {
     title: 'Repositories',
-    subtitle: 'Alle Repositories, die du mit installiertem Kasper-Hook gepusht hast.',
-    setupGuide: 'Einrichtungsanleitung',
+    subtitle: 'Jedes Repository, das du mit dem Kasper-Hook gepusht hast.',
+    setupGuide: 'Einrichtung',
     loadingSummary: 'Übersicht wird geladen',
     loadingRepos: 'Repositories werden geladen',
     what: 'die Repositories',
     empty: {
       title: 'Noch keine Repositories',
-      body: 'Repositories erscheinen hier nach dem ersten Push mit installiertem Kasper-Hook. Erstelle einen Token, konfiguriere Git und füge den Hook in <code>{{file}}</code> ein.',
+      body: 'Nach dem ersten Push mit Kasper-Hook taucht dein Repository hier auf. Erstell einen Token, richte Git ein und füg den Hook in <code>{{file}}</code> ein.',
       createToken: 'Token erstellen',
-      setup: 'Einrichtungsschritte anzeigen',
+      setup: 'Einrichtung anzeigen',
     },
     stats: {
       label: 'Übersicht',
@@ -55,7 +55,7 @@ export const repos: Translations['repos'] = {
     what: 'das Repository',
     whatTechnologies: 'die Technologien',
     noBranches:
-      'Für dieses Repository sind keine Branches mehr übrig. Pushe von einem Branch mit installiertem Hook, um ihn erneut zu scannen, oder entferne das Repository.',
+      'Für dieses Repository ist kein Branch mehr übrig. Push von einem Branch mit Hook, um ihn neu zu scannen, oder entferne das Repository.',
     branch: {
       label: 'Branch',
       default: 'Standard',
@@ -81,16 +81,16 @@ export const repos: Translations['repos'] = {
     removeBranch: {
       title: 'Branch {{name}} entfernen?',
       confirm: 'Branch entfernen',
-      body: 'Kasper löscht die Technologieliste dieses Branches und schickt keine Warnungen mehr dazu. Beim nächsten Push von diesem Branch wird er wieder hinzugefügt.',
-      done: 'Branch {{name}} entfernt. Kasper überwacht ihn nicht mehr.',
+      body: 'Kasper löscht die Technologieliste dieses Branches und schickt keine Warnungen mehr dazu. Der nächste Push von diesem Branch bringt ihn zurück.',
+      done: 'Branch {{name}} entfernt. Kasper lässt ihn ab jetzt in Ruhe.',
     },
     removeRepo: {
       title: '{{name}} entfernen?',
       confirm: 'Repository entfernen',
       body_one:
-        'Der {{count}} Branch und seine Technologieliste werden gelöscht, und es kommen keine Warnungen mehr. Ist der Hook noch installiert, fügt der nächste Push das Repository wieder hinzu.',
+        '{{count}} Branch samt Technologieliste wird gelöscht, Warnungen hören auf. Ist der Hook noch installiert, bringt der nächste Push das Repository zurück.',
       body_other:
-        'Alle {{count}} Branches und ihre Technologielisten werden gelöscht, und es kommen keine Warnungen mehr. Ist der Hook noch installiert, fügt der nächste Push das Repository wieder hinzu.',
+        'Alle {{count}} Branches samt Technologielisten werden gelöscht, Warnungen hören auf. Ist der Hook noch installiert, bringt der nächste Push das Repository zurück.',
       done: '{{name}} entfernt.',
     },
   },
@@ -111,11 +111,11 @@ export const repos: Translations['repos'] = {
     status: 'Status',
     direct: 'Direkt',
     transitive: 'Transitiv',
-    noMatchTitle: 'Keine Technologien passen zu diesen Filtern.',
-    noMatchBody: 'Versuch es mit einem anderen Suchbegriff oder einer anderen Art.',
+    noMatchTitle: 'Keine Technologie passt zu diesen Filtern.',
+    noMatchBody: 'Probier einen anderen Suchbegriff oder eine andere Art.',
     clearFilters: 'Filter zurücksetzen',
-    emptyTitle: 'Für diesen Branch sind keine Technologien erfasst.',
-    emptyBody: 'Der nächste Push von diesem Branch sendet einen neuen Scan.',
+    emptyTitle: 'Für diesen Branch ist keine Technologie erfasst.',
+    emptyBody: 'Der nächste Push von diesem Branch liefert einen frischen Scan.',
   },
   tree: {
     label: 'Abhängigkeitsbaum',
@@ -123,7 +123,7 @@ export const repos: Translations['repos'] = {
     expandAll: 'Alle aufklappen',
     collapseAll: 'Alle zuklappen',
     cycle: 'zirkuläre Abhängigkeit',
-    repeat: 'Dependencies weiter oben gezeigt',
+    repeat: 'Dependencies siehe oben',
   },
   drawer: {
     close: 'Details schließen',

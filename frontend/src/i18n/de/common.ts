@@ -2,9 +2,9 @@ import type { Translations } from '../types';
 
 export const common: Translations['common'] = {
   meta: {
-    title: 'Kasper: Dependency-Überwachung bei jedem Push',
+    title: 'Kasper: Dependency-Wächter für jeden Push',
     description:
-      'Kasper überwacht die Pakete, Images und Runtimes deiner Repositories und schickt dir eine E-Mail, sobald eines davon verwundbar wird oder sein End of Life erreicht.',
+      'Kasper behält die Pakete, Images und Runtimes deiner Repositories im Blick und schreibt dir, sobald eines davon verwundbar wird oder sein End of Life erreicht.',
   },
   language: {
     label: 'Sprache: {{language}}',
@@ -21,9 +21,9 @@ export const common: Translations['common'] = {
   actions: {
     cancel: 'Abbrechen',
     retry: 'Erneut versuchen',
-    tryAgain: 'Erneut versuchen',
+    tryAgain: 'Noch mal versuchen',
   },
-  loading: 'Wird geladen …',
+  loading: 'Lädt …',
   unknown: 'Unbekannt',
   time: {
     never: 'Nie',
@@ -34,7 +34,7 @@ export const common: Translations['common'] = {
     copy: 'Kopieren',
     copied: 'Kopiert',
     toClipboard: 'In die Zwischenablage kopieren',
-    failed: 'Kopieren fehlgeschlagen, markiere den Text stattdessen',
+    failed: 'Kopieren hat nicht geklappt. Markier den Text einfach selbst.',
     code: 'Code kopieren',
   },
   code: {
@@ -44,11 +44,11 @@ export const common: Translations['common'] = {
     loading: 'Code wird geladen',
     loadingTitled: '{{title}} wird geladen',
   },
-  queryError: 'Konnte {{what}} nicht laden.',
+  queryError: 'Wir konnten {{what}} nicht laden.',
   errors: {
-    generic: 'Etwas ist schiefgelaufen. Versuch es noch einmal.',
-    tooManyAttempts: 'Zu viele Versuche. Warte eine Minute und versuch es dann noch einmal.',
-    server: 'Kasper hat gerade Probleme. Versuch es gleich noch einmal.',
+    generic: 'Da ist was schiefgelaufen. Versuch es noch mal.',
+    tooManyAttempts: 'Zu viele Versuche. Warte eine Minute und probier es dann noch mal.',
+    server: 'Kasper hakt gerade. Versuch es gleich noch mal.',
     network: 'Kasper ist nicht erreichbar. Prüf deine Verbindung.',
   },
   severity: {
@@ -75,7 +75,7 @@ export const common: Translations['common'] = {
   notificationModes: {
     EVERY_SCAN: 'Bei jedem Push',
     FINDINGS_ONLY: 'Nur bei Befunden',
-    DAILY_DIGEST: 'Tägliche Zusammenfassung',
+    DAILY_DIGEST: 'Täglicher Überblick',
     OFF: 'Aus',
   },
 };

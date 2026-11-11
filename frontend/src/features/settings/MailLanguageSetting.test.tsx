@@ -68,12 +68,12 @@ describe('email language setting', () => {
     await user.click(screen.getByRole('button', { name: 'Language: English' }));
     await user.click(within(await screen.findByRole('menu')).getByRole('menuitemradio', { name: 'Deutsch' }));
 
-    const select = await screen.findByRole('combobox', { name: 'Sprache der E-Mails' });
+    const select = await screen.findByRole('combobox', { name: 'E-Mail-Sprache' });
     expect(select).toHaveTextContent('English');
     expect(demoUser().mailLanguage).toBe('en');
 
-    await chooseMailLanguage('Sprache der E-Mails', 'Deutsch');
-    expect(await screen.findByText('Sprache der E-Mails gespeichert.')).toBeInTheDocument();
+    await chooseMailLanguage('E-Mail-Sprache', 'Deutsch');
+    expect(await screen.findByText('E-Mail-Sprache gespeichert.')).toBeInTheDocument();
     expect(within(screen.getByRole('alert')).getByRole('button', { name: 'Schließen' })).toBeInTheDocument();
     expect(demoUser().mailLanguage).toBe('de');
 
