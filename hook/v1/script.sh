@@ -54,9 +54,13 @@
 #              `toolchain` line as runtime go, else the `go` directive)
 #     Python   requirements files (requirements*.txt, *-requirements.txt,
 #              *_requirements.txt, requirements/*.txt and the same as .in):
-#              exactly pinned `name==version` lines, `--hash` continuations,
-#              pip-compile and uv `# via` comments for edges and direct vs.
-#              transitive; poetry.lock, uv.lock (workspaces included),
+#              every requirement line, with a version only when pinned
+#              exactly (`name==version`, `name===version`), ranges, markers
+#              and bare names as direct packages without a version, `--hash`
+#              continuations, pip-compile and uv `# via` comments for edges
+#              and direct vs. transitive; VCS, URL, editable and local
+#              requirements and `-r`/`-c` includes are not reported or
+#              followed; poetry.lock, uv.lock (workspaces included),
 #              pdm.lock and Pipfile.lock: every locked package with its
 #              exact version and its dependencies, direct when the project
 #              (the pyproject.toml beside the lock, uv's workspace members,
@@ -612,6 +616,29 @@ function json_string(text,   result, position, length_of_text, character, code, 
         position++
     }
     return "\"" result "\""
+}
+AWK
+}
+
+awk_yaml_block_scalar_library() {
+    cat <<'AWK'
+function yaml_is_block_scalar_header(value) {
+    return value ~ /^[|>]([1-9][-+]?|[-+][1-9]?)?([ \t]+#.*)?$/
+}
+function yaml_begin_block_scalar(parent_indentation) {
+    yaml_block_scalar_parent_indentation = parent_indentation
+    yaml_inside_block_scalar = 1
+}
+function yaml_end_block_scalar() {
+    yaml_inside_block_scalar = 0
+}
+function yaml_skips_block_scalar_line(line,   indentation) {
+    if (!yaml_inside_block_scalar) return 0
+    match(line, /^ */)
+    indentation = RLENGTH
+    if (line ~ /^[ \t]*$/ || indentation > yaml_block_scalar_parent_indentation) return 1
+    yaml_end_block_scalar()
+    return 0
 }
 AWK
 }
@@ -2128,6 +2155,7 @@ END {
 function read_lockfile_line(line,   indentation, content, level) {
     line_number++
     sub(/\r$/, "", line)
+    if (yaml_skips_block_scalar_line(line)) return
     if (line == "---") {
         if (document_started) start_next_document()
         return
@@ -2145,6 +2173,10 @@ function read_lockfile_line(line,   indentation, content, level) {
         return
     }
     parse_key_and_value(content)
+    if (yaml_is_block_scalar_header(parsed_value)) {
+        yaml_begin_block_scalar(indentation)
+        parsed_value = ""
+    }
     if (level == 0) read_top_level_key()
     else if (level == 1) read_section_entry()
     else if (level == 2) read_entry_field()
@@ -2605,7 +2637,7 @@ function read_via_items(text,   items, item_count, position, item) {
         else if (match(item, /^[A-Za-z0-9][A-Za-z0-9._-]*/)) requirement_parent[last_requirement, ++requirement_parent_count[last_requirement]] = pep503_normalize(substr(item, 1, RLENGTH))
     }
 }
-function handle_requirement_line(line,   hash_at, comment, name, rest, bracket_end, version, after_version) {
+function handle_requirement_line(line,   hash_at, comment, requirement_text, name, rest, bracket_end) {
     last_requirement = 0
     comment = ""
     hash_at = index(line, "#")
@@ -2619,9 +2651,11 @@ function handle_requirement_line(line,   hash_at, comment, name, rest, bracket_e
         return
     }
     if (line == "" || substr(line, 1, 1) == "-") return
-    if (!match(line, /^[A-Za-z0-9][A-Za-z0-9._-]*/)) return
-    name = substr(line, 1, RLENGTH)
-    rest = skip_spaces(substr(line, RLENGTH + 1))
+    requirement_text = trim(text_before_requirement_options(line))
+    if (!match(requirement_text, /^[A-Za-z0-9][A-Za-z0-9._-]*/)) return
+    name = substr(requirement_text, 1, RLENGTH)
+    if (is_archive_file_name(name)) return
+    rest = skip_spaces(substr(requirement_text, RLENGTH + 1))
     if (substr(rest, 1, 1) == "[") {
         bracket_end = index(rest, "]")
         if (!bracket_end) return
@@ -2631,21 +2665,29 @@ function handle_requirement_line(line,   hash_at, comment, name, rest, bracket_e
         if (skip_spaces(substr(rest, 2)) ~ /^file:/) local_project[pep503_normalize(name)] = 1
         return
     }
-    if (substr(rest, 1, 2) != "==") return
-    rest = skip_spaces(substr(rest, 3))
-    if (!match(rest, /^[^ \t\r\n\f;,=*]+/)) return
-    version = substr(rest, 1, RLENGTH)
-    after_version = substr(rest, RLENGTH + 1)
-    if (after_version != "" && after_version !~ /^[ \t\r\n\f;,]/) return
+    if (!parse_python_requirement(requirement_text)) return
     requirement_count++
-    pin_name[requirement_count] = pep503_normalize(name)
-    pin_version[requirement_count] = version
-    pinned_version[pin_name[requirement_count]] = version
+    pin_name[requirement_count] = requirement_name
+    pin_version[requirement_count] = requirement_version
+    if (requirement_version == "") return
+    pinned_version[requirement_name] = requirement_version
     last_requirement = requirement_count
     if (trim(comment) ~ /^via[ \t]/) {
         comment = trim(comment)
         read_via_items(substr(comment, 4))
     }
+}
+function text_before_requirement_options(line,   tokens, token_count, position, text) {
+    token_count = split(line, tokens, "[ ]")
+    text = ""
+    for (position = 1; position <= token_count; position++) {
+        if (substr(tokens[position], 1, 1) == "-") break
+        text = text (position > 1 ? " " : "") tokens[position]
+    }
+    return text
+}
+function is_archive_file_name(name) {
+    return tolower(name) ~ /\.(zip|whl|tar|tgz|tbz|txz|tlz|tar\.gz|tar\.bz2|tar\.xz|tar\.lz|tar\.lzma)$/
 }
 function requirement_is_direct(requirement,   position) {
     if (!(requirement in requirement_has_via) || (requirement in requirement_via_project)) return 1
@@ -2656,6 +2698,7 @@ function requirement_is_direct(requirement,   position) {
 }
 function emit_requirements(   requirement, position, parent) {
     for (requirement = 1; requirement <= requirement_count; requirement++) {
+        if (pin_version[requirement] == "" && (pin_name[requirement] in local_project)) continue
         emit_pypi_package(pin_name[requirement], pin_version[requirement], requirement_is_direct(requirement) ? "true" : "false")
         for (position = 1; position <= requirement_parent_count[requirement]; position++) {
             parent = requirement_parent[requirement, position]
@@ -3241,11 +3284,13 @@ BEGIN {
 {
     sub(/\r$/, "")
     line = $0
+    if (yaml_skips_block_scalar_line(line)) next
     if (line ~ /^[ \t]*(#|$)/ || line ~ /^(---|\.\.\.)[ \t]*$/) next
     sub(/[ \t]+#.*$/, "", line)
     match(line, /^ */)
     indentation = RLENGTH
     text = substr(line, indentation + 1)
+    begin_block_scalar_value(indentation, text)
     if (indentation == 0 && substr(text, 1, 1) != "-") {
         section = ""
         pip_indentation = -1
@@ -3269,6 +3314,14 @@ BEGIN {
         pip_indentation = indentation
         read_flow_sequence(trim(substr(item, RLENGTH + 1)), "pip")
     } else read_conda_specification(item)
+}
+function begin_block_scalar_value(indentation, text,   key_indentation) {
+    key_indentation = indentation
+    if (match(text, /^(-[ \t]+)+/)) {
+        key_indentation += RLENGTH
+        text = substr(text, RLENGTH + 1)
+    }
+    if (match(text, /:[ \t]+[|>]/) && yaml_is_block_scalar_header(substr(text, RSTART + RLENGTH - 1))) yaml_begin_block_scalar(key_indentation)
 }
 function unquoted(text) {
     text = trim(text)
@@ -6594,6 +6647,7 @@ END {
 function read_pub_line(line,   indentation, content) {
     line_number++
     sub(/\r$/, "", line)
+    if (yaml_skips_block_scalar_line(line)) return
     if (line ~ /^[ \t]*(#.*)?$/ || line ~ /^(---|\.\.\.)([ \t].*)?$/) return
     match(line, /^ */)
     indentation = RLENGTH
@@ -6602,6 +6656,7 @@ function read_pub_line(line,   indentation, content) {
     if (substr(content, 1, 1) == "-") return
     if (indentation == 0) {
         parse_pub_key_and_value(content)
+        begin_block_scalar_value(indentation)
         finish_pub_entry()
         section = parsed_key
         entry_indentation = -1
@@ -6611,6 +6666,7 @@ function read_pub_line(line,   indentation, content) {
     }
     if (reading_manifest ? (section !~ /^(dependencies|dev_dependencies|dependency_overrides)$/) : (section != "packages")) return
     parse_pub_key_and_value(content)
+    begin_block_scalar_value(indentation)
     if (entry_indentation < 0) entry_indentation = indentation
     if (indentation < entry_indentation) fail("line " line_number ": unexpected indentation")
     if (indentation == entry_indentation) {
@@ -6624,6 +6680,11 @@ function read_pub_line(line,   indentation, content) {
         entry_field = parsed_key
         read_entry_field(parsed_key, parsed_value)
     } else if (indentation > field_indentation && (entry_field == "description" || entry_field == "hosted") && parsed_key == "url") entry_url = parsed_value
+}
+function begin_block_scalar_value(indentation) {
+    if (!yaml_is_block_scalar_header(parsed_value)) return
+    yaml_begin_block_scalar(indentation)
+    parsed_value = ""
 }
 function quoted_text_end(text,   quote, position, character) {
     quote = substr(text, 1, 1)
@@ -7087,19 +7148,18 @@ function remember_heredocs(text,   words, word_count, position, word, strips_tab
         heredoc_strips_tabs[heredoc_count] = strips_tabs
     }
 }
-function read_compose_file(file,   line, status, indent, content, skip_mode, skip_indent, flow_depth, quote_character, position, image) {
+function read_compose_file(file,   line, status, indent, content, skip_mode, flow_depth, quote_character, position, image) {
     compose_depth = 0
     compose_service_count = 0
     skip_mode = ""
+    yaml_end_block_scalar()
     while ((status = (getline line < file_data[file])) > 0) {
         sub(/\r$/, "", line)
         match(line, /^ */)
         indent = RLENGTH
         content = substr(line, indent + 1)
-        if (skip_mode == "block") {
-            if (content == "" || indent > skip_indent) continue
-            skip_mode = ""
-        } else if (skip_mode == "flow") {
+        if (yaml_skips_block_scalar_line(line)) continue
+        if (skip_mode == "flow") {
             flow_depth += yaml_flow_depth_change(line)
             if (flow_depth <= 0) skip_mode = ""
             continue
@@ -7109,10 +7169,8 @@ function read_compose_file(file,   line, status, indent, content, skip_mode, ski
         }
         if (content == "" || content ~ /^#/ || substr(content, 1, 1) == "\t" || line ~ /^(---|\.\.\.)([ \t]|$)/ || line ~ /^%/) continue
         read_compose_line(file, indent, content)
-        if (compose_value_kind == "block") {
-            skip_mode = "block"
-            skip_indent = compose_line_indent
-        } else if (compose_value_kind == "flow_open") {
+        if (compose_value_kind == "block") yaml_begin_block_scalar(compose_line_indent)
+        else if (compose_value_kind == "flow_open") {
             skip_mode = "flow"
             flow_depth = compose_flow_depth
         } else if (compose_value_kind == "quote_open") {
@@ -7134,7 +7192,9 @@ function read_compose_file(file,   line, status, indent, content, skip_mode, ski
 }
 function read_compose_line(file, indent, content,   rest, parent_kind, parent_entity, kind, entity, key, anchor) {
     compose_value_kind = ""
+    compose_line_indent = indent
     while (content ~ /^-([ \t]|$)/) {
+        compose_line_indent = indent
         pop_compose_entries(indent)
         push_compose_entry(indent, "sequence", 0)
         rest = substr(content, 2)
@@ -7143,12 +7203,12 @@ function read_compose_line(file, indent, content,   rest, parent_kind, parent_en
         content = substr(rest, RLENGTH + 1)
         if (content == "" || content ~ /^#/) return
     }
-    compose_line_indent = indent
     if (!split_yaml_key(content)) {
         read_yaml_value(content)
         if (yaml_anchor != "" && compose_value_kind == "empty") anchor_open_compose_entry(file, indent, yaml_anchor)
         return
     }
+    compose_line_indent = indent
     key = yaml_key
     read_yaml_value(yaml_value)
     pop_compose_entries(indent)
@@ -7330,7 +7390,7 @@ function read_yaml_value(text,   closing, first) {
         compose_value_kind = "alias"
         match(text, /^\*[A-Za-z0-9_.-]+/)
         yaml_alias = substr(text, 2, RLENGTH - 1)
-    } else if (first == "|" || first == ">") compose_value_kind = "block"
+    } else if (yaml_is_block_scalar_header(text)) compose_value_kind = "block"
     else if (first == "[" || first == "{") {
         compose_flow_depth = yaml_flow_depth_change(text)
         compose_value_kind = compose_flow_depth > 0 ? "flow_open" : "flow"
@@ -7793,8 +7853,9 @@ scan_ecosystems_at_once() {
 }
 
 load_awk_programs() {
-    local json_reader_library npm_package_library toml_reader_library python_package_library runtime_version_library xml_reader_library nuget_package_library
+    local json_reader_library npm_package_library toml_reader_library python_package_library runtime_version_library xml_reader_library nuget_package_library yaml_block_scalar_library
     AWK_GRAPH_LIBRARY=$(awk_graph_library)
+    yaml_block_scalar_library=$(awk_yaml_block_scalar_library)
     runtime_version_library=$(runtime_version_library)
     json_reader_library=$(awk_json_reader_library)
     toml_reader_library=$(awk_toml_reader_library)
@@ -7815,6 +7876,7 @@ $(project_manifest_reader_program)"
     YARN_LOCKFILE_PROGRAM="$npm_package_library
 $(yarn_lockfile_program)"
     PNPM_LOCKFILE_PROGRAM="$npm_package_library
+$yaml_block_scalar_library
 $(pnpm_lockfile_program)"
     BUN_LOCKFILE_PROGRAM="$json_reader_library
 $npm_package_library
@@ -7827,6 +7889,7 @@ $python_package_library
 $(pipfile_declarations_library)
 $(python_scan_program)"
     CONDA_ENVIRONMENT_PROGRAM="$python_package_library
+$yaml_block_scalar_library
 $(conda_environment_program)"
     PIPENV_LOCKFILE_PROGRAM="$json_reader_library
 $toml_reader_library
@@ -7858,8 +7921,10 @@ $nuget_package_library
 $(nuget_project_program)"
     SWIFT_RESOLVED_PROGRAM="$json_reader_library
 $(swift_resolved_program)"
-    PUB_PROGRAM=$(pub_program)
+    PUB_PROGRAM="$yaml_block_scalar_library
+$(pub_program)"
     CONTAINER_SCAN_PROGRAM="$(image_reference_library)
+$yaml_block_scalar_library
 $(container_scan_program)"
     RUNTIME_SCAN_PROGRAM="$toml_reader_library
 $runtime_version_library

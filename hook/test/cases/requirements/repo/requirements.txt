@@ -4,3 +4,15 @@ uvicorn[standard]==0.29.0
 PyYAML>=6.0,<7
 attrs
 # commented==1.0
+django~=4.2
+six!=1.0 --hash=sha256:00
+httpx[http2] >= 0.27 ; python_version >= "3.8"
+tomli; python_version < "3.11"
+simplejson (>=3.0)
+Markdown==3.6,<4
+broken==not-a-version
+acme_app[test]
+-e .#egg=acme-app
+-c constraints.txt
+wheel-pkg-1.0.tar.gz
+direct-ref @ https://example.com/direct_ref-1.0.tar.gz

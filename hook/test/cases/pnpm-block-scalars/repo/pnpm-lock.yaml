@@ -1,0 +1,65 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      old-lib:
+        specifier: ^1.0.0
+        version: 1.2.0
+      folded:
+        specifier: ^2.0.0
+        version: 2.0.0
+    devDependencies:
+      kept:
+        specifier: ^3.0.0
+        version: 3.1.0
+
+packages:
+
+  folded@2.0.0:
+    resolution: {integrity: sha512-bbb==}
+    deprecated: >-
+      Folded text: with a colon
+      - and a dash item: here
+
+  kept@3.1.0:
+    resolution: {integrity: sha512-ccc==}
+    deprecated: |+
+       odd indentation: three spaces
+       # not a comment: also content
+
+        - deeper: item
+
+  leaf@0.1.0:
+    resolution: {integrity: sha512-ddd==}
+    deprecated: |2-
+        explicit indentation indicator
+      second: line
+
+  old-lib@1.2.0:
+    resolution: {integrity: sha512-aaa==}
+    deprecated: |-
+      This package is no longer maintained.
+      Migrate to:
+        - new-lib: 2.x
+      more text
+    engines: {node: '>=8'}
+
+snapshots:
+
+  folded@2.0.0:
+    dependencies:
+      leaf: 0.1.0
+
+  kept@3.1.0: {}
+
+  leaf@0.1.0: {}
+
+  old-lib@1.2.0:
+    dependencies:
+      leaf: 0.1.0
