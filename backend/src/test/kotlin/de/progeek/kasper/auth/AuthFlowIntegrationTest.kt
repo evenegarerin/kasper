@@ -1,5 +1,6 @@
 package de.progeek.kasper.auth
 
+import de.progeek.kasper.htmlBody
 import de.progeek.kasper.IntegrationTest
 import de.progeek.kasper.token.ApiTokenService
 import de.progeek.kasper.user.UserService
@@ -247,10 +248,28 @@ class AuthFlowIntegrationTest : IntegrationTest() {
     }
 
     @Test
+    fun `registration accepts only addresses the scan schema accepts as author email`() {
+        listOf("x@example.test", "x@example.invalid").forEach { email ->
+            mockMvc.post("/api/auth/register") {
+                withCsrf()
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"email":"$email","password":"long enough password"}"""
+            }.andExpect {
+                status { isBadRequest() }
+                jsonPath("$.error") { value("validation_failed") }
+                jsonPath("$.message") { value(matchesPattern("email: .*")) }
+            }
+        }
+        val accepted = "x-${System.nanoTime()}@example.com"
+        register(accepted)
+        verifyFromMail(accepted)
+    }
+
+    @Test
     fun `verification mail links to the frontend`() {
         val email = uniqueEmail()
         register(email)
-        val html = mailSender.lastMessageTo(email).content as String
+        val html = mailSender.lastMessageTo(email).htmlBody()
         assertTrue(html.contains("http://localhost:5173/verify?token="), "mail contains verify link")
         assertTrue(html.contains("Kasper"))
     }

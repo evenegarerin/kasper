@@ -1,5 +1,7 @@
 package de.progeek.kasper.notification
 
+import de.progeek.kasper.htmlBody
+import de.progeek.kasper.textBody
 import de.progeek.kasper.matching.TechnologyGraphTest
 import de.progeek.kasper.user.MailLanguage
 import de.progeek.kasper.user.UserService
@@ -9,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class LocalizedNotificationMailIntegrationTest : TechnologyGraphTest() {
 
@@ -36,7 +39,7 @@ class LocalizedNotificationMailIntegrationTest : TechnologyGraphTest() {
         return user
     }
 
-    private val MimeMessage.html: String get() = content as String
+    private val MimeMessage.html: String get() = htmlBody()
 
     private fun assertRendered(message: MimeMessage, language: String) {
         val html = message.html
@@ -141,5 +144,53 @@ class LocalizedNotificationMailIntegrationTest : TechnologyGraphTest() {
         userService.updateMailLanguage(user.id, MailLanguage.EN)
         mailer.sendPending()
         assertEquals("Kasper: pre-push hook v8 is available", mailSender.lastMessageTo(user.email).subject)
+    }
+
+    @Test
+    fun `the plain-text part puts the brand, the intro and each section on lines of their own`() {
+        val de = userWith(MailLanguage.DE)
+        val en = userWith(MailLanguage.EN)
+        outbox.enqueue(de.id, NotificationKind.ALERT, AlertPayload(alertItems))
+        outbox.enqueue(en.id, NotificationKind.ALERT, AlertPayload(alertItems))
+
+        mailer.sendDailyWarnings()
+
+        val german = mailSender.lastMessageTo(de.email).textBody()
+        assertTrue(
+            german.startsWith("Kasper\n\nSeit der letzten täglichen Prüfung hat Kasper 2 neue Probleme in Technologien gefunden, die deine Repositories verwenden.\n"),
+            german,
+        )
+        val english = mailSender.lastMessageTo(en.email).textBody()
+        assertTrue(
+            english.startsWith("Kasper\n\nSince its last daily check, Kasper found 2 new problems in technologies your repositories use.\n"),
+            english,
+        )
+        val lines = english.lines()
+        listOf(
+            "acme/i18n (main)",
+            "lodash 4.17.4 (npm)",
+            "CRITICAL GHSA-loc1 (https://example.test/GHSA-loc1) Prototype pollution",
+            "Reached end of life: nodejs 16 on Sep 11, 2023",
+            "View branch in Kasper (http://localhost:5173/app/repos/51?branch=61)",
+        ).forEach { line -> assertContains(lines, line, english) }
+        assertTrue(lines.any { it.startsWith("You receive this email because") && it.endsWith("(http://localhost:5173/app/settings).") }, english)
+        assertFalse(english.contains("<"), english)
+    }
+
+    @Test
+    fun `the plain-text part of the hook update notice separates brand, intro and link`() {
+        val de = userWith(MailLanguage.DE)
+        val en = userWith(MailLanguage.EN)
+        outbox.enqueue(de.id, NotificationKind.HOOK_UPDATE, HookUpdatePayload(1234))
+        outbox.enqueue(en.id, NotificationKind.HOOK_UPDATE, HookUpdatePayload(1234))
+
+        mailer.sendPending()
+
+        val german = mailSender.lastMessageTo(de.email).textBody()
+        assertTrue(german.startsWith("Kasper\n\nVersion v1234 des Kasper-Pre-Push-Hooks ist verfügbar."), german)
+        assertContains(german.lines(), "Neuen Hook holen (http://localhost:5173/app)", german)
+        val english = mailSender.lastMessageTo(en.email).textBody()
+        assertTrue(english.startsWith("Kasper\n\nVersion v1234 of the Kasper pre-push hook is available."), english)
+        assertContains(english.lines(), "Get the new hook (http://localhost:5173/app)", english)
     }
 }

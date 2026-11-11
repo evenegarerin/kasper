@@ -1,5 +1,7 @@
 package de.progeek.kasper.user
 
+import de.progeek.kasper.htmlBody
+import de.progeek.kasper.textBody
 import de.progeek.kasper.IntegrationTest
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -16,6 +18,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class MailLanguageIntegrationTest : IntegrationTest() {
 
@@ -159,7 +162,7 @@ class MailLanguageIntegrationTest : IntegrationTest() {
 
         val mail = mailSender.lastMessageTo(extra)
         assertEquals("Bestätige deine E-Mail-Adresse für Kasper", mail.subject)
-        val html = mail.content as String
+        val html = mail.htmlBody()
         assertContains(html, "lang=\"de\"")
         assertContains(html, "Bitte bestätige deine E-Mail-Adresse")
         assertContains(html, "E-Mail-Adresse bestätigen")
@@ -167,6 +170,10 @@ class MailLanguageIntegrationTest : IntegrationTest() {
         assertContains(html, "http://localhost:5173/verify?token=")
         assertFalse(html.contains("??"), "no unresolved message keys")
         assertFalse(html.contains("Verify email address"))
+        val text = mail.textBody()
+        assertTrue(text.startsWith("Kasper\n\nBitte bestätige deine E-Mail-Adresse"), text)
+        assertTrue(text.lines().any { it.startsWith("E-Mail-Adresse bestätigen (http://localhost:5173/verify?token=") }, text)
+        assertTrue(text.lines().any { it.startsWith("http://localhost:5173/verify?token=") }, text)
     }
 
     @Test
@@ -176,12 +183,19 @@ class MailLanguageIntegrationTest : IntegrationTest() {
 
         val mail = mailSender.lastMessageTo(email)
         assertEquals("Verify your email address for Kasper", mail.subject)
-        val html = mail.content as String
+        val html = mail.htmlBody()
         assertContains(html, "lang=\"en\"")
         assertContains(html, "Please confirm your email address")
         assertContains(html, "Verify email address")
         assertContains(html, "copy this link into your browser")
         assertFalse(html.contains("??"), "no unresolved message keys")
+        val text = mail.textBody()
+        assertTrue(text.startsWith("Kasper\n\nPlease confirm your email address"), text)
+        val lines = text.lines()
+        val fallback = lines.indexOf("If the button doesn't work, copy this link into your browser:")
+        assertTrue(fallback >= 0, text)
+        assertTrue(lines[fallback + 1].startsWith("http://localhost:5173/verify?token="), text)
+        assertTrue(lines.contains("If you didn't request this, you can ignore this email."), text)
     }
 
     @Test
@@ -200,8 +214,9 @@ class MailLanguageIntegrationTest : IntegrationTest() {
         requestReset(primary)
         val english = mailSender.lastMessageTo(primary)
         assertEquals("Reset your Kasper password", english.subject)
-        assertContains(english.content as String, "Reset password")
-        assertContains(english.content as String, "valid for 1 hour")
+        assertContains(english.htmlBody(), "Reset password")
+        assertContains(english.htmlBody(), "valid for 1 hour")
+        assertTrue(english.textBody().startsWith("Kasper\n\nWe received a request to reset your Kasper password."), english.textBody())
 
         putMailLanguage(session, """{"mailLanguage":"de"}""").andExpect { status { isOk() } }
         requestReset(primary)
@@ -209,13 +224,15 @@ class MailLanguageIntegrationTest : IntegrationTest() {
         listOf(primary, extra).forEach { address ->
             val mail = mailSender.lastMessageTo(address)
             assertEquals("Setze dein Kasper-Passwort zurück", mail.subject)
-            val html = mail.content as String
+            val html = mail.htmlBody()
             assertContains(html, "lang=\"de\"")
             assertContains(html, "Passwort zurücksetzen")
             assertContains(html, "1 Stunde gültig")
             assertContains(html, "Dein Passwort bleibt unverändert")
             assertContains(html, "http://localhost:5173/reset-password/confirm?token=")
             assertFalse(html.contains("??"), "no unresolved message keys")
+            assertTrue(mail.textBody().startsWith("Kasper\n\n"), mail.textBody())
+            assertTrue(mail.textBody().lines().any { it.startsWith("Passwort zurücksetzen (http://localhost:5173/reset-password/confirm?token=") }, mail.textBody())
         }
         assertEquals("de", jdbc.sql("SELECT mail_language FROM users WHERE id = :id")
             .param("id", userIdOf(session)).query(String::class.java).single())

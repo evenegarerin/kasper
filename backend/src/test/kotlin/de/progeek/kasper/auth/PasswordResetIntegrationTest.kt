@@ -1,5 +1,6 @@
 package de.progeek.kasper.auth
 
+import de.progeek.kasper.htmlBody
 import de.progeek.kasper.IntegrationTest
 import org.junit.jupiter.api.Test
 import org.springframework.http.MediaType
@@ -17,7 +18,7 @@ class PasswordResetIntegrationTest : IntegrationTest() {
 
         requestReset(email)
         val mail = mailSender.lastMessageTo(email)
-        assertTrue((mail.content as String).contains("http://localhost:5173/reset-password/confirm?token="))
+        assertTrue(mail.htmlBody().contains("http://localhost:5173/reset-password/confirm?token="))
         val token = mailSender.lastTokenSentTo(email)
 
         val newPassword = "a brand new password"

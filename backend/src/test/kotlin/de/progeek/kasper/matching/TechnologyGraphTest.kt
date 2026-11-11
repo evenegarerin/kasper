@@ -92,7 +92,7 @@ abstract class TechnologyGraphTest : IntegrationTest() {
         }
     }
 
-    protected fun createScan(branchId: Long, scannerVersion: String = "v1-test", receivedAt: Instant = Instant.now()): Long =
+    protected fun createScan(branchId: Long, scannerVersion: String = "hook-v1", receivedAt: Instant = Instant.now()): Long =
         jdbc.sql(
             """
             INSERT INTO scan (branch_id, commit, schema_version, scanner_version, received_at)

@@ -1,5 +1,6 @@
 package de.progeek.kasper.matching
 
+import de.progeek.kasper.htmlBody
 import de.progeek.kasper.ingest.ScanIngestedEvent
 import de.progeek.kasper.notification.NotificationKind
 import de.progeek.kasper.notification.NotificationMode
@@ -123,7 +124,7 @@ class DailyCheckJobIntegrationTest : TechnologyGraphTest() {
         assertEquals(listOf(stack.advisoryId), advisoryLinks(stack.pkg))
         val message = mailSender.messagesTo(user.email).single()
         assertEquals("Kasper warning: 2 new findings in your repositories", message.subject)
-        val html = message.content as String
+        val html = message.htmlBody()
         assertContains(html, stack.advisoryId)
         assertContains(html, stack.packageName)
         assertContains(html, "Reached end of life: nodejs 16")
@@ -170,6 +171,6 @@ class DailyCheckJobIntegrationTest : TechnologyGraphTest() {
         assertTrue(mailSender.messagesTo(overriddenOff.email).isEmpty())
         val message = mailSender.messagesTo(optedIn.email).single()
         assertEquals("Kasper-Warnung: 2 neue Befunde in deinen Repositories", message.subject)
-        assertContains(message.content as String, "End of Life erreicht: nodejs 16")
+        assertContains(message.htmlBody(), "End of Life erreicht: nodejs 16")
     }
 }

@@ -1,9 +1,9 @@
 package de.progeek.kasper.user
 
+import de.progeek.kasper.common.UploadableEmail
 import de.progeek.kasper.security.CurrentUser
 import de.progeek.kasper.web.ApiException
 import jakarta.validation.Valid
-import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
 import org.springframework.http.HttpStatus
@@ -21,7 +21,7 @@ import tools.jackson.core.JacksonException
 import tools.jackson.databind.json.JsonMapper
 
 data class AddEmailRequest(
-    @field:NotBlank @field:Email @field:Size(max = 254) val email: String,
+    @field:NotBlank @field:UploadableEmail @field:Size(max = 254) val email: String,
 )
 
 @RestController

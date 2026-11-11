@@ -54,12 +54,12 @@ class MailService(
             val context = Context(locale, variables)
             val html = templateEngine.process("mail/$template", context)
             val message = mailSender.createMimeMessage()
-            MimeMessageHelper(message, false, Charsets.UTF_8.name()).apply {
+            MimeMessageHelper(message, MimeMessageHelper.MULTIPART_MODE_MIXED_RELATED, Charsets.UTF_8.name()).apply {
                 setFrom(properties.mail.from)
                 properties.mail.replyTo?.takeIf { it.isNotBlank() }?.let { setReplyTo(it) }
                 setTo(to)
                 setSubject(subject)
-                setText(html, true)
+                setText(HtmlToText.convert(html), html)
             }
             if (category == MailCategory.NOTIFICATION) {
                 message.setHeader("List-Unsubscribe", "<${properties.link(SETTINGS_PATH)}>")

@@ -43,11 +43,9 @@ class HookVersionService(
         null
     }
 
-    /** Queues a `hook_update` notice for every user whose latest scan isn't from hook [latest]. Returns the count. */
     fun notifyOutdatedUsers(latest: Int): Int {
-        val prefix = "v$latest-"
         val outdated = notices.findLatestScannerVersionPerUser()
-            .filter { (_, version) -> !version.startsWith("dev") && !version.startsWith(prefix) }
+            .filter { (_, version) -> isOlderThan(version, latest) }
             .map { it.first }
         var notified = 0
         outdated.forEach { userId ->
@@ -60,5 +58,15 @@ class HookVersionService(
         }
         if (notified > 0) log.info("Queued hook update notices (v{}) for {} users", latest, notified)
         return notified
+    }
+
+    companion object {
+        private val HOOK_SCANNER_VERSION = Regex("hook-v(\\d{1,9})")
+
+        fun hookVersionOf(scannerVersion: String): Int? =
+            HOOK_SCANNER_VERSION.matchEntire(scannerVersion)?.groupValues?.get(1)?.toIntOrNull()
+
+        fun isOlderThan(scannerVersion: String, latest: Int): Boolean =
+            hookVersionOf(scannerVersion)?.let { it < latest } ?: false
     }
 }

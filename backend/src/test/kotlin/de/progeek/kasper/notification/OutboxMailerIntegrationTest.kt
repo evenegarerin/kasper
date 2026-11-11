@@ -1,5 +1,6 @@
 package de.progeek.kasper.notification
 
+import de.progeek.kasper.htmlBody
 import de.progeek.kasper.config.KasperProperties
 import de.progeek.kasper.hook.HookInfoService
 import de.progeek.kasper.matching.TechnologyGraphTest
@@ -60,7 +61,7 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
     private fun html(email: String, index: Int = -1): String {
         val messages = mailSender.messagesTo(email)
         val message = if (index < 0) messages.last() else messages[index]
-        return message.content as String
+        return message.htmlBody()
     }
 
     @Test
@@ -90,7 +91,7 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
 
         val message = mailSender.messagesTo(user.email).single()
         assertEquals("Kasper warning: 3 new findings in your repositories", message.subject)
-        val html = message.content as String
+        val html = message.htmlBody()
         listOf("GHSA-a", "GHSA-b", "acme/shop", "acme/api", "nodejs 16", "Sep 11, 2023", "CRITICAL").forEach { assertContains(html, it) }
         assertContains(html, "$baseUrl/app/repos/11?branch=21")
         assertContains(html, "$baseUrl/app/repos/12?branch=22")
@@ -134,12 +135,14 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
 
         val outdated = createUser()
         val outdatedBranch = createBranch(createRepository(outdated.id))
-        createScan(outdatedBranch, "v3-0123abc", java.time.Instant.now().minusSeconds(3600))
-        createScan(outdatedBranch, "v2-89abcde")
+        createScan(outdatedBranch, "hook-v3", java.time.Instant.now().minusSeconds(3600))
+        createScan(outdatedBranch, "hook-v2")
         val current = createUser()
-        createScan(createBranch(createRepository(current.id)), "v3-0123abc")
-        val developer = createUser()
-        createScan(createBranch(createRepository(developer.id)), "dev")
+        createScan(createBranch(createRepository(current.id)), "hook-v3")
+        val newer = createUser()
+        createScan(createBranch(createRepository(newer.id)), "hook-v4")
+        val unknown = createUser()
+        createScan(createBranch(createRepository(unknown.id)), "1.0.0")
 
         hookVersions.notifyOutdatedUsers(3)
         hookVersions.notifyOutdatedUsers(3)
@@ -147,12 +150,42 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
         assertEquals(listOf(NotificationKind.HOOK_UPDATE), notificationsOf(outdated.id).map { it.kind })
         assertEquals(3, notificationsOf(outdated.id).single().payload.path("version").asInt())
         assertEquals(emptyList(), notificationsOf(current.id))
-        assertEquals(emptyList(), notificationsOf(developer.id))
+        assertEquals(emptyList(), notificationsOf(newer.id))
+        assertEquals(emptyList(), notificationsOf(unknown.id))
 
         mailer.sendPending()
         val message = mailSender.messagesTo(outdated.email).single()
         assertEquals("Kasper: pre-push hook v3 is available", message.subject)
         assertContains(html(outdated.email), "$baseUrl/app/settings")
         assertTrue(mailSender.messagesTo(current.email).isEmpty())
+    }
+
+    @Test
+    fun `a user on hook-v1 is notified only once v2 is the latest version`() {
+        val user = createUser()
+        createScan(createBranch(createRepository(user.id)), "hook-v1")
+
+        hookVersions.notifyOutdatedUsers(1)
+        assertEquals(emptyList(), notificationsOf(user.id))
+
+        hookVersions.notifyOutdatedUsers(2)
+        assertEquals(listOf(NotificationKind.HOOK_UPDATE), notificationsOf(user.id).map { it.kind })
+        assertEquals(2, notificationsOf(user.id).single().payload.path("version").asInt())
+
+        mailer.sendPending()
+        assertEquals("Kasper: pre-push hook v2 is available", mailSender.messagesTo(user.email).single().subject)
+    }
+
+    @Test
+    fun `scanner versions outside the hook-v format are never treated as outdated`() {
+        assertEquals(1, HookVersionService.hookVersionOf("hook-v1"))
+        assertEquals(12, HookVersionService.hookVersionOf("hook-v12"))
+        listOf("1.0.0", "v1-test", "dev", "hook-v", "hook-vx", "hook-v1-dirty", "Hook-v1", "").forEach { version ->
+            assertEquals(null, HookVersionService.hookVersionOf(version), version)
+            assertFalse(HookVersionService.isOlderThan(version, 2), version)
+        }
+        assertTrue(HookVersionService.isOlderThan("hook-v1", 2))
+        assertFalse(HookVersionService.isOlderThan("hook-v2", 2))
+        assertFalse(HookVersionService.isOlderThan("hook-v3", 2))
     }
 }

@@ -1,12 +1,12 @@
 package de.progeek.kasper.auth
 
+import de.progeek.kasper.common.UploadableEmail
 import de.progeek.kasper.security.KasperPrincipal
 import de.progeek.kasper.user.UserResponse
 import de.progeek.kasper.user.UserService
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
-import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
 import org.springframework.http.HttpStatus
@@ -24,7 +24,7 @@ private const val PASSWORD_MIN = 12
 private const val PASSWORD_MAX = 1024
 
 data class RegisterRequest(
-    @field:NotBlank @field:Email @field:Size(max = 254) val email: String,
+    @field:NotBlank @field:UploadableEmail @field:Size(max = 254) val email: String,
     @field:NotBlank
     @field:Size(min = PASSWORD_MIN, max = PASSWORD_MAX, message = "must be between 12 and 1024 characters")
     val password: String,

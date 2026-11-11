@@ -2,6 +2,7 @@ package de.progeek.kasper.user
 
 import de.progeek.kasper.IntegrationTest
 import org.hamcrest.Matchers.hasSize
+import org.hamcrest.Matchers.startsWith
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
@@ -76,6 +77,31 @@ class UserEmailIntegrationTest : IntegrationTest() {
         }.andExpect {
             status { isConflict() }
             jsonPath("$.error") { value("email_taken") }
+        }
+    }
+
+    @Test
+    fun `an extra email must be an address the scan schema accepts as author email`() {
+        val session = registerVerifiedAndLogin()
+        mockMvc.post("/api/me/emails") {
+            this.session = session
+            withCsrf()
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"email":"x@example.test"}"""
+        }.andExpect {
+            status { isBadRequest() }
+            jsonPath("$.error") { value("validation_failed") }
+            jsonPath("$.message") { value(startsWith("email: ")) }
+        }
+        val accepted = "x-${System.nanoTime()}@example.com"
+        mockMvc.post("/api/me/emails") {
+            this.session = session
+            withCsrf()
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"email":"$accepted"}"""
+        }.andExpect {
+            status { isCreated() }
+            jsonPath("$.email") { value(accepted) }
         }
     }
 }

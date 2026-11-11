@@ -94,7 +94,7 @@ abstract class ScanTestSupport : IntegrationTest() {
         return jsonMapper.writeValueAsString(
             mapOf(
                 "schemaVersion" to 1,
-                "scanner" to mapOf("version" to "1.0.0"),
+                "scanner" to mapOf("version" to "hook-v1"),
                 "author" to mapOf("email" to email),
                 "repository" to mapOf("remoteUrl" to remoteUrl, "branch" to branch, "commit" to commit),
                 "technologies" to technologies,

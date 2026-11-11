@@ -104,7 +104,7 @@ class DemoDataSeederIntegrationTest : IntegrationTest() {
 
     @Test
     fun `skips when a variable is missing`() {
-        val email = "missing-${System.nanoTime()}@kasper.test"
+        val email = "missing-${System.nanoTime()}@example.com"
         val result = seederWith(DemoProperties(email = email, password = " ", apiToken = DEMO_TOKEN)).seed()
 
         assertNull(result)
@@ -113,7 +113,7 @@ class DemoDataSeederIntegrationTest : IntegrationTest() {
 
     @Test
     fun `skips when the token has the wrong format`() {
-        val email = "badtoken-${System.nanoTime()}@kasper.test"
+        val email = "badtoken-${System.nanoTime()}@example.com"
         val result = seederWith(DemoProperties(email = email, password = DEMO_PASSWORD, apiToken = "kspr_too-short")).seed()
 
         assertNull(result)
@@ -122,7 +122,7 @@ class DemoDataSeederIntegrationTest : IntegrationTest() {
 
     @Test
     fun `refuses to run when the prod profile is active too`() {
-        val email = "prod-${System.nanoTime()}@kasper.test"
+        val email = "prod-${System.nanoTime()}@example.com"
         val prodEnvironment = MockEnvironment().apply { setActiveProfiles("dev", "prod") }
         val result = seederWith(DemoProperties(email, DEMO_PASSWORD, DEMO_TOKEN), prodEnvironment).seed()
 
@@ -157,6 +157,6 @@ class DemoDataSeederIntegrationTest : IntegrationTest() {
         jdbc.sql(sql).param(param.first, param.second).query(Int::class.javaObjectType).single()
 }
 
-private const val DEMO_EMAIL = "demo-seed@kasper.test"
+private const val DEMO_EMAIL = "demo-seed@example.com"
 private const val DEMO_PASSWORD = "fake test demo password"
 private const val DEMO_TOKEN = "kspr_TEST-ONLY-fake-demo-token-00000000000000000"

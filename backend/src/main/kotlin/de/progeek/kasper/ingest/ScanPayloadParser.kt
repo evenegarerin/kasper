@@ -1,16 +1,13 @@
 package de.progeek.kasper.ingest
 
 import com.networknt.schema.Schema
-import com.networknt.schema.SchemaRegistry
-import com.networknt.schema.SpecificationVersion
+import de.progeek.kasper.common.ScanSchema
 import de.progeek.kasper.web.ApiException
-import org.springframework.core.io.ClassPathResource
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Component
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
-import java.util.Locale
 
 /**
  * Parses and validates scanner payloads against `schema/scan-v1.json` plus the rules JSON Schema can't express
@@ -19,9 +16,7 @@ import java.util.Locale
 @Component
 class ScanPayloadParser(private val jsonMapper: JsonMapper) {
 
-    private val schema: Schema = ClassPathResource(SCHEMA_PATH).inputStream.use { input ->
-        SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12).getSchema(input)
-    }
+    private val schema: Schema = ScanSchema.payload
 
     fun parse(body: ByteArray): ScanPayload {
         val tree: JsonNode = try {
@@ -31,9 +26,7 @@ class ScanPayloadParser(private val jsonMapper: JsonMapper) {
             throw invalid("Request body is not valid JSON")
         }
 
-        val errors = schema.validate(tree) { context ->
-            context.executionConfig { it.formatAssertionsEnabled(true).locale(Locale.ENGLISH) }
-        }
+        val errors = schema.validate(tree) { context -> ScanSchema.assertFormats(context) }
         if (errors.isNotEmpty()) {
             val shown = errors.take(MAX_REPORTED_ERRORS).joinToString("; ") { it.toString() }
             val more = if (errors.size > MAX_REPORTED_ERRORS) " (and ${errors.size - MAX_REPORTED_ERRORS} more)" else ""
@@ -72,7 +65,7 @@ class ScanPayloadParser(private val jsonMapper: JsonMapper) {
     private fun invalid(message: String) = ApiException(HttpStatus.BAD_REQUEST, "invalid_payload", message)
 
     companion object {
-        const val SCHEMA_PATH = "schema/scan-v1.json"
+        const val SCHEMA_PATH = ScanSchema.PATH
         const val SUPPORTED_SCHEMA_VERSION = 1
         private const val MAX_REPORTED_ERRORS = 5
         private const val MAX_ECHO = 100

@@ -10,6 +10,7 @@ class CapturingMailSender : JavaMailSenderImpl() {
     private val sent = CopyOnWriteArrayList<MimeMessage>()
 
     override fun doSend(mimeMessages: Array<out MimeMessage>, originalMessages: Array<out Any>?) {
+        mimeMessages.forEach { it.saveChanges() }
         sent.addAll(mimeMessages)
     }
 
@@ -21,7 +22,7 @@ class CapturingMailSender : JavaMailSenderImpl() {
 
     /** Extracts the `token` query parameter from the first link in the last mail to [address]. */
     fun lastTokenSentTo(address: String): String {
-        val html = lastMessageTo(address).content as String
+        val html = lastMessageTo(address).htmlBody()
         return checkNotNull(TOKEN.find(html)?.groupValues?.get(1)) { "No token link in mail" }
     }
 
