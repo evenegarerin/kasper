@@ -64,9 +64,7 @@ data class KasperProperties(
 
     /** Spring cron expressions (6 fields). Use `-` to disable a job. */
     data class Jobs(
-        @field:NotBlank val osvCron: String,
-        @field:NotBlank val eolCron: String,
-        @field:NotBlank val digestCron: String,
+        @field:NotBlank val dailyCron: String,
         @field:NotBlank val mailCron: String,
     )
 }

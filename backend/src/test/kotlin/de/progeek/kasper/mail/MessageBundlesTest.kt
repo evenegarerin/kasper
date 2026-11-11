@@ -44,14 +44,20 @@ class MessageBundlesTest {
 
     @Test
     fun `plural and number arguments are formatted per locale`() {
-        val enSubject = english.getProperty("mail.scanReport.subject")
-        val deSubject = german.getProperty("mail.scanReport.subject")
-        assertEquals("Kasper scan report: a (b) - no findings", MessageFormat(enSubject, Locale.ENGLISH).format(arrayOf("a", "b", 0)))
-        assertEquals("Kasper scan report: a (b) - 1 affected technology", MessageFormat(enSubject, Locale.ENGLISH).format(arrayOf("a", "b", 1)))
-        assertEquals("Kasper scan report: a (b) - 1,234 affected technologies", MessageFormat(enSubject, Locale.ENGLISH).format(arrayOf("a", "b", 1234)))
-        assertEquals("Kasper-Scan-Report: a (b) - keine Befunde", MessageFormat(deSubject, Locale.GERMAN).format(arrayOf("a", "b", 0)))
-        assertEquals("Kasper-Scan-Report: a (b) - 1 betroffene Technologie", MessageFormat(deSubject, Locale.GERMAN).format(arrayOf("a", "b", 1)))
-        assertEquals("Kasper-Scan-Report: a (b) - 1.234 betroffene Technologien", MessageFormat(deSubject, Locale.GERMAN).format(arrayOf("a", "b", 1234)))
+        val enSubject = english.getProperty("mail.alert.subject")
+        val deSubject = german.getProperty("mail.alert.subject")
+        assertEquals("Kasper warning: 0 new findings in your repositories", MessageFormat(enSubject, Locale.ENGLISH).format(arrayOf(0)))
+        assertEquals("Kasper warning: 1 new finding in your repositories", MessageFormat(enSubject, Locale.ENGLISH).format(arrayOf(1)))
+        assertEquals("Kasper warning: 1,234 new findings in your repositories", MessageFormat(enSubject, Locale.ENGLISH).format(arrayOf(1234)))
+        assertEquals("Kasper-Warnung: 1 neuer Befund in deinen Repositories", MessageFormat(deSubject, Locale.GERMAN).format(arrayOf(1)))
+        assertEquals("Kasper-Warnung: 1.234 neue Befunde in deinen Repositories", MessageFormat(deSubject, Locale.GERMAN).format(arrayOf(1234)))
+    }
+
+    @Test
+    fun `no scan report or digest messages are left`() {
+        listOf(english, german).forEach { bundle ->
+            assertTrue(bundle.stringPropertyNames().none { it.startsWith("mail.scanReport.") || it.startsWith("mail.digest.") })
+        }
     }
 
     private fun argumentIndexes(message: String): Set<String> =

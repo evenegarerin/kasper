@@ -2,20 +2,12 @@ package de.progeek.kasper.matching
 
 import de.progeek.kasper.notification.AlertService
 import de.progeek.kasper.notification.NewAdvisoryMatch
-import net.javacrumbs.shedlock.spring.annotation.SchedulerLock
 import org.slf4j.LoggerFactory
-import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 
-/**
- * Keeps OSV matches current after ingest:
- * - hourly: follows the OSV export's `modified_id.csv` per ecosystem and re-matches affected technologies;
- * - daily: re-matches technologies not checked for [RECHECK_AFTER] (safety net for missed feed entries).
- * Newly linked pairs are fanned out as alerts.
- */
 @Component
 class OsvJobs(
     private val osv: OsvClient,
@@ -26,8 +18,6 @@ class OsvJobs(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    @Scheduled(cron = "\${kasper.jobs.osv-cron}")
-    @SchedulerLock(name = "osv-feed")
     fun processFeeds() {
         repository.findOsvEcosystemsInUse().forEach { ecosystem ->
             try {
@@ -38,10 +28,6 @@ class OsvJobs(
         }
     }
 
-    /**
-     * Processes one ecosystem's feed. The first run only stores the newest timestamp as cursor (existing
-     * technologies were matched at ingest). The cursor advances only after all changed ids were processed.
-     */
     fun processFeed(ecosystem: String) {
         val cursorName = "osv:$ecosystem"
         val cursor = repository.findCursor(cursorName)?.let(::parseInstantOrNull)
@@ -62,7 +48,7 @@ class OsvJobs(
             affectedNames += names
         }
         val technologyIds = affectedNames.chunked(NAME_CHUNK).flatMap { repository.findMatchableIds(ecosystem, it) }
-        val newMatches = technologyIds.chunked(MATCH_CHUNK).flatMap { matching.matchTechnologies(it) }
+        val newMatches = technologyIds.chunked(MATCH_CHUNK).flatMap { matchNewSinceUpload(it) }
         alerts.alertNewAdvisories(newMatches)
 
         val newest = changes.entries.maxOf { it.modified }
@@ -73,21 +59,23 @@ class OsvJobs(
         )
     }
 
-    @Scheduled(cron = "\${kasper.jobs.eol-cron}")
-    @SchedulerLock(name = "osv-recheck")
     fun recheckStale() {
         recheckStaleTechnologies(RECHECK_LIMIT)
     }
 
-    /** Re-matches up to [limit] technologies whose last check is missing or older than [RECHECK_AFTER]. */
     fun recheckStaleTechnologies(limit: Int): List<NewAdvisoryMatch> {
         val before: Instant = clock.instant().minus(RECHECK_AFTER)
         val ids = repository.findStaleMatchableIds(before, limit)
         if (ids.isEmpty()) return emptyList()
-        val newMatches = ids.chunked(MATCH_CHUNK).flatMap { matching.matchTechnologies(it) }
+        val newMatches = ids.chunked(MATCH_CHUNK).flatMap { matchNewSinceUpload(it) }
         alerts.alertNewAdvisories(newMatches)
         log.info("Rechecked {} technologies against OSV ({} new matches)", ids.size, newMatches.size)
         return newMatches
+    }
+
+    private fun matchNewSinceUpload(technologyIds: List<Long>): List<NewAdvisoryMatch> {
+        val checkedBefore = repository.findCheckedIds(technologyIds)
+        return matching.matchTechnologies(technologyIds).filter { it.technologyId in checkedBefore }
     }
 
     companion object {

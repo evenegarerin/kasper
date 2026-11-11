@@ -16,10 +16,6 @@ enum class MailCategory {
     /** Mails the user explicitly triggered (verification, password reset). No unsubscribe header. */
     TRANSACTIONAL,
 
-    /**
-     * Automated notifications (scan reports, alerts, digests, hook updates). They get
-     * `List-Unsubscribe: <APP_BASE_URL/app/settings>` and `Auto-Submitted: auto-generated`.
-     */
     NOTIFICATION,
 }
 

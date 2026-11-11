@@ -26,7 +26,6 @@ class NotificationSettingsRepository(private val jdbc: JdbcClient) {
             .query { rs, _ -> RepositoryNotificationSetting(rs.getLong("repository_id"), rs.getString("mode")) }
             .list()
 
-    /** Effective mode for (user, repository): repository override, else user default, else null. */
     fun findEffective(userId: Long, repositoryId: Long): NotificationMode? =
         jdbc.sql(
             """

@@ -11,7 +11,5 @@ APP_BASE_URL: http://localhost:5173
 kasper:
   jobs:
     # "-" disables the cron triggers so scheduled jobs don't interfere with tests.
-    osv-cron: "-"
-    eol-cron: "-"
-    digest-cron: "-"
+    daily-cron: "-"
     mail-cron: "-"

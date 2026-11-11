@@ -13,17 +13,8 @@ import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 
-/** Mail model: alert items of one repository branch. */
 data class AlertGroup(val repoName: String, val branchName: String, val link: String, val items: List<AlertItem>)
 
-/** Mail model: a scan report with its dashboard link. */
-data class ReportView(val report: ScanReportPayload, val link: String)
-
-/**
- * Sends the `notification` outbox. Each mail is sent outside any transaction; rows are marked sent afterwards.
- * Failed deliveries increment `attempts` and are retried on the next run, up to [MAX_ATTEMPTS].
- * Recipient addresses are never logged.
- */
 @Component
 class OutboxMailer(
     private val notifications: NotificationRepository,
@@ -35,48 +26,28 @@ class OutboxMailer(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** Sends unsent scan reports, alerts (grouped into one mail per user) and hook-update notices. */
     @Scheduled(cron = "\${kasper.jobs.mail-cron}")
     @SchedulerLock(name = "mail-outbox")
     fun sendPending() {
-        val rows = notifications.findUnsent(
-            listOf(NotificationKind.SCAN_REPORT, NotificationKind.ALERT, NotificationKind.HOOK_UPDATE),
-            BATCH_SIZE,
-        )
-        rows.filter { it.kind == NotificationKind.SCAN_REPORT }.forEach { row ->
-            deliver(row.userId, listOf(row)) { recipient -> sendScanReport(recipient, row) }
-        }
-        rows.filter { it.kind == NotificationKind.ALERT }.groupBy { it.userId }.forEach { (userId, userRows) ->
-            deliver(userId, userRows) { recipient -> sendAlerts(recipient, userRows) }
-        }
-        rows.filter { it.kind == NotificationKind.HOOK_UPDATE }.forEach { row ->
+        notifications.findUnsent(listOf(NotificationKind.HOOK_UPDATE), BATCH_SIZE).forEach { row ->
             deliver(row.userId, listOf(row)) { recipient -> sendHookUpdate(recipient, row) }
         }
+        notifications.findUnsentRetries(NotificationKind.ALERT, BATCH_SIZE).groupBy { it.userId }.forEach { (userId, userRows) ->
+            deliver(userId, userRows) { recipient -> sendWarning(recipient, userRows) }
+        }
     }
 
-    /** Sends one digest mail per user with all unsent digest items. */
-    @Scheduled(cron = "\${kasper.jobs.digest-cron}")
-    @SchedulerLock(name = "mail-digest")
-    fun sendDigests() {
-        notifications.findUnsent(listOf(NotificationKind.DIGEST_ITEM), DIGEST_BATCH_SIZE)
-            .groupBy { it.userId }
-            .forEach { (userId, userRows) -> deliver(userId, userRows) { recipient -> sendDigest(recipient, userRows) } }
+    fun sendDailyWarnings(): Int {
+        val userIds = notifications.findUsersWithFirstAttemptPending(NotificationKind.ALERT)
+        userIds.forEach { userId ->
+            val rows = notifications.findFirstAttemptPending(userId, NotificationKind.ALERT)
+            if (rows.isNotEmpty()) deliver(userId, rows) { recipient -> sendWarning(recipient, rows) }
+        }
+        if (userIds.isNotEmpty()) log.info("Sent daily warning mails to {} users", userIds.size)
+        return userIds.size
     }
 
-    private fun sendScanReport(recipient: MailRecipient, row: OutboxRow) {
-        val report = jsonMapper.readValue(row.payload, ScanReportPayload::class.java)
-        mailService.send(
-            recipient.email,
-            recipient.language.locale,
-            "mail.scanReport.subject",
-            listOf(report.repoName, report.branchName, report.findings.size),
-            "scan-report",
-            mapOf("report" to report, "link" to repoLink(report.repositoryId, report.branchId)),
-            MailCategory.NOTIFICATION,
-        )
-    }
-
-    private fun sendAlerts(recipient: MailRecipient, rows: List<OutboxRow>) {
+    private fun sendWarning(recipient: MailRecipient, rows: List<OutboxRow>) {
         val items = rows.flatMap { jsonMapper.readValue(it.payload, AlertPayload::class.java).items }
         mailService.send(
             recipient.email,
@@ -85,22 +56,6 @@ class OutboxMailer(
             listOf(items.size),
             "vulnerability-alert",
             mapOf("groups" to groupAlerts(items), "count" to items.size),
-            MailCategory.NOTIFICATION,
-        )
-    }
-
-    private fun sendDigest(recipient: MailRecipient, rows: List<OutboxRow>) {
-        val payloads = rows.map { jsonMapper.readValue(it.payload, DigestItemPayload::class.java) }
-        val reports = payloads.mapNotNull { it.scanReport }
-            .map { ReportView(it, repoLink(it.repositoryId, it.branchId)) }
-        val alerts = groupAlerts(payloads.flatMap { it.alerts })
-        mailService.send(
-            recipient.email,
-            recipient.language.locale,
-            "mail.digest.subject",
-            emptyList(),
-            "daily-digest",
-            mapOf("reports" to reports, "alertGroups" to alerts),
             MailCategory.NOTIFICATION,
         )
     }
@@ -135,7 +90,6 @@ class OutboxMailer(
             log.warn("Dropping notifications {}: user {} has no primary email", ids, userId)
             notifications.markSent(ids, clock.instant())
         } catch (ex: Exception) {
-            // MailDeliveryException or an unreadable payload. Never log the exception message (may contain addresses).
             val attempts = notifications.recordFailedAttempt(ids)
             if (attempts >= MAX_ATTEMPTS) {
                 log.error("Giving up on notifications {} for user {} after {} failed attempts ({})", ids, userId, attempts, ex.javaClass.simpleName)
@@ -149,6 +103,5 @@ class OutboxMailer(
     companion object {
         const val MAX_ATTEMPTS = 5
         private const val BATCH_SIZE = 500
-        private const val DIGEST_BATCH_SIZE = 5000
     }
 }

@@ -45,7 +45,7 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
         use(createBranch(createRepository(bob.id)), fixedVersion)
         val carol = createUser()
         use(createBranch(createRepository(carol.id)), unrelated)
-        val dave = createUser() // affected, but notifications are off
+        val dave = createUser()
         val daveRepo = createRepository(dave.id)
         use(createBranch(daveRepo), affectedVersion)
         setMode(dave.id, daveRepo, NotificationMode.OFF)
@@ -53,14 +53,13 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
         val oldId = "RUSTSEC-${unique("old")}"
         val newId = "RUSTSEC-${unique("new")}"
 
-        // First run: only the cursor is set, nothing is fetched.
         serveFeed("crates.io", "2026-11-01T10:00:00Z,$oldId", "2026-10-01T10:00:00Z,RUSTSEC-older")
         jobs.processFeeds()
         assertEquals("2026-11-01T10:00:00Z", cursor("osv:crates.io"))
         assertEquals(emptyList(), requestsTo("GET", "/osv/v1/vulns/$oldId"))
         assertEquals(emptyList(), notificationsOf(alice.id))
 
-        // Second run: the new id (newest first, like the real feed) is processed.
+        markChecked(affectedVersion, fixedVersion, unrelated)
         serveFeed(
             "crates.io",
             "2026-11-02T10:00:00.500Z,$newId",
@@ -93,7 +92,6 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
         assertEquals(emptyList(), notificationsOf(carol.id))
         assertEquals(emptyList(), notificationsOf(dave.id))
 
-        // A failing run leaves the cursor where it was.
         val failingId = "RUSTSEC-${unique("fail")}"
         serveFeed("crates.io", "2026-11-03T10:00:00Z,$failingId", "2026-11-02T10:00:00.500Z,$newId")
         stub.on("GET", "/osv/v1/vulns/$failingId") { ExternalApiStub.Response(500, "{}") }
@@ -329,6 +327,23 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
 
         assertEquals(listOf(ghsa), advisoryLinks(inside))
         assertEquals(emptyList(), advisoryLinks(outside))
+    }
+
+    @Test
+    fun `recheck job links technologies never checked since upload without a warning`() {
+        val name = unique("unchecked")
+        val unchecked = npm(name, "1.0.0")
+        val user = createUser()
+        use(createBranch(createRepository(user.id)), unchecked)
+        val ghsa = "GHSA-${unique("u")}"
+        serveQueryBatch { pkg, _ -> if (pkg == name) listOf(ghsa to "2026-05-01T00:00:00Z") else emptyList() }
+        serveVulns(mapOf(ghsa to vulnJson(ghsa, name)))
+
+        val matches = jobs.recheckStaleTechnologies(OsvJobs.RECHECK_LIMIT)
+
+        assertTrue(matches.none { it.technologyId == unchecked })
+        assertEquals(listOf(ghsa), advisoryLinks(unchecked))
+        assertEquals(emptyList(), notificationsOf(user.id))
     }
 
     @Test

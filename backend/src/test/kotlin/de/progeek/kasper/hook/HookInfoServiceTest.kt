@@ -29,7 +29,7 @@ class HookInfoServiceTest {
             ingest = KasperProperties.Ingest(maxPayloadBytes = 1, rateLimitPerMinute = 1),
             osv = KasperProperties.Osv(baseUrl = "http://osv.invalid", feedBaseUrl = "http://feed.invalid"),
             eol = KasperProperties.Eol(baseUrl = "http://eol.invalid"),
-            jobs = KasperProperties.Jobs("-", "-", "-", "-"),
+            jobs = KasperProperties.Jobs("-", "-"),
         )
 
     /** Writes the loader script of [version] to `<dir>/<version>/script.sh`. */

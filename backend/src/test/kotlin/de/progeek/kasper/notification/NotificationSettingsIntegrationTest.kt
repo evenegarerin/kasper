@@ -31,7 +31,7 @@ class NotificationSettingsIntegrationTest : TechnologyGraphTest() {
         val session = registerVerifiedAndLogin()
         mockMvc.get("/api/notification-settings") { this.session = session }.andExpect {
             status { isOk() }
-            jsonPath("$.defaultMode") { value("FINDINGS_ONLY") }
+            jsonPath("$.defaultMode") { value("ON") }
             jsonPath("$.repos", hasSize<Any>(0))
         }
     }
@@ -44,30 +44,30 @@ class NotificationSettingsIntegrationTest : TechnologyGraphTest() {
         val repoB = createRepository(userId)
         val repoC = createRepository(userId)
 
-        putSettings(session, """{"defaultMode":"DAILY_DIGEST","repos":[{"repositoryId":$repoB,"mode":"OFF"},{"repositoryId":$repoA,"mode":"EVERY_SCAN"}]}""")
+        putSettings(session, """{"defaultMode":"OFF","repos":[{"repositoryId":$repoB,"mode":"OFF"},{"repositoryId":$repoA,"mode":"ON"}]}""")
             .andExpect {
                 status { isOk() }
-                jsonPath("$.defaultMode") { value("DAILY_DIGEST") }
+                jsonPath("$.defaultMode") { value("OFF") }
                 jsonPath("$.repos", hasSize<Any>(2))
                 jsonPath("$.repos[0].repositoryId") { value(repoA) }
-                jsonPath("$.repos[0].mode") { value("EVERY_SCAN") }
+                jsonPath("$.repos[0].mode") { value("ON") }
                 jsonPath("$.repos[1].repositoryId") { value(repoB) }
                 jsonPath("$.repos[1].mode") { value("OFF") }
             }
-        assertEquals(NotificationMode.EVERY_SCAN, settings.effectiveMode(userId, repoA))
+        assertEquals(NotificationMode.ON, settings.effectiveMode(userId, repoA))
         assertEquals(NotificationMode.OFF, settings.effectiveMode(userId, repoB))
-        assertEquals(NotificationMode.DAILY_DIGEST, settings.effectiveMode(userId, repoC))
+        assertEquals(NotificationMode.OFF, settings.effectiveMode(userId, repoC))
 
-        putSettings(session, """{"defaultMode":"EVERY_SCAN","repos":[{"repositoryId":$repoC,"mode":"FINDINGS_ONLY"}]}""")
+        putSettings(session, """{"defaultMode":"ON","repos":[{"repositoryId":$repoC,"mode":"OFF"}]}""")
             .andExpect { status { isOk() } }
         mockMvc.get("/api/notification-settings") { this.session = session }.andExpect {
-            jsonPath("$.defaultMode") { value("EVERY_SCAN") }
+            jsonPath("$.defaultMode") { value("ON") }
             jsonPath("$.repos", hasSize<Any>(1))
             jsonPath("$.repos[0].repositoryId") { value(repoC) }
-            jsonPath("$.repos[0].mode") { value("FINDINGS_ONLY") }
+            jsonPath("$.repos[0].mode") { value("OFF") }
         }
-        assertEquals(NotificationMode.EVERY_SCAN, settings.effectiveMode(userId, repoA))
-        assertEquals(NotificationMode.FINDINGS_ONLY, settings.effectiveMode(userId, repoC))
+        assertEquals(NotificationMode.ON, settings.effectiveMode(userId, repoA))
+        assertEquals(NotificationMode.OFF, settings.effectiveMode(userId, repoC))
     }
 
     @Test
@@ -80,9 +80,8 @@ class NotificationSettingsIntegrationTest : TechnologyGraphTest() {
             status { isNotFound() }
             jsonPath("$.error") { value("not_found") }
         }
-        // Nothing was stored.
         mockMvc.get("/api/notification-settings") { this.session = session }.andExpect {
-            jsonPath("$.defaultMode") { value("FINDINGS_ONLY") }
+            jsonPath("$.defaultMode") { value("ON") }
         }
     }
 
@@ -102,6 +101,28 @@ class NotificationSettingsIntegrationTest : TechnologyGraphTest() {
         putSettings(session, """{"defaultMode":"OFF"}""").andExpect {
             status { isBadRequest() }
             jsonPath("$.error") { value("validation_failed") }
+        }
+    }
+
+    @Test
+    fun `the old notification modes are rejected`() {
+        val session = registerVerifiedAndLogin()
+        val userId = currentUserId(session)
+        val repo = createRepository(userId)
+        listOf("EVERY_SCAN", "FINDINGS_ONLY", "DAILY_DIGEST", "on", "").forEach { mode ->
+            putSettings(session, """{"defaultMode":"$mode","repos":[]}""").andExpect {
+                status { isBadRequest() }
+                jsonPath("$.error") { value("validation_failed") }
+                jsonPath("$.message") { exists() }
+            }
+            putSettings(session, """{"defaultMode":"ON","repos":[{"repositoryId":$repo,"mode":"$mode"}]}""").andExpect {
+                status { isBadRequest() }
+                jsonPath("$.error") { value("validation_failed") }
+            }
+        }
+        mockMvc.get("/api/notification-settings") { this.session = session }.andExpect {
+            jsonPath("$.defaultMode") { value("ON") }
+            jsonPath("$.repos", hasSize<Any>(0))
         }
     }
 

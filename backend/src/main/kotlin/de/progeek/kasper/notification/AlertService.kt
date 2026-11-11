@@ -4,10 +4,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
-/**
- * Fans newly detected problems of stored technologies out to every affected user: one `alert` row per user
- * (EVERY_SCAN / FINDINGS_ONLY) or one `digest_item` row (DAILY_DIGEST); OFF repositories are skipped.
- */
 @Service
 class AlertService(
     private val findings: FindingsRepository,
@@ -16,7 +12,6 @@ class AlertService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** Alerts for newly linked (technology, advisory) pairs. */
     @Transactional
     fun alertNewAdvisories(matches: Collection<NewAdvisoryMatch>) {
         if (matches.isEmpty()) return
@@ -30,7 +25,6 @@ class AlertService(
         }
     }
 
-    /** Alerts for technologies that just became end-of-life. */
     @Transactional
     fun alertEolTransitions(technologyIds: Collection<Long>) {
         if (technologyIds.isEmpty()) return
@@ -47,23 +41,17 @@ class AlertService(
         val modes = HashMap<Pair<Long, Long>, NotificationMode>()
         var users = 0
         usages.groupBy { it.userId }.forEach { (userId, userUsages) ->
-            val alerts = mutableListOf<AlertItem>()
-            val digest = mutableListOf<AlertItem>()
-            userUsages.forEach { usage ->
-                val technology = technologies[usage.technologyId] ?: return@forEach
+            val items = userUsages.flatMap { usage ->
+                val technology = technologies[usage.technologyId] ?: return@flatMap emptyList()
                 val mode = modes.getOrPut(userId to usage.repositoryId) { settings.effectiveMode(userId, usage.repositoryId) }
-                val target = when (mode) {
-                    NotificationMode.OFF -> return@forEach
-                    NotificationMode.DAILY_DIGEST -> digest
-                    NotificationMode.EVERY_SCAN, NotificationMode.FINDINGS_ONLY -> alerts
-                }
-                target += itemsFor(technology, usage)
+                if (mode == NotificationMode.OFF) emptyList() else itemsFor(technology, usage)
             }
-            if (alerts.isNotEmpty()) outbox.enqueue(userId, NotificationKind.ALERT, AlertPayload(alerts))
-            if (digest.isNotEmpty()) outbox.enqueue(userId, NotificationKind.DIGEST_ITEM, DigestItemPayload(alerts = digest))
-            if (alerts.isNotEmpty() || digest.isNotEmpty()) users++
+            if (items.isNotEmpty()) {
+                outbox.enqueue(userId, NotificationKind.ALERT, AlertPayload(items))
+                users++
+            }
         }
-        log.info("Queued alerts for {} technologies to {} users", technologyIds.size, users)
+        log.info("Queued warnings for {} technologies to {} users", technologyIds.size, users)
     }
 
     private fun AffectedBranch.toItem(

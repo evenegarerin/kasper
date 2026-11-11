@@ -100,7 +100,5 @@ kasper:
   eol:
     base-url: https://endoflife.date/api
   jobs:
-    osv-cron: "0 0 * * * *"
-    eol-cron: "0 30 3 * * *"
-    digest-cron: "0 0 7 * * *"
+    daily-cron: "0 30 3 * * *"
     mail-cron: "0 * * * * *"

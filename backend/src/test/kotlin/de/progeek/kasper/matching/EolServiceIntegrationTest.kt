@@ -29,7 +29,7 @@ class EolServiceIntegrationTest : TechnologyGraphTest() {
     }
 
     @Test
-    fun `daily refresh alerts on the transition to end-of-life`() {
+    fun `daily refresh queues a warning on the transition to end-of-life`() {
         val today = LocalDate.now(ZoneOffset.UTC)
         val patch = Random.nextInt(1_000_000, 9_999_999)
         val runtime = technology("runtime", "runtime", "nodejs", "16.$patch.0")
@@ -43,9 +43,13 @@ class EolServiceIntegrationTest : TechnologyGraphTest() {
         val bob = createUser()
         val bobRepo = createRepository(bob.id)
         use(createBranch(bobRepo, "release"), image, latestImage)
-        setMode(bob.id, null, NotificationMode.DAILY_DIGEST)
+        setMode(bob.id, null, NotificationMode.ON)
+        val carol = createUser()
+        val carolRepo = createRepository(carol.id)
+        use(createBranch(carolRepo), runtime)
+        setMode(carol.id, null, NotificationMode.ON)
+        setMode(carol.id, carolRepo, NotificationMode.OFF)
 
-        // Not yet EOL: rows are stored, no alerts.
         serveNode("\"${today.plusDays(30)}\"")
         eolService.refreshAll()
         assertEquals(EolRow("nodejs", "16", today.plusDays(30), false), eolRow(runtime))
@@ -54,7 +58,7 @@ class EolServiceIntegrationTest : TechnologyGraphTest() {
         assertEquals(null, eolRow(latestImage))
         assertEquals(emptyList(), notificationsOf(alice.id))
 
-        // Now EOL: transition alerts (alert for FINDINGS_ONLY, digest item for DAILY_DIGEST).
+
         serveNode("\"${today.minusDays(1)}\"")
         eolService.refreshAll()
         assertEquals(true, eolRow(runtime)?.isEol)
@@ -67,12 +71,12 @@ class EolServiceIntegrationTest : TechnologyGraphTest() {
         assertEquals("16", item.path("eol").path("cycle").asString())
         assertEquals(today.minusDays(1).toString(), item.path("eol").path("eolDate").asString())
 
-        val digest = notificationsOf(bob.id).single()
-        assertEquals(NotificationKind.DIGEST_ITEM, digest.kind)
-        assertEquals(image, digest.payload.path("alerts").single().path("technology").path("id").asLong())
-        assertEquals("release", digest.payload.path("alerts").single().path("branchName").asString())
+        val bobAlert = notificationsOf(bob.id).single()
+        assertEquals(NotificationKind.ALERT, bobAlert.kind)
+        assertEquals(image, bobAlert.payload.path("items").single().path("technology").path("id").asLong())
+        assertEquals("release", bobAlert.payload.path("items").single().path("branchName").asString())
+        assertEquals(emptyList(), notificationsOf(carol.id))
 
-        // Still EOL on the next run: no repeated alert.
         eolService.refreshAll()
         assertEquals(1, notificationsOf(alice.id).size)
         assertEquals(1, notificationsOf(bob.id).size)
@@ -88,6 +92,19 @@ class EolServiceIntegrationTest : TechnologyGraphTest() {
         assertEquals(listOf(runtime), eolService.checkTechnologies(listOf(runtime)))
 
         assertEquals(EolRow("python", "2.7", null, true), eolRow(runtime))
+        assertEquals(emptyList(), notificationsOf(user.id))
+    }
+
+    @Test
+    fun `refresh does not warn about technologies already end-of-life at their first check`() {
+        val runtime = technology("runtime", "runtime", "python", "2.7.${Random.nextInt(1_000_000, 9_999_999)}")
+        val user = createUser()
+        use(createBranch(createRepository(user.id)), runtime)
+        stub.on("GET", "/eol/python.json") { stub.json("""[{"cycle":"3.12","eol":"2028-10-31"},{"cycle":"2.7","eol":"2020-01-01"}]""") }
+
+        eolService.refreshAll()
+
+        assertEquals(true, eolRow(runtime)?.isEol)
         assertEquals(emptyList(), notificationsOf(user.id))
     }
 
@@ -195,7 +212,7 @@ class EolServiceIntegrationTest : TechnologyGraphTest() {
         assertEquals(null, eolRow(privateImage))
         assertEquals(EolRow("ruby", "2.4", today.minusDays(1), true), eolRow(droppedCycle))
         assertEquals(EolRow("elixir", "1.16", today.minusDays(1), true), eolRow(failingProduct))
-        assertEquals(1, notificationsOf(user.id).size)
+        assertEquals(0, notificationsOf(user.id).size)
 
         stub.on("GET", "/eol/ruby.json") { stub.json("""[{"cycle":"3.3","eol":"2027-03-31"}]""") }
         stub.on("GET", "/eol/elixir.json") { stub.json("""{"error":"unavailable"}""", status = 503) }
@@ -204,6 +221,6 @@ class EolServiceIntegrationTest : TechnologyGraphTest() {
 
         assertEquals(null, eolRow(droppedCycle))
         assertEquals(EolRow("elixir", "1.16", today.minusDays(1), true), eolRow(failingProduct))
-        assertEquals(1, notificationsOf(user.id).size)
+        assertEquals(0, notificationsOf(user.id).size)
     }
 }

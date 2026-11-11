@@ -1,9 +1,7 @@
 package de.progeek.kasper.matching
 
 import de.progeek.kasper.notification.AlertService
-import net.javacrumbs.shedlock.spring.annotation.SchedulerLock
 import org.slf4j.LoggerFactory
-import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.LocalDate
@@ -19,9 +17,9 @@ class EolService(
 
     fun checkTechnologies(ids: Collection<Long>): List<Long> =
         evaluate(repository.findTechnologies(ids.toSet()), ProductCache())
+            .filter { it.previouslyEol != true }
+            .map { it.technologyId }
 
-    @Scheduled(cron = "\${kasper.jobs.eol-cron}")
-    @SchedulerLock(name = "eol-refresh")
     fun refreshAll() {
         val cache = ProductCache()
         val transitions = mutableListOf<Long>()
@@ -30,7 +28,7 @@ class EolService(
         while (true) {
             val page = repository.findTechnologiesAfter(afterId, PAGE_SIZE)
             if (page.isEmpty()) break
-            transitions += evaluate(page, cache)
+            transitions += evaluate(page, cache).filter { it.previouslyEol == false }.map { it.technologyId }
             checked += page.size
             afterId = page.last().id
         }
@@ -38,10 +36,10 @@ class EolService(
         log.info("Refreshed EOL state of {} technologies ({} became end-of-life)", checked, transitions.size)
     }
 
-    private fun evaluate(technologies: List<StoredTechnology>, cache: ProductCache): List<Long> {
+    private fun evaluate(technologies: List<StoredTechnology>, cache: ProductCache): List<EolState> {
         val today = LocalDate.now(clock)
         val now = clock.instant()
-        val transitions = mutableListOf<Long>()
+        val endOfLife = mutableListOf<EolState>()
         val unmatched = mutableListOf<Long>()
         for (technology in technologies) {
             val product = EolProducts.productFor(technology.kind, technology.ecosystem, technology.name)
@@ -57,11 +55,13 @@ class EolService(
             }
             val isEol = cycle.isEol(today)
             val previous = repository.upsertEol(technology.id, product, cycle.cycle, cycle.eolDate, isEol, now)
-            if (isEol && previous != true) transitions += technology.id
+            if (isEol) endOfLife += EolState(technology.id, previous)
         }
         repository.deleteEol(unmatched)
-        return transitions
+        return endOfLife
     }
+
+    private data class EolState(val technologyId: Long, val previouslyEol: Boolean?)
 
     private inner class ProductCache {
         private val products = HashMap<String, List<EolCycle>?>()

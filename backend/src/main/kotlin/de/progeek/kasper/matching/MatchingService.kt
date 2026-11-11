@@ -7,11 +7,6 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 
-/**
- * Matches stored technologies against OSV.dev. Deliberately not transactional: it makes remote calls, and every
- * write is a single idempotent statement (advisory upsert, `technology_advisory ... ON CONFLICT DO NOTHING`), so
- * concurrent runs (ingest listener and jobs) detect each new pair exactly once.
- */
 @Service
 class MatchingService(
     private val osv: OsvClient,
@@ -21,10 +16,6 @@ class MatchingService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /**
-     * Queries OSV for the technologies with an OSV ecosystem and a known version, stores unknown or updated
-     * advisories, links them and sets `last_checked_at`. Returns the newly linked pairs.
-     */
     fun matchTechnologies(ids: Collection<Long>): List<NewAdvisoryMatch> {
         val technologies = repository.findTechnologies(ids.toSet())
             .filter { it.ecosystem in OsvEcosystems.ALL && it.version.isNotEmpty() }
@@ -33,8 +24,6 @@ class MatchingService(
         val results = osv.queryBatch(technologies.map { OsvQuery(it.ecosystem, OsvEcosystems.queryName(it.ecosystem, it.name), queriedVersion(it)) })
         val refsByTechnology = technologies.zip(results)
         val stored = repository.findAdvisoryModifiedAt(results.flatten().map { it.id }.toSet())
-
-        // Fetch details only for advisories that are unknown or modified since they were stored.
         val available = stored.keys.toMutableSet()
         refsByTechnology
             .flatMap { (technology, refs) -> refs.map { technology to it } }
@@ -73,7 +62,6 @@ class MatchingService(
         return newMatches
     }
 
-    /** Stores an OSV vulnerability record as advisory, attributed to [packageName] in [ecosystem] where possible. */
     fun storeAdvisory(vuln: JsonNode, ecosystem: String, packageName: String?) {
         repository.upsertAdvisory(
             OsvAdvisories.toRecord(vuln, jsonMapper.writeValueAsString(vuln), ecosystem, packageName, clock.instant()),

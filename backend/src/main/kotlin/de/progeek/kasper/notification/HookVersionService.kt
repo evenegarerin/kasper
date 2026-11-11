@@ -25,7 +25,7 @@ class HookVersionService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    @Scheduled(cron = "\${kasper.jobs.eol-cron}")
+    @Scheduled(cron = "\${kasper.jobs.daily-cron}")
     @SchedulerLock(name = "hook-update-notice")
     fun notifyOutdatedHooks() {
         val latest = advertisedVersion()

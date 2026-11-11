@@ -29,6 +29,16 @@ class MatchingRepository(private val jdbc: JdbcClient) {
             .list()
     }
 
+    fun findCheckedIds(ids: Collection<Long>): Set<Long> {
+        if (ids.isEmpty()) return emptySet()
+        return jdbc.sql("SELECT id FROM technology WHERE id IN (:ids) AND last_checked_at IS NOT NULL")
+            .param("ids", ids)
+            .query(Long::class.javaObjectType)
+            .list()
+            .filterNotNull()
+            .toSet()
+    }
+
     /** Ids of OSV-matchable technologies (OSV ecosystem, known version) with one of the [names] in [ecosystem]. */
     fun findMatchableIds(ecosystem: String, names: Collection<String>): List<Long> {
         if (names.isEmpty()) return emptyList()

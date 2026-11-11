@@ -78,6 +78,13 @@ abstract class TechnologyGraphTest : IntegrationTest() {
 
     protected fun npm(name: String, version: String) = technology("package", "npm", name, version)
 
+    protected fun markChecked(vararg technologyIds: Long, at: Instant = Instant.now().minus(Duration.ofDays(1))) {
+        technologyIds.forEach {
+            jdbc.sql("UPDATE technology SET last_checked_at = :at WHERE id = :id")
+                .param("at", at.atOffset(ZoneOffset.UTC)).param("id", it).update()
+        }
+    }
+
     protected fun use(branchId: Long, vararg technologyIds: Long) {
         technologyIds.forEach {
             jdbc.sql("INSERT INTO branch_technology (branch_id, technology_id, direct) VALUES (:b, :t, true) ON CONFLICT DO NOTHING")

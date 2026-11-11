@@ -35,7 +35,6 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
     @Autowired
     lateinit var clock: Clock
 
-    /** A [HookVersionService] whose advertised hook comes from [dir] and `kasper.hook-version` = [version]. */
     private fun hookVersionsFor(dir: Path, version: String) = HookVersionService(
         hookUpdateNotices,
         outbox,
@@ -58,17 +57,6 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
         advisory = AdvisoryRef(advisoryId, "CRITICAL", "Prototype pollution in $advisoryId", "https://example.test/$advisoryId"),
     )
 
-    private fun report(repositoryId: Long, branchId: Long, findings: List<Finding>) = ScanReportPayload(
-        scanId = 7,
-        repositoryId = repositoryId,
-        repoName = "acme/shop",
-        branchId = branchId,
-        branchName = "main",
-        commit = "0123456789abcdef",
-        technologyCount = 42,
-        findings = findings,
-    )
-
     private fun html(email: String, index: Int = -1): String {
         val messages = mailSender.messagesTo(email)
         val message = if (index < 0) messages.last() else messages[index]
@@ -76,13 +64,8 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
     }
 
     @Test
-    fun `sends scan reports and groups alerts per user into one mail`() {
+    fun `the daily run sends all pending warnings of a user in one mail and the outbox job leaves them alone`() {
         val user = createUser()
-        outbox.enqueue(
-            user.id,
-            NotificationKind.SCAN_REPORT,
-            report(11, 21, listOf(Finding(technologyRef("lodash"), listOf(AdvisoryRef("GHSA-1", "HIGH", "Bad", null)), null))),
-        )
         outbox.enqueue(user.id, NotificationKind.ALERT, AlertPayload(listOf(vulnerabilityItem(11, 21, "acme/shop", "GHSA-a"))))
         outbox.enqueue(
             user.id,
@@ -98,46 +81,38 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
                 ),
             ),
         )
-        outbox.enqueue(user.id, NotificationKind.DIGEST_ITEM, DigestItemPayload(alerts = listOf(vulnerabilityItem(11, 21, "acme/shop", "GHSA-d"))))
 
         mailer.sendPending()
+        assertTrue(mailSender.messagesTo(user.email).isEmpty())
+        assertTrue(notificationsOf(user.id).none { it.sent })
 
-        val messages = mailSender.messagesTo(user.email)
-        assertEquals(2, messages.size)
-        val reportMail = messages.single { it.subject.startsWith("Kasper scan report") }
-        assertEquals("Kasper scan report: acme/shop (main) - 1 affected technology", reportMail.subject)
-        val reportHtml = reportMail.content as String
-        assertContains(reportHtml, "GHSA-1")
-        assertContains(reportHtml, "$baseUrl/app/repos/11?branch=21")
-        assertContains(reportHtml, "$baseUrl/app/settings")
-        assertContains(reportHtml, "0123456789ab")
+        mailer.sendDailyWarnings()
 
-        val alertMail = messages.single { it.subject.startsWith("Kasper alert") }
-        assertEquals("Kasper alert: 3 new findings in your repositories", alertMail.subject)
-        val alertHtml = alertMail.content as String
-        listOf("GHSA-a", "GHSA-b", "acme/shop", "acme/api", "nodejs 16", "Sep 11, 2023", "CRITICAL").forEach { assertContains(alertHtml, it) }
-        assertContains(alertHtml, "$baseUrl/app/repos/11?branch=21")
-        assertContains(alertHtml, "$baseUrl/app/repos/12?branch=22")
-        assertContains(alertHtml, "$baseUrl/app/settings")
+        val message = mailSender.messagesTo(user.email).single()
+        assertEquals("Kasper warning: 3 new findings in your repositories", message.subject)
+        val html = message.content as String
+        listOf("GHSA-a", "GHSA-b", "acme/shop", "acme/api", "nodejs 16", "Sep 11, 2023", "CRITICAL").forEach { assertContains(html, it) }
+        assertContains(html, "$baseUrl/app/repos/11?branch=21")
+        assertContains(html, "$baseUrl/app/repos/12?branch=22")
+        assertContains(html, "$baseUrl/app/settings")
+        assertTrue(notificationsOf(user.id).all { it.sent })
 
-        val rows = notificationsOf(user.id)
-        assertTrue(rows.filter { it.kind != NotificationKind.DIGEST_ITEM }.all { it.sent })
-        assertFalse(rows.single { it.kind == NotificationKind.DIGEST_ITEM }.sent, "digest items wait for the digest job")
-
+        mailer.sendDailyWarnings()
         mailer.sendPending()
-        assertEquals(2, mailSender.messagesTo(user.email).size, "sent rows are not sent again")
+        assertEquals(1, mailSender.messagesTo(user.email).size, "sent rows are not sent again")
     }
 
     @Test
-    fun `failed deliveries are retried and given up after five attempts`() {
-        // An address the mail layer rejects makes MailService throw MailDeliveryException.
+    fun `failed warnings are retried by the outbox job and given up after five attempts`() {
         val user = createUser("unterminated <${unique("bad")}@example.com")
         outbox.enqueue(user.id, NotificationKind.ALERT, AlertPayload(listOf(vulnerabilityItem(1, 2, "acme/x", "GHSA-r"))))
 
-        repeat(4) { attempt ->
+        mailer.sendDailyWarnings()
+        assertEquals(1, notificationsOf(user.id).single().attempts)
+        repeat(3) { attempt ->
             mailer.sendPending()
             val row = notificationsOf(user.id).single()
-            assertEquals(attempt + 1, row.attempts)
+            assertEquals(attempt + 2, row.attempts)
             assertFalse(row.sent)
         }
         mailer.sendPending()
@@ -147,38 +122,11 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
     }
 
     @Test
-    fun `digest job sends one mail per user with all digest items`() {
-        val user = createUser()
-        outbox.enqueue(
-            user.id,
-            NotificationKind.DIGEST_ITEM,
-            DigestItemPayload(scanReport = report(31, 41, listOf(Finding(technologyRef("express"), emptyList(), EolRef("nodejs", "14", null))))),
-        )
-        outbox.enqueue(user.id, NotificationKind.DIGEST_ITEM, DigestItemPayload(alerts = listOf(vulnerabilityItem(32, 42, "acme/digest", "GHSA-dg"))))
-        outbox.enqueue(user.id, NotificationKind.DIGEST_ITEM, DigestItemPayload(scanReport = report(33, 43, emptyList())))
-
-        mailer.sendDigests()
-
-        val message = mailSender.messagesTo(user.email).single()
-        assertEquals("Kasper daily digest", message.subject)
-        val html = message.content as String
-        listOf("express", "nodejs 14", "GHSA-dg", "acme/digest", "All previously reported findings are resolved").forEach { assertContains(html, it) }
-        assertContains(html, "$baseUrl/app/repos/31?branch=41")
-        assertContains(html, "$baseUrl/app/repos/32?branch=42")
-        assertContains(html, "$baseUrl/app/settings")
-        assertTrue(notificationsOf(user.id).all { it.sent })
-
-        mailer.sendDigests()
-        assertEquals(1, mailSender.messagesTo(user.email).size)
-    }
-
-    @Test
     fun `hook update notice is sent once per version to users with an outdated hook`() {
         val dir: Path = Files.createTempDirectory("kasper-hooks")
         listOf("v1", "v3", "v4").forEach { dir.resolve(it).createDirectories().resolve("script.sh").createFile() }
-        dir.resolve("v5").createDirectories() // a version directory without script.sh
-        dir.resolve("v6.sh").createFile() // a stray file in the old flat layout
-        // The configured (advertised) version counts, not the highest version in the hook directory.
+        dir.resolve("v5").createDirectories()
+        dir.resolve("v6.sh").createFile()
         assertEquals(3, hookVersionsFor(dir, "v3").advertisedVersion())
         assertEquals(null, hookVersionsFor(dir, "v5").advertisedVersion(), "not advertised without its script.sh")
         assertEquals(null, hookVersionsFor(dir, "v6").advertisedVersion(), "a flat v6.sh is not a released version")
@@ -187,7 +135,7 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
         val outdated = createUser()
         val outdatedBranch = createBranch(createRepository(outdated.id))
         createScan(outdatedBranch, "v3-0123abc", java.time.Instant.now().minusSeconds(3600))
-        createScan(outdatedBranch, "v2-89abcde") // most recent scan decides
+        createScan(outdatedBranch, "v2-89abcde")
         val current = createUser()
         createScan(createBranch(createRepository(current.id)), "v3-0123abc")
         val developer = createUser()
