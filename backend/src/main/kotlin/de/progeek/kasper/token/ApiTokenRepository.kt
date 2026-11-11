@@ -21,7 +21,6 @@ class ApiTokenRepository(private val jdbc: JdbcClient) {
             .query(Long::class.javaObjectType)
             .single()
 
-    /** Inserts a token; returns its id, or null if a token with this hash already exists. */
     fun insertIfAbsent(userId: Long, name: String, tokenHash: String, now: Instant): Long? =
         jdbc.sql(
             """
@@ -57,14 +56,12 @@ class ApiTokenRepository(private val jdbc: JdbcClient) {
             }
             .list()
 
-    /** Returns the number of deleted rows (0 if the token doesn't exist or belongs to someone else). */
     fun delete(userId: Long, id: Long): Int =
         jdbc.sql("DELETE FROM api_token WHERE id = :id AND user_id = :userId")
             .param("id", id)
             .param("userId", userId)
             .update()
 
-    /** Updates `last_used_at` of the token with this hash and returns its user id, or null if unknown. */
     fun touch(tokenHash: String, now: Instant): Long? =
         jdbc.sql("UPDATE api_token SET last_used_at = :now WHERE token_hash = :hash RETURNING user_id")
             .param("now", now.toDb())

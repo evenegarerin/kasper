@@ -60,7 +60,6 @@ class SecurityIntegrationTest : IntegrationTest() {
             contentType = MediaType.APPLICATION_JSON
             content = "{}"
         }.andExpect {
-            // The controller's own token check answers (security's 401 would say "unauthorized"; CSRF would be 403).
             status { isUnauthorized() }
             jsonPath("$.error") { value("invalid_token") }
         }

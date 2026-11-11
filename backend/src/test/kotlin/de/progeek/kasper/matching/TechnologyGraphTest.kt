@@ -16,11 +16,6 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
 
-/**
- * Base for matching/notification integration tests: seeds users, repositories, branches and technologies with
- * plain SQL (the ingest API belongs to another package) and talks to [ExternalApiStub].
- * Technologies are global, so tests use unique package names to stay independent.
- */
 abstract class TechnologyGraphTest : IntegrationTest() {
 
     @Autowired
@@ -64,7 +59,6 @@ abstract class TechnologyGraphTest : IntegrationTest() {
             .param("repositoryId", repositoryId).param("name", name)
             .query(Long::class.javaObjectType).single()
 
-    /** Creates (or finds, technologies being global) a technology. */
     protected fun technology(kind: String, ecosystem: String, name: String, version: String): Long =
         jdbc.sql(
             """
@@ -108,7 +102,6 @@ abstract class TechnologyGraphTest : IntegrationTest() {
             .param("u", userId).param("r", repositoryId).param("m", mode.name).update()
     }
 
-    /** Publishes the ingest event inside a transaction, like ingest does. */
     protected fun publishIngested(event: ScanIngestedEvent) {
         transactionTemplate.executeWithoutResult { events.publishEvent(event) }
     }
@@ -140,7 +133,6 @@ abstract class TechnologyGraphTest : IntegrationTest() {
             .list()
             .firstOrNull()
 
-    /** Polls [condition] until it holds (the ingest listener runs asynchronously). */
     protected fun awaitUntil(timeout: Duration = Duration.ofSeconds(10), condition: () -> Boolean) {
         val deadline = System.nanoTime() + timeout.toNanos()
         while (!condition()) {
@@ -149,7 +141,6 @@ abstract class TechnologyGraphTest : IntegrationTest() {
         }
     }
 
-    /** Asserts [value] stays the same for [period] (for asserting that async processing produced nothing more). */
     protected fun <T> assertStable(period: Duration = Duration.ofMillis(500), value: () -> T): T {
         val initial = value()
         val deadline = System.nanoTime() + period.toNanos()
@@ -160,9 +151,6 @@ abstract class TechnologyGraphTest : IntegrationTest() {
         return initial
     }
 
-    // ------------------------------------------------------------------ OSV stub helpers
-
-    /** OSV vulnerability JSON. */
     protected fun vulnJson(
         id: String,
         packageName: String,
@@ -205,15 +193,10 @@ abstract class TechnologyGraphTest : IntegrationTest() {
 
     protected fun numericSuffix(): Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE)
 
-    /** Serves `GET /v1/vulns/{id}` from [vulns] (id -> JSON). */
     protected fun serveVulns(vulns: Map<String, String>) {
         vulns.forEach { (id, json) -> stub.on("GET", "/osv/v1/vulns/$id") { stub.json(json) } }
     }
 
-    /**
-     * Answers `querybatch` with [vulnsFor] (package name, version) -> list of (id, modified).
-     * Unknown packages get no vulnerabilities.
-     */
     protected fun serveQueryBatch(vulnsFor: (String, String) -> List<Pair<String, String>>) {
         stub.on("POST", "/osv/v1/querybatch") { request ->
             val queries = jsonMapper.readTree(request.body).path("queries")

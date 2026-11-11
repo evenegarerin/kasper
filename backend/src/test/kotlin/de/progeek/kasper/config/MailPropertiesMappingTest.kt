@@ -14,11 +14,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * Checks how the SMTP_* environment variables end up in the auto-configured [JavaMailSenderImpl], using the real
- * `application.yml` (and `application-prod.yml`) but no other configuration. The host environment is removed so
- * variables exported by direnv cannot influence the result.
- */
 class MailPropertiesMappingTest {
 
     private val required = mapOf(

@@ -9,12 +9,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 
-/**
- * Tells users whose most recent scan came from an outdated pre-push hook that a new version is available.
- * The latest version is the one the server currently advertises via [HookInfoService] (`kasper.hook-version`, only
- * while its script is available and verified), so notices go out only once users can actually install it. Each user is notified at most once per version
- * (table `hook_update_notice`); the mail itself goes through the outbox (`hook_update`).
- */
 @Service
 class HookVersionService(
     private val notices: HookUpdateNoticeRepository,
@@ -36,7 +30,6 @@ class HookVersionService(
         notifyOutdatedUsers(latest)
     }
 
-    /** `N` of the hook version `v<N>` that `GET /api/hook` currently advertises, or null if it is unavailable. */
     fun advertisedVersion(): Int? = try {
         hookInfo.current().version.removePrefix("v").toIntOrNull()
     } catch (_: HookUnavailableException) {

@@ -1,5 +1,3 @@
-# Test profile: satisfies the required-variable check with obviously fake values.
-# The real datasource comes from Testcontainers (@ServiceConnection); mail is captured in memory.
 DATABASE_URL: jdbc:postgresql://replaced-by-testcontainers:5432/kasper
 DATABASE_USERNAME: fake-test-user
 DATABASE_PASSWORD: fake-test-password
@@ -10,6 +8,5 @@ APP_BASE_URL: http://localhost:5173
 
 kasper:
   jobs:
-    # "-" disables the cron triggers so scheduled jobs don't interfere with tests.
     daily-cron: "-"
     mail-cron: "-"

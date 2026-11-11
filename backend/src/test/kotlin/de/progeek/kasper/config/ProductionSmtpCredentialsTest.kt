@@ -10,7 +10,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** With the `prod` profile, `SMTP_AUTH=true` without credentials must stop startup, naming only the variables. */
 class ProductionSmtpCredentialsTest {
 
     private val secret = "fake-secret-value-123"
@@ -35,7 +34,6 @@ class ProductionSmtpCredentialsTest {
 
     @Test
     fun `prod startup fails when SMTP_AUTH is true and the username is blank`() {
-        // Command-line arguments outrank OS environment variables, so direnv exports cannot interfere.
         val args = (required + mapOf("SMTP_AUTH" to "true", "SMTP_USERNAME" to " ", "SMTP_PASSWORD" to secret))
             .map { (key, value) -> "--$key=$value" } + "--spring.profiles.active=prod"
         val application = SpringApplication(KasperApplication::class.java).apply {

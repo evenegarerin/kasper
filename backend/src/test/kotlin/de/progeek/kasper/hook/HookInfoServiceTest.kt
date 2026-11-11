@@ -32,18 +32,15 @@ class HookInfoServiceTest {
             jobs = KasperProperties.Jobs("-", "-"),
         )
 
-    /** Writes the loader script of [version] to `<dir>/<version>/script.sh`. */
     private fun writeScript(version: String, content: String): Path =
         Files.writeString(Files.createDirectories(dir.resolve(version)).resolve("script.sh"), content)
 
     @Test
     fun `snippet hash strips all trailing newlines like printf of a command substitution`() {
-        // Expected values from: printf '%s' "$(printf '<content>')" | sha256sum
         val abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         assertEquals(abc, HookInfoService.snippetSha256("abc".toByteArray()))
         assertEquals(abc, HookInfoService.snippetSha256("abc\n".toByteArray()))
         assertEquals(abc, HookInfoService.snippetSha256("abc\n\n\n".toByteArray()))
-        // Only \n is stripped: a trailing \r stays (hash of "abc\r").
         assertEquals(
             "e2af64b38bbaf25b74d1e999d27370bde03f62b612f43a3f8f548287079ef77e",
             HookInfoService.snippetSha256("abc\r\n".toByteArray()),
@@ -52,7 +49,6 @@ class HookInfoServiceTest {
             "56a79f3b115448072387c2480044bfa2cf8f90e4f5fddd8c943b4e051b81f80b",
             HookInfoService.snippetSha256("echo hi\n\n\n".toByteArray()),
         )
-        // Only newlines: the empty string.
         assertEquals(
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
             HookInfoService.snippetSha256("\n\n".toByteArray()),
@@ -97,7 +93,6 @@ class HookInfoServiceTest {
         assertEquals("hook_unavailable", ex.code)
         assertEquals(503, ex.status.value())
 
-        // Released while the server runs: picked up without a restart.
         writeScript("v1", "echo hi\n")
         assertEquals("v1", service.current().version)
     }
@@ -145,12 +140,10 @@ class HookInfoServiceTest {
         val service = HookInfoService(properties())
         val first = service.current().sha256
 
-        // Same size, same mtime: the cached hash is used (no re-read).
         Files.writeString(file, "echo ho\n")
         Files.setLastModifiedTime(file, modified)
         assertEquals(first, service.current().sha256)
 
-        // A newer mtime triggers a recompute.
         Files.setLastModifiedTime(file, FileTime.fromMillis(modified.toMillis() + 2_000))
         val second = service.current().sha256
         assertNotEquals(first, second)

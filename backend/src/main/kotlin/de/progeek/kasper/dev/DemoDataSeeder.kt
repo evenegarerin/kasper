@@ -16,14 +16,6 @@ import org.springframework.core.io.ClassPathResource
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Component
 
-/**
- * Seeds a demo account for local development (`just dev` starts the backend with the `dev` profile):
- * a verified user, a known API token named `demo` and, if the user has no repositories yet, two scans of
- * `kasper-demo/shop` (branches `main` and `feature/upgrade-deps`) that produce OSV and end-of-life findings.
- *
- * Idempotent: creates only what is missing and never changes existing data (an existing user keeps its password).
- * Refuses to run when the `prod` profile is active as well. Never logs the password or the token.
- */
 @Component
 @Profile(DemoDataSeeder.DEV_PROFILE)
 class DemoDataSeeder(
@@ -43,7 +35,6 @@ class DemoDataSeeder(
         seed()
     }
 
-    /** Runs the seeding; returns what was created, or null if seeding was skipped. */
     fun seed(): Result? {
         if (environment.acceptsProfiles(Profiles.of(RequiredEnvironmentPostProcessor.PRODUCTION_PROFILE))) {
             log.warn("Demo data seeding skipped: the prod profile is active")
@@ -90,7 +81,6 @@ class DemoDataSeeder(
         }
         val passwordHash = checkNotNull(passwordEncoder.encode(password))
         userService.createVerifiedUser(email, passwordHash)?.let { return it to true }
-        // Registered concurrently between the lookup and the insert.
         val existing = checkNotNull(userService.findEmail(email)) { "Demo user could neither be found nor created" }
         return existing.userId to false
     }
@@ -120,7 +110,6 @@ class DemoDataSeeder(
         private const val PASSWORD_VARIABLE = "DEMO_USER_PASSWORD"
         private const val TOKEN_VARIABLE = "DEMO_API_TOKEN"
 
-        /** Scanner payloads of the demo repository, ingested in this order. */
         val DEMO_SCANS = listOf("dev/demo-scan-main.json", "dev/demo-scan-feature-upgrade-deps.json")
     }
 }

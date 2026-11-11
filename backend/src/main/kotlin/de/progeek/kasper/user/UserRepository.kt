@@ -8,7 +8,6 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import java.time.Instant
 
-/** Persistence for `users`, `user_email` and `email_verification_token`. Internal to the user feature. */
 @Repository
 class UserRepository(private val jdbc: JdbcClient) {
 
@@ -78,7 +77,6 @@ class UserRepository(private val jdbc: JdbcClient) {
             .update()
     }
 
-    /** Inserts an email; returns its id, or null if the address is already registered (to anyone). */
     fun insertEmailIfAbsent(userId: Long, email: String, primary: Boolean, now: Instant): Long? =
         jdbc.sql(
             """
@@ -110,7 +108,6 @@ class UserRepository(private val jdbc: JdbcClient) {
             .optional()
             .orElse(null)
 
-    /** Primary email first, then the others in creation order. */
     fun findEmailsOfUser(userId: Long): List<UserEmailRecord> =
         jdbc.sql(
             """
@@ -168,7 +165,6 @@ class UserRepository(private val jdbc: JdbcClient) {
             .update()
     }
 
-    /** Atomically marks a valid, unused, unexpired token as used; returns its user_email id or null. */
     fun consumeVerificationToken(tokenHash: String, now: Instant): Long? =
         jdbc.sql(
             """

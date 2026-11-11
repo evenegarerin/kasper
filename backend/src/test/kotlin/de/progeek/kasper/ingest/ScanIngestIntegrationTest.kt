@@ -67,7 +67,7 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
         val qs = technologyId("qs", "6.11.0")
         assertEquals(true, technologies[express])
         assertEquals(false, technologies[qs])
-        assertEquals(false, technologies[technologyId("node", "18-alpine")]) // direct absent -> false
+        assertEquals(false, technologies[technologyId("node", "18-alpine")])
         assertEquals(setOf(express to qs), branchEdges(branchId))
 
         val scan = jdbc.sql("SELECT id, commit, schema_version, scanner_version FROM scan WHERE branch_id = :branchId")
@@ -80,7 +80,6 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
         assertEquals(scan[0], event.scanId)
         assertEquals(branchId, event.branchId)
         assertEquals(user.id, event.userId)
-        // Other tests may have created these shared technologies already; new ones must belong to this branch.
         assertTrue(technologies.keys.containsAll(event.newTechnologyIds))
     }
 
@@ -117,7 +116,6 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
         assertEquals(setOf(technologyId(c) to technologyId(d)), branchEdges(branchId))
         assertEquals(4, countTechnologies(a, b, c, d))
 
-        // The same payload again creates nothing new.
         ingest(user, payload(user.email, listOf(Node("x", b), Node("y", c, dependsOn = listOf("z")), Node("z", d))))
         assertEquals(emptyList(), ingestedEvents().last().newTechnologyIds)
         assertEquals(4, countTechnologies(a, b, c, d))
@@ -313,7 +311,6 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
     @Test
     fun `more than the per-minute limit of scans per token is rejected with 429`() {
         val user = newUser()
-        // Invalid bodies are cheap and still count against the limit.
         repeat(30) {
             postScan(user.token, "{}").andExpect { status { isBadRequest() } }
         }
@@ -322,7 +319,6 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
             jsonPath("$.error") { value("rate_limited") }
             header { exists("Retry-After") }
         }
-        // Another token of another user is unaffected.
         val other = newUser()
         postScan(other.token, validBasicPayload(other.email)).andExpect { status { isAccepted() } }
     }

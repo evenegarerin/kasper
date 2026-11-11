@@ -35,7 +35,6 @@ class AuthFlowIntegrationTest : IntegrationTest() {
         val email = uniqueEmail()
         register(email.uppercase())
 
-        // Not verified yet.
         mockMvc.post("/api/auth/login") {
             withCsrf()
             contentType = MediaType.APPLICATION_JSON
@@ -45,7 +44,7 @@ class AuthFlowIntegrationTest : IntegrationTest() {
             jsonPath("$.error") { value("email_not_verified") }
         }
 
-        verifyFromMail(email) // stored lowercased, mail went to the lowercased address
+        verifyFromMail(email)
         val session = login(email)
 
         val meJson = mockMvc.get("/api/me") { this.session = session }
@@ -60,7 +59,6 @@ class AuthFlowIntegrationTest : IntegrationTest() {
         val userId = jsonMapper.readTree(meJson)["id"].asLong()
         assertEquals(email, userService.findPrimaryEmail(userId))
 
-        // Create a token.
         val created = mockMvc.post("/api/tokens") {
             this.session = session
             withCsrf()
@@ -83,7 +81,6 @@ class AuthFlowIntegrationTest : IntegrationTest() {
             jsonPath("$[0].lastUsedAt") { value(nullValue()) }
         }
 
-        // Scanner authentication.
         assertEquals(userId, apiTokenService.authenticate(rawToken))
         assertNull(apiTokenService.authenticate("kspr_unknown"))
         assertNull(apiTokenService.authenticate("not-a-kasper-token"))
@@ -91,7 +88,6 @@ class AuthFlowIntegrationTest : IntegrationTest() {
             jsonPath("$[0].lastUsedAt") { isString() }
         }
 
-        // Delete it.
         mockMvc.delete("/api/tokens/$tokenId") {
             this.session = session
             withCsrf()
@@ -112,7 +108,7 @@ class AuthFlowIntegrationTest : IntegrationTest() {
         register(email)
         verifyFromMail(email)
         val first = login(email)
-        val idBefore = first.id // MockHttpSession changes its id in place
+        val idBefore = first.id
         val result = mockMvc.post("/api/auth/login") {
             session = first
             withCsrf()
@@ -193,7 +189,7 @@ class AuthFlowIntegrationTest : IntegrationTest() {
         register(email, "another long password")
 
         assertEquals(mailsBefore, mailSender.messagesTo(email).size)
-        login(email) // original password still valid
+        login(email)
     }
 
     @Test

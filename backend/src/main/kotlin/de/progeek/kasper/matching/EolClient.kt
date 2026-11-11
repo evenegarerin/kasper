@@ -10,19 +10,15 @@ import tools.jackson.databind.json.JsonMapper
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
-/** One release cycle of an endoflife.date product. */
 data class EolCycle(
     val cycle: String,
     val codename: String?,
-    /** `eol: true` in the API. */
     val eolFlag: Boolean,
-    /** `eol: "YYYY-MM-DD"` in the API. */
     val eolDate: LocalDate?,
 ) {
     fun isEol(today: LocalDate): Boolean = eolFlag || (eolDate != null && !eolDate.isAfter(today))
 }
 
-/** Thin adapter for the endoflife.date API (`kasper.eol.base-url`). */
 @Component
 class EolClient(
     builder: RestClient.Builder,
@@ -31,7 +27,6 @@ class EolClient(
 ) {
     private val api = builder.clone().baseUrl(properties.eol.baseUrl.trimEnd('/')).build()
 
-    /** `GET /{product}.json`; empty if the product is unknown (404). */
     fun cycles(product: String): List<EolCycle> {
         val body = try {
             api.get().uri("/{product}.json", product).accept(MediaType.APPLICATION_JSON).retrieve().body(String::class.java)

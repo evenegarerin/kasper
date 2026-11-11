@@ -2,13 +2,8 @@ package de.progeek.kasper.web
 
 import org.springframework.http.HttpStatus
 
-/** The single error body used by the whole API: `{ "error": "<code>", "message": "..." }`. */
 data class ApiError(val error: String, val message: String)
 
-/**
- * Throw from services or controllers to return a specific status and error code.
- * The message is sent to the client, so it must not contain secrets or internal details.
- */
 open class ApiException(
     val status: HttpStatus,
     val code: String,

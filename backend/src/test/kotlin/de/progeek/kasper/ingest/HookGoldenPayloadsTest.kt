@@ -18,11 +18,6 @@ import kotlin.io.path.readBytes
 import kotlin.test.assertEquals
 import kotlin.test.fail
 
-/**
- * Contract test between the pre-push hook script and the ingest endpoint: every golden payload the hook's own
- * tests expect (`hook/test/cases/<case>/expected.json` at the repo root) must be accepted by the same validator
- * as `POST /api/v1/scans` ([ScanPayloadParser], schema `scan-v1.json`) and map onto [ScanPayload].
- */
 class HookGoldenPayloadsTest : IntegrationTest() {
 
     @Autowired
@@ -49,7 +44,6 @@ class HookGoldenPayloadsTest : IntegrationTest() {
                     assertEquals(ScanPayloadParser.SUPPORTED_SCHEMA_VERSION, payload.schemaVersion)
                 },
                 dynamicTest("maps onto the ScanPayload model") {
-                    // Separate from parse(), which hides Jackson's details; this reports the offending property.
                     jsonMapper.readValue(file.readBytes(), ScanPayload::class.java)
                 },
             ))
@@ -66,7 +60,6 @@ class HookGoldenPayloadsTest : IntegrationTest() {
     }
 
     private companion object {
-        /** Relative to `backend/`, the Gradle test working directory. */
         val CASES_DIR: Path = Path.of("..", "hook", "test", "cases")
     }
 }

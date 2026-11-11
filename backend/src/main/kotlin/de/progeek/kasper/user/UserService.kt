@@ -11,7 +11,6 @@ class UserService(
     private val clock: Clock,
 ) {
 
-    /** The user's primary email address (lowercased). Throws [NotFoundException] for unknown users. */
     @Transactional(readOnly = true)
     fun findPrimaryEmail(userId: Long): String =
         users.findPrimaryEmail(userId) ?: throw NotFoundException("User not found")
@@ -58,14 +57,6 @@ class UserService(
     @Transactional
     fun updatePasswordHash(userId: Long, passwordHash: String) = users.updatePasswordHash(userId, passwordHash)
 
-    /**
-     * Registers a user with an unverified primary email and returns the `user_email` id that needs a
-     * verification mail, or null if nothing should be sent.
-     *
-     * If the address already belongs to an *unverified* primary account, that account's password is replaced
-     * and its outstanding verification links are invalidated, so only the latest registrant's link works.
-     * Verified accounts and addresses used as extra emails are left untouched (returns null).
-     */
     @Transactional
     fun registerOrRefreshUnverified(email: String, passwordHash: String): Long? {
         val normalized = normalizeEmail(email)
@@ -80,16 +71,11 @@ class UserService(
         val userId = users.insertUser(passwordHash, now)
         val emailId = users.insertEmailIfAbsent(userId, normalized, primary = true, now = now)
         if (emailId == null) {
-            // Lost a race against a concurrent registration of the same address.
             users.deleteUser(userId)
         }
         return emailId
     }
 
-    /**
-     * Creates a user whose primary email is already verified, for seeding the dev demo account.
-     * Returns the new user id, or null if the address is already registered (nothing is changed then).
-     */
     @Transactional
     fun createVerifiedUser(email: String, passwordHash: String): Long? {
         val normalized = normalizeEmail(email)
@@ -98,7 +84,6 @@ class UserService(
         val userId = users.insertUser(passwordHash, now)
         val emailId = users.insertEmailIfAbsent(userId, normalized, primary = true, now = now)
         if (emailId == null) {
-            // Lost a race against a concurrent registration of the same address.
             users.deleteUser(userId)
             return null
         }

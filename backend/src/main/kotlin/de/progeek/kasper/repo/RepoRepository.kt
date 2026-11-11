@@ -9,11 +9,9 @@ import java.time.LocalDate
 
 data class RepoRecord(val id: Long, val remoteUrl: String, val normalizedRemoteUrl: String)
 
-/** Read and delete queries for the dashboard. Every query is scoped to the owning user. */
 @Repository
 class RepoRepository(private val jdbc: JdbcClient) {
 
-    /** The user's repositories with default-branch findings, most recently scanned first (one query). */
     fun findSummaries(userId: Long): List<RepoSummary> =
         jdbc.sql(
             """
@@ -62,7 +60,6 @@ class RepoRepository(private val jdbc: JdbcClient) {
             .optional()
             .orElse(null)
 
-    /** Branches of a repository with their findings, in default-branch order (default branch first). */
     fun findBranches(repositoryId: Long): List<BranchSummary> =
         jdbc.sql(
             """
@@ -100,14 +97,12 @@ class RepoRepository(private val jdbc: JdbcClient) {
             .query(Boolean::class.javaObjectType)
             .single()
 
-    /** Deletes the user's repository (branches, links and scans cascade). Returns the number of deleted rows. */
     fun deleteRepo(userId: Long, repositoryId: Long): Int =
         jdbc.sql("DELETE FROM repository WHERE id = :id AND user_id = :userId")
             .param("id", repositoryId)
             .param("userId", userId)
             .update()
 
-    /** Deletes one branch of the user's repository (links and scans cascade). Returns the number of deleted rows. */
     fun deleteBranch(userId: Long, repositoryId: Long, branchId: Long): Int =
         jdbc.sql(
             """
@@ -120,7 +115,6 @@ class RepoRepository(private val jdbc: JdbcClient) {
             .param("userId", userId)
             .update()
 
-    /** Technologies of a branch with EOL data; advisories are filled in by the caller. */
     fun findTechnologies(branchId: Long): List<TechnologyNodeView> =
         jdbc.sql(
             """
@@ -159,7 +153,6 @@ class RepoRepository(private val jdbc: JdbcClient) {
             }
             .list()
 
-    /** Advisories of the branch's technologies, grouped by technology id. */
     fun findAdvisories(branchId: Long): Map<Long, List<AdvisoryView>> {
         val result = LinkedHashMap<Long, MutableList<AdvisoryView>>()
         jdbc.sql(
@@ -205,11 +198,9 @@ class RepoRepository(private val jdbc: JdbcClient) {
     private companion object {
         const val OSV_VULNERABILITY_URL = "https://osv.dev/vulnerability/"
 
-        /** Default branch first: `main`, then `master`, then the most recently scanned. Uses alias `b`. */
         const val DEFAULT_BRANCH_ORDER =
             "CASE b.name WHEN 'main' THEN 0 WHEN 'master' THEN 1 ELSE 2 END, b.last_scan_at DESC NULLS LAST, b.id DESC"
 
-        /** Findings of the branch whose id is in [branchIdColumn]; for use in a LATERAL join. */
         fun findingsOfBranch(branchIdColumn: String) = """
             SELECT count(*) FILTER (
                        WHERE EXISTS (SELECT 1 FROM technology_advisory ta WHERE ta.technology_id = bt.technology_id)

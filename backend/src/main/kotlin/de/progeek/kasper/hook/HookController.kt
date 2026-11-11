@@ -14,12 +14,6 @@ import org.springframework.web.bind.annotation.RestController
 import java.nio.file.Files
 import java.nio.file.Path
 
-/**
- * Serves released hook scripts from `kasper.hook-dir` byte for byte (users pin the script's SHA-256):
- * `GET /hook/v1/script.sh`. Released scripts never change, so they are cacheable forever. Only
- * `<version>/script.sh` with a strict version pattern is resolved, so no other file (and no path outside the
- * directory) can be reached.
- */
 @RestController
 @RequestMapping("/hook")
 class HookController(properties: KasperProperties) {
@@ -44,7 +38,6 @@ class HookController(properties: KasperProperties) {
     private companion object {
         const val CACHE_FOREVER = "public, max-age=31536000, immutable"
         val VERSION = Regex("v[0-9]+")
-        /** File name of a version's loader script, `<hook-dir>/<version>/script.sh`. */
         const val SCRIPT = "script.sh"
         val SHELL_SCRIPT: MediaType = MediaType("text", "x-shellscript", Charsets.UTF_8)
     }

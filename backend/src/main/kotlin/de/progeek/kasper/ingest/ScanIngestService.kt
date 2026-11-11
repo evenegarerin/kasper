@@ -5,7 +5,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
-/** Stores a validated scan as the technology graph of one repository branch. */
 @Service
 class ScanIngestService(
     private val ingest: IngestRepository,
@@ -13,11 +12,6 @@ class ScanIngestService(
     private val clock: Clock,
 ) {
 
-    /**
-     * Upserts repository, branch and the global technology rows, replaces the branch's technologies and edges,
-     * records the scan and publishes [ScanIngestedEvent] inside the transaction (listeners run after commit).
-     * Returns the scan id.
-     */
     @Transactional
     fun ingest(userId: Long, payload: ScanPayload): Long {
         val now = clock.instant()
@@ -41,7 +35,6 @@ class ScanIngestService(
         val technologies = ingest.upsertTechnologies(keyByNodeId.values.toList(), purls, now)
         val technologyIdOf = { nodeId: String -> technologies.idsByKey.getValue(keyByNodeId.getValue(nodeId)) }
 
-        // Several nodes can map to the same technology (e.g. one package found in two lock files).
         val directByTechnologyId = HashMap<Long, Boolean>()
         payload.technologies.forEach { node ->
             directByTechnologyId.merge(technologyIdOf(node.id), node.direct ?: false, Boolean::or)

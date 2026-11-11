@@ -21,11 +21,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * Maps `KASPER_HOOK_*` through the real `application.yml` into [HookInfoService], with the host environment removed
- * so direnv exports cannot interfere. Covers that empty values (as passed by compose) mean "unset" and that a
- * mismatching expected hash stops the application context.
- */
 class HookConfigMappingTest {
 
     @TempDir

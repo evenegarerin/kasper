@@ -8,7 +8,6 @@ import org.springframework.http.HttpStatus
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 
-/** Registration, email verification and credential checks. Session handling lives in [AuthController]. */
 @Service
 class AuthService(
     private val userService: UserService,
@@ -17,12 +16,9 @@ class AuthService(
     private val rateLimiter: LoginRateLimiter,
 ) {
 
-    /** Hash compared against when the account doesn't exist, so response time doesn't reveal that. */
     private val dummyHash: String by lazy { checkNotNull(passwordEncoder.encode("kasper-dummy-password-for-timing")) }
 
-    /** Never reveals whether the address is already registered. */
     fun register(email: String, password: String) {
-        // Hash first in every case so timing doesn't reveal whether the account exists.
         val passwordHash = checkNotNull(passwordEncoder.encode(password))
         val normalized = normalizeEmail(email)
         val emailIdToVerify = userService.registerOrRefreshUnverified(normalized, passwordHash) ?: return
@@ -31,10 +27,6 @@ class AuthService(
 
     fun verifyEmail(token: String) = emailVerification.verify(token)
 
-    /**
-     * Checks credentials and returns the user id.
-     * Login works with the primary email or any verified extra email.
-     */
     fun authenticate(email: String, password: String, clientIp: String): Long {
         val normalized = normalizeEmail(email)
         val limiterKey = "$normalized|$clientIp"

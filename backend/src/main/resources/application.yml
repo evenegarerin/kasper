@@ -1,5 +1,3 @@
-# Secrets and environment-specific values come only from environment variables (see .envrc).
-# Required variables are checked at startup by RequiredEnvironmentPostProcessor.
 spring:
   application:
     name: kasper
@@ -7,7 +5,6 @@ spring:
     virtual:
       enabled: true
   autoconfigure:
-    # Kasper authenticates users itself; prevents Boot's generated in-memory user (and its logged password).
     exclude:
       - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   datasource:
@@ -20,19 +17,14 @@ spring:
   mail:
     host: ${SMTP_HOST}
     port: ${SMTP_PORT}
-    # Optional: empty for Mailpit. Empty values are treated as "no credentials".
     username: ${SMTP_USERNAME:}
     password: ${SMTP_PASSWORD:}
     default-encoding: UTF-8
-    # Works with any SMTP provider: port 587 with SMTP_STARTTLS=true, or port 465 with SMTP_SSL=true (implicit TLS).
-    # The defaults (all false) suit Mailpit in development.
     properties:
       mail.smtp.auth: ${SMTP_AUTH:false}
       mail.smtp.starttls.enable: ${SMTP_STARTTLS:false}
       mail.smtp.ssl.enable: ${SMTP_SSL:false}
-      # Used for the Message-ID domain instead of the (container) host name.
       mail.from: ${MAIL_FROM}
-      # Timeouts in milliseconds: never block a sender thread forever on a slow SMTP server.
       mail.smtp.connectiontimeout: 10000
       mail.smtp.timeout: 10000
       mail.smtp.writetimeout: 10000
@@ -48,7 +40,6 @@ spring:
       max-request-size: 6MB
   http:
     clients:
-      # Defaults for RestClient.Builder-based clients (OSV.dev, endoflife.date). Never wait forever.
       connect-timeout: 10s
       read-timeout: 60s
   task:
@@ -58,7 +49,6 @@ spring:
 server:
   port: 8080
   tomcat:
-    # Allow request bodies up to the ingest limit (5 MB) plus headroom.
     max-swallow-size: 10MB
   servlet:
     session:
@@ -82,14 +72,10 @@ management:
 kasper:
   base-url: ${APP_BASE_URL}
   hook-dir: ${KASPER_HOOK_DIR:../dist/hook}
-  # Current hook version (GET /api/hook); its script is <hook-dir>/<version>/script.sh.
   hook-version: ${KASPER_HOOK_VERSION:v1}
-  # Optional expected snippet hash (`just hook-hash <version>`), verified at startup and on every change.
-  # Empty: computed from the file without verification (development).
   hook-sha256: ${KASPER_HOOK_SHA256:}
   mail:
     from: ${MAIL_FROM}
-    # Optional Reply-To address (`MAIL_REPLY_TO`); empty means no Reply-To header.
     reply-to: ${MAIL_REPLY_TO:}
   ingest:
     max-payload-bytes: 5242880

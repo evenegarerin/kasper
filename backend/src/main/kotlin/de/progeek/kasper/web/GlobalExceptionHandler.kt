@@ -16,7 +16,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.HandlerMethodValidationException
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 
-/** Maps every exception that reaches MVC to the [ApiError] format. */
 @RestControllerAdvice
 class GlobalExceptionHandler {
 
@@ -44,12 +43,10 @@ class GlobalExceptionHandler {
 
     @ExceptionHandler(HttpMessageNotReadableException::class)
     fun handleUnreadable(ex: HttpMessageNotReadableException): ResponseEntity<ApiError> =
-        // Never echo parser details: they may contain parts of the request body.
         validationFailed("Malformed or incomplete request body")
 
     @ExceptionHandler(MethodArgumentTypeMismatchException::class)
     fun handleTypeMismatch(ex: MethodArgumentTypeMismatchException): ResponseEntity<ApiError> {
-        // Don't echo the rejected value, only the parameter name and the expected type.
         val expected = ex.requiredType?.simpleName ?: "a different type"
         return validationFailed("${ex.name}: must be of type $expected")
     }
@@ -69,7 +66,6 @@ class GlobalExceptionHandler {
     @ExceptionHandler(Exception::class)
     fun handleOther(ex: Exception): ResponseEntity<ApiError> {
         if (ex is ErrorResponse) {
-            // Spring MVC exceptions (404 no handler, 405, 415, missing parameter, ...)
             val status = ex.statusCode
             return respond(status, codeFor(status), HttpStatus.resolve(status.value())?.reasonPhrase ?: "Error")
         }

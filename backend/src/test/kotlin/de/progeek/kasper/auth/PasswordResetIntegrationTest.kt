@@ -31,7 +31,6 @@ class PasswordResetIntegrationTest : IntegrationTest() {
         }.andExpect { status { isUnauthorized() } }
         login(email, newPassword)
 
-        // Single use.
         confirm(token, "yet another password").andExpect {
             status { isBadRequest() }
             jsonPath("$.error") { value("invalid_token") }

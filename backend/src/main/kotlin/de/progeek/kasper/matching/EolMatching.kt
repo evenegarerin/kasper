@@ -266,18 +266,11 @@ object EolProducts {
     }
 }
 
-/** Picks the endoflife.date release cycle for a version or image tag. */
 object EolCycles {
 
     private val LEADING_NUMBER = Regex("^v?(\\d+(?:\\.\\d+)*)")
     private val LEADING_WORD = Regex("^[a-z]+")
 
-    /**
-     * - numeric versions/tags use their leading numeric part (`18-alpine` -> `18`, `3.12.1` -> `3.12.1`) and pick
-     *   the longest cycle that equals it or is a dotted prefix of it (`3.12` wins over `3`);
-     * - word tags (`bookworm`, `jammy-20240101`) match a cycle by codename (case-insensitive, first word);
-     * - empty versions and `latest` (or anything else) yield null.
-     */
     fun select(version: String, cycles: List<EolCycle>): EolCycle? {
         val value = version.trim().lowercase()
         if (value.isEmpty() || value == "latest") return null

@@ -8,10 +8,6 @@ import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
-/**
- * In-memory limit on failed logins: at most [MAX_FAILURES] failures per key (email + client IP) within
- * [WINDOW]. Per instance only; good enough as brute-force friction, not a distributed limiter.
- */
 @Component
 class LoginRateLimiter(private val clock: Clock) {
 

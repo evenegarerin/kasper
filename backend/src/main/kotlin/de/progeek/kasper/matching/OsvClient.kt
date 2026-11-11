@@ -11,7 +11,6 @@ import tools.jackson.databind.json.JsonMapper
 import java.time.Instant
 import java.time.format.DateTimeParseException
 
-/** OSV package ecosystems Kasper matches. Ingest writes these exact names into `technology.ecosystem`. */
 object OsvEcosystems {
     const val GITHUB_ACTIONS = "GitHub Actions"
 
@@ -81,16 +80,10 @@ enum class OsvNameFolding { EXACT, LOWERCASE, PEP_503 }
 
 data class OsvQuery(val ecosystem: String, val name: String, val version: String?)
 
-/** A vulnerability reference from `querybatch` (only id and modification time). */
 data class OsvVulnRef(val id: String, val modified: Instant?)
 
-/** A line of `<ecosystem>/modified_id.csv`. */
 data class OsvFeedEntry(val modified: Instant, val id: String)
 
-/**
- * Thin adapter for the OSV.dev API (`kasper.osv.base-url`) and the GCS vulnerability export
- * (`kasper.osv.feed-base-url`). Timeouts come from `spring.http.clients.*`.
- */
 @Component
 class OsvClient(
     builder: RestClient.Builder,
@@ -100,10 +93,6 @@ class OsvClient(
     private val api = builder.clone().baseUrl(properties.osv.baseUrl.trimEnd('/')).build()
     private val feed = builder.clone().baseUrl(properties.osv.feedBaseUrl.trimEnd('/')).build()
 
-    /**
-     * Runs `POST /v1/querybatch` for all [queries] (at most [MAX_BATCH] per request), following each query's
-     * `next_page_token`. Returns the vulnerability references per query, in query order.
-     */
     fun queryBatch(queries: List<OsvQuery>): List<List<OsvVulnRef>> {
         val results = List(queries.size) { mutableListOf<OsvVulnRef>() }
         queries.indices.chunked(MAX_BATCH).forEach { chunk ->
@@ -145,7 +134,6 @@ class OsvClient(
         return results
     }
 
-    /** `GET /v1/vulns/{id}`; null if OSV doesn't know the id (404). */
     fun fetchVulnerability(id: String): JsonNode? {
         val body = try {
             api.get().uri("/v1/vulns/{id}", id).accept(MediaType.APPLICATION_JSON).retrieve().body(String::class.java)
@@ -155,15 +143,6 @@ class OsvClient(
         return jsonMapper.readTree(body)
     }
 
-    /**
-     * Streams `{feed}/{ecosystem}/modified_id.csv` and returns the entries modified after [after].
-     *
-     * The real feed is ordered newest first (verified 2026-11-05). Reading stops early at the first entry not newer
-     * than [after] once at least one newer entry was seen and the order has been non-increasing so far; if any
-     * out-of-order line shows up, the whole file is read so either ordering yields the same result.
-     * Also returns the newest timestamp seen. With [after] = null (first run) no entries are collected and the
-     * whole file is scanned for its newest timestamp.
-     */
     fun modifiedSince(ecosystem: String, after: Instant?): OsvFeedChanges =
         feed.get().uri("/{ecosystem}/modified_id.csv", ecosystem).exchange { _, response ->
             if (!response.statusCode.is2xxSuccessful) {
@@ -180,7 +159,7 @@ class OsvClient(
                     if (previous != null && entry.modified > previous) descending = false
                     previous = entry.modified
                     if (newest == null || entry.modified > newest) newest = entry.modified
-                    if (after == null) continue // first run: only the newest timestamp is needed
+                    if (after == null) continue
                     if (entry.modified > after) {
                         entries += entry
                         sawNewer = true

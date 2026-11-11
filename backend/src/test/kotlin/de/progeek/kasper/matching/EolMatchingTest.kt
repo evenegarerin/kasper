@@ -30,7 +30,6 @@ class EolMatchingTest {
         assertEquals("3.12", EolCycles.select("3.12.1", python)?.cycle)
         assertEquals("3.12", EolCycles.select("3.12", python)?.cycle)
         assertEquals("3", EolCycles.select("3.11.2", python)?.cycle)
-        // "3.1" must not match "3.12" (prefix only at a dot boundary)
         assertNull(EolCycles.select("31", python))
     }
 

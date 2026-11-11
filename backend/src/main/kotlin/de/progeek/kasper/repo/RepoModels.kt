@@ -3,18 +3,15 @@ package de.progeek.kasper.repo
 import java.time.Instant
 import java.time.LocalDate
 
-/** Counts of a branch's technologies with at least one advisory (`vulnerable`) or past end of life (`eol`). */
 data class Findings(val vulnerable: Int, val eol: Int)
 
 data class RepoSummary(
     val id: Long,
     val remoteUrl: String,
     val displayName: String,
-    /** Name of the default branch, null if the repository has no branches. */
     val defaultBranch: String?,
     val branchCount: Int,
     val lastScanAt: Instant?,
-    /** Findings of the default branch. */
     val findings: Findings,
 )
 

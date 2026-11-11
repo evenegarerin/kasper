@@ -89,7 +89,6 @@ class RepoIntegrationTest : ScanTestSupport() {
             jsonPath("$[0].defaultBranch") { value("main") }
             jsonPath("$[0].branchCount") { value(2) }
             jsonPath("$[0].lastScanAt") { value(matchesPattern("\\d{4}-\\d{2}-\\d{2}T.*Z")) }
-            // Findings of the default branch (main), not of feature/x.
             jsonPath("$[0].findings.vulnerable") { value(2) }
             jsonPath("$[0].findings.eol") { value(1) }
         }
@@ -100,7 +99,6 @@ class RepoIntegrationTest : ScanTestSupport() {
             jsonPath("$.displayName") { value("acme/shop") }
             jsonPath("$.defaultBranch") { value("main") }
             jsonPath("$.branches", hasSize<Any>(2))
-            // Most recently scanned first.
             jsonPath("$.branches[0].id") { value(featureId) }
             jsonPath("$.branches[0].name") { value("feature/x") }
             jsonPath("$.branches[0].lastCommit") { value("feature-commit") }
@@ -138,7 +136,7 @@ class RepoIntegrationTest : ScanTestSupport() {
             jsonPath("$.nodes[?(@.id == $runtimeId)].eol.eolDate") { value("2023-09-11") }
             jsonPath("$.nodes[?(@.id == $runtimeId)].eol.product") { value("nodejs") }
             jsonPath("$.nodes[?(@.id == $runtimeId)].eol.cycle") { value("16") }
-            jsonPath("$.nodes[?(@.id == $runtimeId)].advisories", hasSize<Any>(1)) // one (empty) array matched
+            jsonPath("$.nodes[?(@.id == $runtimeId)].advisories", hasSize<Any>(1))
         }
     }
 
@@ -152,7 +150,6 @@ class RepoIntegrationTest : ScanTestSupport() {
         ingest(user, payload(user.email, nodes, remoteUrl = "https://git.example.com/a/two.git", branch = "older"))
         ingest(user, payload(user.email, nodes, remoteUrl = "https://git.example.com/a/two.git", branch = "newer"))
 
-        // Sorted by lastScanAt desc: two (scanned last), then one.
         mockMvc.get("/api/repos") { session = user.session }.andExpect {
             jsonPath("$", hasSize<Any>(2))
             jsonPath("$[0].displayName") { value("a/two") }
@@ -195,7 +192,6 @@ class RepoIntegrationTest : ScanTestSupport() {
                 jsonPath("$.error") { value("not_found") }
             }
         }
-        // A branch id combined with a repository id it doesn't belong to.
         ingest(other, payload(other.email, listOf(Node("1", uniqueName()))))
         val otherRepositoryId = repositoryId(other.id)
         mockMvc.get("/api/repos/$otherRepositoryId/branches/$branchId/technologies") { session = other.session }
@@ -203,7 +199,6 @@ class RepoIntegrationTest : ScanTestSupport() {
         mockMvc.get("/api/repos/999999999999") { session = other.session }.andExpect { status { isNotFound() } }
         mockMvc.get("/api/repos/not-a-number") { session = other.session }.andExpect { status { isNotFound() } }
 
-        // Nothing was deleted.
         mockMvc.get("/api/repos/$repositoryId") { session = owner.session }.andExpect {
             status { isOk() }
             jsonPath("$.branches", hasSize<Any>(1))
@@ -230,7 +225,6 @@ class RepoIntegrationTest : ScanTestSupport() {
         mockMvc.get("/api/repos/$repositoryId/branches/$featureId/technologies") { session = user.session }
             .andExpect { status { isNotFound() } }
 
-        // Removing the last branch keeps the repository.
         mockMvc.delete("/api/repos/$repositoryId/branches/$mainId") {
             session = user.session
             withCsrf()

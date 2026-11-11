@@ -35,7 +35,6 @@ class MeController(
     @GetMapping
     fun me(): UserResponse =
         userService.findUser(CurrentUser.id())
-            // Session refers to a user that no longer exists.
             ?: throw AuthenticationCredentialsNotFoundException("Unknown user")
 
     @PostMapping("/emails")

@@ -14,7 +14,6 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 
-/** Helpers for tests that upload scans: users with API tokens, payload builders and scan uploads. */
 abstract class ScanTestSupport : IntegrationTest() {
 
     @Autowired
@@ -25,7 +24,6 @@ abstract class ScanTestSupport : IntegrationTest() {
 
     protected data class TestUser(val id: Long, val email: String, val session: MockHttpSession, val token: String)
 
-    /** A node of a test payload; [version] null omits the property. */
     protected data class Node(
         val id: String,
         val name: String,
@@ -36,7 +34,6 @@ abstract class ScanTestSupport : IntegrationTest() {
         val ecosystem: String = "npm",
     )
 
-    /** Registers and verifies a user, logs in and creates an API token. */
     protected fun newUser(): TestUser {
         val email = uniqueEmail()
         val session = registerVerifiedAndLogin(email)
@@ -66,7 +63,6 @@ abstract class ScanTestSupport : IntegrationTest() {
         postScan(user.token, body).andExpect { status { isAccepted() } }
     }
 
-    /** `schema/examples/valid-basic.json` with the author email replaced. */
     protected fun validBasicPayload(email: String): String {
         val tree = jsonMapper.readTree(Files.readString(Path.of("../schema/examples/valid-basic.json"))) as ObjectNode
         (tree["author"] as ObjectNode).put("email", email)
@@ -102,7 +98,6 @@ abstract class ScanTestSupport : IntegrationTest() {
         )
     }
 
-    /** A package name that no other test uses, so global technology rows are not shared between tests. */
     protected fun uniqueName(prefix: String = "pkg"): String = "$prefix-${UUID.randomUUID()}"
 
     protected fun technologyId(name: String, version: String = "1.0.0"): Long =

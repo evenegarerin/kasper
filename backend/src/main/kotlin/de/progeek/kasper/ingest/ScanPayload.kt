@@ -1,6 +1,5 @@
 package de.progeek.kasper.ingest
 
-/** A scan payload (schema `scan-v1.json`) after schema and semantic validation. Unknown properties are ignored. */
 data class ScanPayload(
     val schemaVersion: Int,
     val scanner: Scanner,

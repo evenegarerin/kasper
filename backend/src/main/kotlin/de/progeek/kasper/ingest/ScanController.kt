@@ -15,10 +15,6 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 import java.io.InputStream
 
-/**
- * Scan upload from the pre-push scanner. Authenticated with a personal API token (`Authorization: Bearer kspr_...`),
- * not with the dashboard session. The body is read by hand so its size can be capped while reading.
- */
 @RestController
 class ScanController(
     private val apiTokenService: ApiTokenService,
@@ -72,7 +68,6 @@ class ScanController(
     companion object {
         private const val BEARER_PREFIX = "Bearer "
 
-        /** Reads at most [maxBytes] from [input]; returns null if the stream holds more than that. */
         internal fun readCapped(input: InputStream, maxBytes: Long): ByteArray? {
             val bytes = input.readNBytes(Math.toIntExact(maxBytes + 1))
             return if (bytes.size > maxBytes) null else bytes

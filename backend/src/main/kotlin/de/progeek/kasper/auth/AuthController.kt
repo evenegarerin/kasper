@@ -46,7 +46,6 @@ data class PasswordResetConfirmRequest(
     val password: String,
 )
 
-/** Public authentication endpoints. Logout (`POST /api/auth/logout`) is handled by the security filter chain. */
 @RestController
 @RequestMapping("/api/auth")
 class AuthController(
@@ -83,7 +82,6 @@ class AuthController(
         )
         val context = SecurityContextHolder.createEmptyContext().apply { this.authentication = authentication }
         SecurityContextHolder.setContext(context)
-        // Session fixation protection: new id for an existing session, otherwise a fresh session.
         if (httpRequest.getSession(false) != null) httpRequest.changeSessionId() else httpRequest.getSession(true)
         securityContextRepository.saveContext(context, httpRequest, httpResponse)
 

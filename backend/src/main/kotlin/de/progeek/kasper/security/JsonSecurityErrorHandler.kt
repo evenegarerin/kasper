@@ -13,7 +13,6 @@ import org.springframework.security.web.csrf.CsrfException
 import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
 
-/** Writes 401/403 responses from the security filter chain in the API error format (no redirects). */
 @Component
 class JsonSecurityErrorHandler(private val jsonMapper: JsonMapper) : AuthenticationEntryPoint, AccessDeniedHandler {
 

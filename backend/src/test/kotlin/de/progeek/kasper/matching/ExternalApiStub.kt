@@ -13,14 +13,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 
-/**
- * In-process HTTP stub for OSV.dev, the OSV GCS export and endoflife.date, so no test ever calls the real services.
- *
- * Started once per JVM on a free loopback port. [ExternalApiStubEnvironmentPostProcessor] points
- * `kasper.osv.*` and `kasper.eol.*` at it for every context with the `test` profile (including other
- * packages' tests, whose ingests trigger matching). Defaults: `querybatch` answers "no vulnerabilities" for every
- * query, everything else is 404. Tests register routes with [on] and call [reset] before each test.
- */
 object ExternalApiStub {
 
     data class Request(val method: String, val path: String, val body: String)
@@ -44,7 +36,6 @@ object ExternalApiStub {
     val requests: List<Request>
         get() = recorded.toList()
 
-    /** Registers a handler for `METHOD path` (path including the `/osv`, `/osv-feed` or `/eol` prefix). */
     fun on(method: String, path: String, handler: (Request) -> Response) {
         routes["$method $path"] = handler
     }
@@ -85,7 +76,6 @@ object ExternalApiStub {
     }
 }
 
-/** Points the external API base URLs of every `test`-profile context at [ExternalApiStub]. */
 class ExternalApiStubEnvironmentPostProcessor : EnvironmentPostProcessor, Ordered {
 
     override fun postProcessEnvironment(environment: ConfigurableEnvironment, application: SpringApplication) {

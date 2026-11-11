@@ -5,10 +5,6 @@ import de.progeek.kasper.web.NotFoundException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
-/**
- * The dashboard's view of a user's repositories. A resource that doesn't exist or belongs to someone else
- * yields [NotFoundException] (404), so ids of other users can't be probed.
- */
 @Service
 class RepoService(private val repos: RepoRepository) {
 
@@ -18,7 +14,6 @@ class RepoService(private val repos: RepoRepository) {
     @Transactional(readOnly = true)
     fun detail(userId: Long, repositoryId: Long): RepoDetail {
         val repo = repos.findRepo(userId, repositoryId) ?: throw NotFoundException("Repository not found")
-        // Ordered with the default branch first.
         val branches = repos.findBranches(repo.id)
         return RepoDetail(
             id = repo.id,
@@ -44,7 +39,6 @@ class RepoService(private val repos: RepoRepository) {
         if (repos.deleteRepo(userId, repositoryId) == 0) throw NotFoundException("Repository not found")
     }
 
-    /** Stops monitoring a branch. The repository is kept even if this was its last branch. */
     @Transactional
     fun deleteBranch(userId: Long, repositoryId: Long, branchId: Long) {
         if (repos.deleteBranch(userId, repositoryId, branchId) == 0) throw NotFoundException("Branch not found")

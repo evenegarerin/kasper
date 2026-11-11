@@ -9,10 +9,6 @@ import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
-/**
- * In-memory sliding-window limit on scan uploads: at most `kasper.ingest.rate-limit-per-minute` accepted
- * attempts per API token within the last minute. Per instance only.
- */
 @Component
 class IngestRateLimiter(
     properties: KasperProperties,
@@ -22,10 +18,6 @@ class IngestRateLimiter(
     private val limit = properties.ingest.rateLimitPerMinute
     private val requests = ConcurrentHashMap<String, ArrayDeque<Instant>>()
 
-    /**
-     * Records an attempt for [key] and returns null if it is allowed, or the time until the next attempt
-     * will be allowed if the limit is reached (rejected attempts are not recorded).
-     */
     fun tryAcquire(key: String): Duration? {
         if (requests.size > MAX_TRACKED_KEYS) purgeExpired()
         val now = clock.instant()

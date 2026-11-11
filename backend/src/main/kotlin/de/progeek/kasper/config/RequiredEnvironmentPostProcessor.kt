@@ -6,16 +6,6 @@ import org.springframework.core.Ordered
 import org.springframework.core.env.ConfigurableEnvironment
 import org.springframework.core.env.Profiles
 
-/**
- * Fails startup with one clear message listing every required environment variable that is missing,
- * instead of a cryptic placeholder or connection error later on.
- *
- * With the `prod` profile active, `SMTP_USERNAME` and `SMTP_PASSWORD` are also required when `SMTP_AUTH=true`,
- * so a misconfigured mail provider fails at startup instead of on the first notification.
- *
- * Runs after config data is loaded, so values may also come from profile-specific config (used by tests).
- * Only variable names are reported, never values.
- */
 class RequiredEnvironmentPostProcessor : EnvironmentPostProcessor, Ordered {
 
     override fun postProcessEnvironment(environment: ConfigurableEnvironment, application: SpringApplication) {
@@ -47,7 +37,6 @@ class RequiredEnvironmentPostProcessor : EnvironmentPostProcessor, Ordered {
             "APP_BASE_URL",
         )
 
-        /** Required in addition to [REQUIRED_VARIABLES] when the `prod` profile is active and `SMTP_AUTH=true`. */
         val SMTP_CREDENTIAL_VARIABLES = listOf("SMTP_USERNAME", "SMTP_PASSWORD")
 
         const val PRODUCTION_PROFILE = "prod"

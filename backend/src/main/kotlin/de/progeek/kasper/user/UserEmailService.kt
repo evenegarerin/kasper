@@ -7,7 +7,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
-/** A user's additional email addresses. */
 @Service
 class UserEmailService(
     private val users: UserRepository,
@@ -15,15 +14,10 @@ class UserEmailService(
     private val clock: Clock,
 ) {
 
-    /** True if [email] (case-insensitive) is a verified address of the user. */
     @Transactional(readOnly = true)
     fun isVerifiedEmailOf(userId: Long, email: String): Boolean =
         users.isVerifiedEmailOf(userId, normalizeEmail(email))
 
-    /**
-     * Adds an extra email and mails a verification link. Re-adding an own unverified address resends the link;
-     * re-adding an own verified address is a no-op. An address owned by another user yields 409 `email_taken`.
-     */
     fun addEmail(userId: Long, email: String): UserEmailResponse {
         val normalized = normalizeEmail(email)
         val emailId = users.insertEmailIfAbsent(userId, normalized, primary = false, now = clock.instant())
@@ -39,7 +33,6 @@ class UserEmailService(
         return UserEmailResponse(record.email, record.verified)
     }
 
-    /** Removes an extra email. The primary email cannot be removed (400 `cannot_delete_primary`). */
     @Transactional
     fun removeEmail(userId: Long, email: String) {
         val record = users.findEmail(normalizeEmail(email))?.takeIf { it.userId == userId }

@@ -4,7 +4,6 @@ import jakarta.mail.internet.MimeMessage
 import org.springframework.mail.javamail.JavaMailSenderImpl
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** JavaMailSender that keeps sent messages in memory instead of talking to SMTP. */
 class CapturingMailSender : JavaMailSenderImpl() {
 
     private val sent = CopyOnWriteArrayList<MimeMessage>()
@@ -20,7 +19,6 @@ class CapturingMailSender : JavaMailSenderImpl() {
     fun lastMessageTo(address: String): MimeMessage =
         checkNotNull(messagesTo(address).lastOrNull()) { "No mail sent to $address" }
 
-    /** Extracts the `token` query parameter from the first link in the last mail to [address]. */
     fun lastTokenSentTo(address: String): String {
         val html = lastMessageTo(address).htmlBody()
         return checkNotNull(TOKEN.find(html)?.groupValues?.get(1)) { "No token link in mail" }

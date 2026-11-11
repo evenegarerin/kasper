@@ -8,7 +8,6 @@ import org.springframework.context.ApplicationContext
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Uses the shared `test`-profile context: without the `dev` profile nothing is seeded. */
 class DemoDataSeederProfileTest : IntegrationTest() {
 
     @Autowired lateinit var context: ApplicationContext

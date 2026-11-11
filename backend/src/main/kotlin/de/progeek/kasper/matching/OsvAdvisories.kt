@@ -3,7 +3,6 @@ package de.progeek.kasper.matching
 import tools.jackson.databind.JsonNode
 import java.time.Instant
 
-/** An `advisory` row derived from an OSV vulnerability record. */
 data class AdvisoryRecord(
     val id: String,
     val source: String,
@@ -16,16 +15,11 @@ data class AdvisoryRecord(
     val rawJson: String,
 )
 
-/** Pure mapping of OSV vulnerability JSON (https://ossf.github.io/osv-schema/) to Kasper's advisory model. */
 object OsvAdvisories {
 
     private const val SUMMARY_FALLBACK_LENGTH = 300
     private val SEVERITIES = setOf("CRITICAL", "HIGH", "MODERATE", "LOW")
 
-    /**
-     * Maps [vuln] to an advisory. `ecosystem`/`package` come from the affected entry matching
-     * ([ecosystem], [packageName]), else the first entry of that ecosystem, else the first entry.
-     */
     fun toRecord(vuln: JsonNode, rawJson: String, ecosystem: String, packageName: String?, now: Instant): AdvisoryRecord {
         val id = checkNotNull(vuln.path("id").textOrNull()) { "OSV vulnerability without id" }
         val packages = vuln.path("affected").mapNotNull { affected ->
@@ -59,10 +53,8 @@ object OsvAdvisories {
         )
     }
 
-    /** `GHSA`, `CVE`, `PYSEC`, `RUSTSEC`, `GO`, ... from the id prefix. */
     fun sourceOf(id: String): String = id.substringBefore('-', missingDelimiterValue = "OSV").uppercase().ifEmpty { "OSV" }
 
-    /** Names of the affected packages of [vuln] in [ecosystem]. */
     fun affectedPackageNames(vuln: JsonNode, ecosystem: String): Set<String> =
         vuln.path("affected").mapNotNull { affected ->
             val pkg = affected.path("package")

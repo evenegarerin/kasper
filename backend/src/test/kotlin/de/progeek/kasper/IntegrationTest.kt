@@ -14,10 +14,6 @@ import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import java.util.UUID
 
-/**
- * Base class for full-context integration tests. Keep the configuration identical across subclasses so the
- * Spring context (and the PostgreSQL container) is shared. Tests isolate data by using unique emails.
- */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -30,11 +26,6 @@ abstract class IntegrationTest {
     @Autowired
     protected lateinit var mailSender: CapturingMailSender
 
-    /**
-     * Adds a valid CSRF cookie and the matching `X-XSRF-TOKEN` header, exactly like the SPA does.
-     * Don't use spring-security-test's `csrf()` post-processor here: it permanently replaces the shared
-     * CsrfFilter's repository with a session-based one, which breaks the cookie-based flow for later tests.
-     */
     protected fun MockHttpServletRequestDsl.withCsrf() {
         val cookie = fetchCsrfCookie()
         cookie(cookie)

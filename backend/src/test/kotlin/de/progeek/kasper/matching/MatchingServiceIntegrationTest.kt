@@ -46,7 +46,6 @@ class MatchingServiceIntegrationTest : TechnologyGraphTest() {
         val ghsa = "GHSA-${unique("a")}"
         val pysec = "OSV-${unique("b")}"
 
-        // Page 1 returns one vuln and a token; page 2 (requested with that token) returns the second.
         stub.on("POST", "/osv/v1/querybatch") { request ->
             val queries = jsonMapper.readTree(request.body).path("queries")
             val results = queries.joinToString(",") { query ->
@@ -110,12 +109,10 @@ class MatchingServiceIntegrationTest : TechnologyGraphTest() {
         assertEquals(1, matching.matchTechnologies(listOf(first)).size)
         assertEquals(1, requestsTo("GET", "/osv/v1/vulns/$ghsa").size)
 
-        // Known and unchanged: no detail fetch, no new pair.
         val second = npm(name, "1.0.1")
         assertEquals(listOf(NewAdvisoryMatch(second, ghsa)), matching.matchTechnologies(listOf(first, second)))
         assertEquals(1, requestsTo("GET", "/osv/v1/vulns/$ghsa").size)
 
-        // Modified upstream: fetched again and updated.
         modified = "2026-04-01T00:00:00Z"
         assertEquals(emptyList(), matching.matchTechnologies(listOf(first)))
         assertEquals(2, requestsTo("GET", "/osv/v1/vulns/$ghsa").size)

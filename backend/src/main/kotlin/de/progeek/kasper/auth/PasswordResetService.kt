@@ -13,7 +13,6 @@ import java.net.URLEncoder
 import java.time.Clock
 import java.time.Duration
 
-/** Password reset links: valid 1 hour, single use. */
 @Service
 class PasswordResetService(
     private val tokens: PasswordResetTokenRepository,
@@ -25,10 +24,6 @@ class PasswordResetService(
     private val clock: Clock,
 ) {
 
-    /**
-     * Mails a reset link if [email] is the primary or a verified address of an account. Silently does nothing
-     * otherwise, so callers can't tell whether an account exists.
-     */
     fun requestReset(email: String) {
         val record = userService.findEmail(email)?.takeIf { it.isPrimary || it.verified } ?: return
         val rawToken = SecureTokens.generate()
@@ -38,13 +33,11 @@ class PasswordResetService(
         try {
             mailService.send(record.email, language.locale, "mail.reset.subject", emptyList(), "password-reset", mapOf("link" to link))
         } catch (_: MailDeliveryException) {
-            // Already logged without the recipient.
         }
     }
 
-    /** Sets a new password for the token's user, or throws [InvalidTokenException]. */
     fun confirmReset(rawToken: String, newPassword: String) {
-        val passwordHash = checkNotNull(passwordEncoder.encode(newPassword)) // outside the transaction: slow on purpose
+        val passwordHash = checkNotNull(passwordEncoder.encode(newPassword))
         transactions.executeWithoutResult {
             val now = clock.instant()
             val userId = tokens.consume(SecureTokens.sha256Hex(rawToken), now) ?: throw InvalidTokenException()

@@ -14,13 +14,6 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.context.SecurityContextRepository
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
 
-/**
- * Session-cookie authentication for the dashboard API with SPA-style CSRF protection
- * (cookie `XSRF-TOKEN`, header `X-XSRF-TOKEN`). No form login, no HTTP basic, no redirects.
- *
- * `POST /api/v1/scans` is open at the filter level and exempt from CSRF; its controller authenticates
- * the bearer API token itself via `ApiTokenService.authenticate`.
- */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfig {
 
@@ -48,7 +41,7 @@ class SecurityConfig {
                     .anyRequest().authenticated()
             }
             .csrf {
-                it.spa() // CookieCsrfTokenRepository.withHttpOnlyFalse() + SPA token request handler
+                it.spa()
                 it.ignoringRequestMatchers(scanIngest)
             }
             .addFilterAfter(CsrfCookieFilter(), BasicAuthenticationFilter::class.java)

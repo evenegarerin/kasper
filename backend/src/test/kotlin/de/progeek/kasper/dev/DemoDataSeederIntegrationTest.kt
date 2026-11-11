@@ -21,10 +21,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * Runs with the `dev` profile on top of `test` (its own Spring context), so [DemoDataSeeder] seeds at startup.
- * The values are obviously fake and set as test properties, which outrank OS environment variables.
- */
 @ActiveProfiles(DemoDataSeeder.DEV_PROFILE)
 @TestPropertySource(
     properties = [
@@ -98,7 +94,6 @@ class DemoDataSeederIntegrationTest : IntegrationTest() {
         assertEquals(1, before.tokens)
         assertEquals(1, before.repositories)
         assertEquals(2, before.branches)
-        // The existing password is left alone.
         login(DEMO_EMAIL, DEMO_PASSWORD)
     }
 

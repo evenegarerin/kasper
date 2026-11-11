@@ -11,24 +11,14 @@ import org.thymeleaf.ITemplateEngine
 import org.thymeleaf.context.Context
 import java.util.Locale
 
-/** What a mail is, which decides the extra headers it gets. */
 enum class MailCategory {
-    /** Mails the user explicitly triggered (verification, password reset). No unsubscribe header. */
     TRANSACTIONAL,
 
     NOTIFICATION,
 }
 
-/** Raised when a mail could not be rendered or delivered. The message never contains the recipient. */
 class MailDeliveryException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
-/**
- * Renders `classpath:templates/mail/<template>.html` with Thymeleaf and sends it as HTML mail.
- *
- * Sends synchronously. On failure it logs (without recipient or secrets) and throws
- * [MailDeliveryException], so callers that need delivery guarantees (e.g. a notification outbox) can retry.
- * The model always contains `baseUrl` (the frontend URL).
- */
 @Service
 class MailService(
     private val mailSender: JavaMailSender,
@@ -68,7 +58,6 @@ class MailService(
             mailSender.send(message)
             log.debug("Sent mail using template '{}'", template)
         } catch (ex: Exception) {
-            // Deliberately no recipient address and no exception message (it may echo addresses or server replies).
             log.warn("Failed to send mail using template '{}': {}", template, ex.javaClass.simpleName)
             throw MailDeliveryException("Failed to send mail using template '$template'", ex.takeIf { it !is MailException })
         }
@@ -77,7 +66,6 @@ class MailService(
     private companion object {
         val TEMPLATE_NAME = Regex("[a-z0-9][a-z0-9-]*")
 
-        /** Frontend page where users change or turn off notifications. */
         const val SETTINGS_PATH = "/app/settings"
     }
 }

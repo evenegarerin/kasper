@@ -9,13 +9,8 @@ import java.time.Instant
 
 data class ApiTokenSummary(val id: Long, val name: String, val createdAt: Instant, val lastUsedAt: Instant?)
 
-/** Returned once on creation; `token` is the only time the raw value is ever available. */
 data class CreatedApiToken(val id: Long, val name: String, val createdAt: Instant, val token: String)
 
-/**
- * Personal API tokens used by the scanner (`Authorization: Bearer kspr_...`).
- * Format: `kspr_` + 32 random bytes as unpadded base64url. Only the SHA-256 hash is stored.
- */
 @Service
 class ApiTokenService(
     private val tokens: ApiTokenRepository,
@@ -30,10 +25,6 @@ class ApiTokenService(
         return CreatedApiToken(id, name.trim(), now, raw)
     }
 
-    /**
-     * Stores the given raw token under [name] unless a token with the same hash already exists; returns true if
-     * it was created. Used to seed a known dev token. The raw value must be [isWellFormed].
-     */
     @Transactional
     fun createWithValueIfAbsent(userId: Long, name: String, rawToken: String): Boolean {
         require(isWellFormed(rawToken)) { "API token does not have the kspr_ format" }
@@ -43,13 +34,11 @@ class ApiTokenService(
     @Transactional(readOnly = true)
     fun list(userId: Long): List<ApiTokenSummary> = tokens.findByUser(userId)
 
-    /** Deletes one of the user's own tokens; throws [NotFoundException] otherwise. */
     @Transactional
     fun delete(userId: Long, id: Long) {
         if (tokens.delete(userId, id) == 0) throw NotFoundException("Token not found")
     }
 
-    /** Returns the owning user id for a raw token (and updates `last_used_at`), or null if it is not valid. */
     @Transactional
     fun authenticate(rawToken: String): Long? {
         val token = rawToken.trim()
@@ -61,7 +50,6 @@ class ApiTokenService(
         const val PREFIX = "kspr_"
         private const val MAX_TOKEN_LENGTH = 128
 
-        /** Same shape as generated tokens: [PREFIX] + 32 bytes as unpadded base64url (43 characters). */
         private val FORMAT = Regex("kspr_[A-Za-z0-9_-]{43}")
 
         fun isWellFormed(rawToken: String): Boolean = FORMAT.matches(rawToken)

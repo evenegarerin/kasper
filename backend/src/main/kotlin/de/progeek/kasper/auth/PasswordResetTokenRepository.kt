@@ -16,7 +16,6 @@ class PasswordResetTokenRepository(private val jdbc: JdbcClient) {
             .update()
     }
 
-    /** Atomically marks a valid, unused, unexpired token as used; returns its user id or null. */
     fun consume(tokenHash: String, now: Instant): Long? =
         jdbc.sql(
             """
@@ -31,7 +30,6 @@ class PasswordResetTokenRepository(private val jdbc: JdbcClient) {
             .optional()
             .orElse(null)
 
-    /** Invalidates all other outstanding reset links of the user. */
     fun invalidateAll(userId: Long, now: Instant) {
         jdbc.sql("UPDATE password_reset_token SET used_at = :now WHERE user_id = :userId AND used_at IS NULL")
             .param("now", now.toDb())

@@ -7,23 +7,16 @@ import org.springframework.stereotype.Repository
 import java.sql.PreparedStatement
 import java.time.Instant
 
-/** Identity of a globally shared technology row; `version` is `''` when unknown. */
 data class TechnologyKey(val kind: String, val ecosystem: String, val name: String, val version: String)
 
-/** Result of [IngestRepository.upsertTechnologies]: ids of all requested keys and which of them were just created. */
 data class TechnologyIds(val idsByKey: Map<TechnologyKey, Long>, val createdIds: List<Long>)
 
-/**
- * Writes of the scan ingest. Bulk statements pass whole columns as PostgreSQL arrays (`unnest`), so a payload
- * with thousands of nodes costs a constant number of round-trips.
- */
 @Repository
 class IngestRepository(
     private val jdbc: JdbcClient,
     private val jdbcTemplate: JdbcTemplate,
 ) {
 
-    /** Inserts or updates the user's repository (keeping the latest raw URL) and returns its id. */
     fun upsertRepository(userId: Long, normalizedRemoteUrl: String, remoteUrl: String, now: Instant): Long =
         jdbc.sql(
             """
@@ -40,10 +33,6 @@ class IngestRepository(
             .query(Long::class.javaObjectType)
             .single()
 
-    /**
-     * Inserts the branch if missing and returns its id. The no-op update locks the branch row, which serializes
-     * concurrent ingests of the same branch for the rest of the transaction.
-     */
     fun upsertBranch(repositoryId: Long, name: String): Long =
         jdbc.sql(
             """
@@ -57,10 +46,8 @@ class IngestRepository(
             .query(Long::class.javaObjectType)
             .single()
 
-    /** Inserts missing technologies (two statements in total) and returns the ids of all [keys]. */
     fun upsertTechnologies(keys: List<TechnologyKey>, purls: Map<TechnologyKey, String?>, now: Instant): TechnologyIds {
         if (keys.isEmpty()) return TechnologyIds(emptyMap(), emptyList())
-        // A stable order makes concurrent transactions take row locks in the same order (no deadlocks).
         val sorted = keys.distinct().sortedWith(compareBy({ it.kind }, { it.ecosystem }, { it.name }, { it.version }))
         val kinds = sorted.map { it.kind }.toTypedArray()
         val ecosystems = sorted.map { it.ecosystem }.toTypedArray()
@@ -110,7 +97,6 @@ class IngestRepository(
         return TechnologyIds(idsByKey, createdIds)
     }
 
-    /** Replaces the branch's technology links with [directByTechnologyId]. */
     fun replaceBranchTechnologies(branchId: Long, directByTechnologyId: Map<Long, Boolean>) {
         jdbc.sql("DELETE FROM branch_technology WHERE branch_id = :branchId").param("branchId", branchId).update()
         if (directByTechnologyId.isEmpty()) return
@@ -127,7 +113,6 @@ class IngestRepository(
         }
     }
 
-    /** Replaces the branch's dependency edges with [edges] (pairs of parent and child technology ids). */
     fun replaceBranchEdges(branchId: Long, edges: Set<Pair<Long, Long>>) {
         jdbc.sql("DELETE FROM branch_edge WHERE branch_id = :branchId").param("branchId", branchId).update()
         if (edges.isEmpty()) return

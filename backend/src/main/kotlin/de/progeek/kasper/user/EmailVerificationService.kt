@@ -11,7 +11,6 @@ import java.net.URLEncoder
 import java.time.Clock
 import java.time.Duration
 
-/** Issues and redeems email verification links (valid 24 hours, single use). */
 @Service
 class EmailVerificationService(
     private val users: UserRepository,
@@ -20,11 +19,6 @@ class EmailVerificationService(
     private val clock: Clock,
 ) {
 
-    /**
-     * Creates a verification token for the given `user_email` and mails the link to [email].
-     * Must not be called inside a transaction (mail is sent synchronously). Delivery failures are logged
-     * by [MailService] and otherwise ignored so they don't reveal anything to the HTTP caller.
-     */
     fun sendVerification(userEmailId: Long, email: String) {
         val rawToken = SecureTokens.generate()
         users.insertVerificationToken(
@@ -37,11 +31,9 @@ class EmailVerificationService(
         try {
             mailService.send(email, language.locale, "mail.verify.subject", emptyList(), "verify-email", mapOf("link" to link))
         } catch (_: MailDeliveryException) {
-            // Already logged without the recipient.
         }
     }
 
-    /** Marks the email belonging to [rawToken] as verified, or throws [InvalidTokenException]. */
     @Transactional
     fun verify(rawToken: String) {
         val now = clock.instant()

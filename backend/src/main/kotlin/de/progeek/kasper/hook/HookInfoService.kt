@@ -14,24 +14,13 @@ import java.nio.file.attribute.FileTime
 import java.security.MessageDigest
 import java.util.HexFormat
 
-/** What the pre-push snippet needs: the current hook version, its public URL and its pinned hash. */
 data class HookInfo(val version: String, val url: String, val sha256: String)
 
 class HookUnavailableException(message: String) :
     ApiException(HttpStatus.SERVICE_UNAVAILABLE, "hook_unavailable", message)
 
-/** Thrown at startup when `KASPER_HOOK_SHA256` is set but the served script is missing or doesn't match it. */
 class HookIntegrityException(message: String) : IllegalStateException(message)
 
-/**
- * Single source of truth for the pre-push snippet: version (`kasper.hook-version`), public URL (derived from
- * `kasper.base-url`) and the SHA-256 of `<hook-dir>/<version>/script.sh`, computed from the file the server actually serves.
- *
- * The hash is cached and recomputed when the file's size, modification time or identity changes, so a new
- * `just hook-release` is picked up without a restart. If an expected hash (`kasper.hook-sha256`) is configured,
- * startup fails when the file is missing or differs, and later mismatches make the hook unavailable (503) instead
- * of publishing a hash that doesn't match the served file.
- */
 @Service
 class HookInfoService(properties: KasperProperties) {
 
@@ -53,7 +42,6 @@ class HookInfoService(properties: KasperProperties) {
         verifyAtStartup()
     }
 
-    /** The current hook info, or [HookUnavailableException] if the script is missing or fails verification. */
     fun current(): HookInfo {
         val snapshot = snapshot()
             ?: throw HookUnavailableException("Hook $version is not available on this server")
@@ -86,7 +74,6 @@ class HookInfoService(properties: KasperProperties) {
         }
     }
 
-    /** Hash of the current file, recomputed only when the file changed; null if it doesn't exist or can't be read. */
     private fun snapshot(logMismatch: Boolean = true): Snapshot? {
         val state = fileState() ?: return null
         cached?.takeIf { it.state == state }?.let { return it }
@@ -98,7 +85,6 @@ class HookInfoService(properties: KasperProperties) {
                 log.warn("Cannot read hook script {}: {}", scriptFile, ex.javaClass.simpleName)
                 return null
             }
-            // If the file changes while it is read, the next call sees a different state and recomputes.
             val snapshot = Snapshot(state, sha256)
             cached = snapshot
             if (logMismatch && expectedSha256 != null && sha256 != expectedSha256) {
@@ -136,16 +122,10 @@ class HookInfoService(properties: KasperProperties) {
     companion object {
         const val DEFAULT_VERSION = "v1"
 
-        /** File name of a version's loader script; served as `GET /hook/<version>/script.sh`. */
         const val SCRIPT_FILE = "script.sh"
         private val VERSION = Regex("v[0-9]+")
         private val SHA256 = Regex("[0-9a-f]{64}")
 
-        /**
-         * The hash the pre-push snippet pins: SHA-256 (lowercase hex) of the script with all trailing `\n` bytes
-         * removed, because `script=$(curl ...)` strips them before `printf '%s' "$script" | sha256sum`.
-         * Same as `just hook-hash`.
-         */
         fun snippetSha256(bytes: ByteArray): String {
             var end = bytes.size
             while (end > 0 && bytes[end - 1] == '\n'.code.toByte()) end--

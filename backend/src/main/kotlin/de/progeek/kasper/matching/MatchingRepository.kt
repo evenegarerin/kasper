@@ -15,7 +15,6 @@ data class StoredTechnology(
     val version: String,
 )
 
-/** Persistence for advisories, technology matches, EOL state and job cursors. */
 @Repository
 class MatchingRepository(private val jdbc: JdbcClient) {
 
@@ -39,7 +38,6 @@ class MatchingRepository(private val jdbc: JdbcClient) {
             .toSet()
     }
 
-    /** Ids of OSV-matchable technologies (OSV ecosystem, known version) with one of the [names] in [ecosystem]. */
     fun findMatchableIds(ecosystem: String, names: Collection<String>): List<Long> {
         if (names.isEmpty()) return emptyList()
         val lookupNames = names.flatMap { OsvEcosystems.storedNameCandidates(ecosystem, it) }
@@ -61,7 +59,6 @@ class MatchingRepository(private val jdbc: JdbcClient) {
         return "SELECT id FROM technology WHERE ecosystem = :ecosystem AND $nameKey IN (:names) AND version <> '' ORDER BY id"
     }
 
-    /** OSV-matchable technologies never checked or last checked before [before], least recently checked first. */
     fun findStaleMatchableIds(before: Instant, limit: Int): List<Long> =
         jdbc.sql(
             """
@@ -102,7 +99,6 @@ class MatchingRepository(private val jdbc: JdbcClient) {
             .toMap()
     }
 
-    /** Inserts or updates an advisory; an older record never overwrites a newer one. */
     fun upsertAdvisory(record: AdvisoryRecord) {
         jdbc.sql(
             """
@@ -127,7 +123,6 @@ class MatchingRepository(private val jdbc: JdbcClient) {
             .update()
     }
 
-    /** Links a technology to an advisory; true if the pair is new. */
     fun linkAdvisory(technologyId: Long, advisoryId: String, now: Instant): Boolean =
         jdbc.sql(
             """
@@ -172,7 +167,6 @@ class MatchingRepository(private val jdbc: JdbcClient) {
             }
             .list()
 
-    /** Upserts the EOL state of a technology and returns the previous `is_eol` (null if there was no row). */
     fun upsertEol(technologyId: Long, product: String, cycle: String, eolDate: LocalDate?, isEol: Boolean, now: Instant): Boolean? =
         jdbc.sql(
             """
@@ -192,7 +186,7 @@ class MatchingRepository(private val jdbc: JdbcClient) {
             .param("isEol", isEol)
             .param("now", now.toDb())
             .query { rs, _ -> rs.getObject("previous_eol") as Boolean? }
-            .list() // exactly one row; single() would reject the null "no previous row" value
+            .list()
             .firstOrNull()
 
     fun deleteEol(technologyIds: Collection<Long>) {

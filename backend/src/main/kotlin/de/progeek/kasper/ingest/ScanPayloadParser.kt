@@ -9,10 +9,6 @@ import tools.jackson.core.JacksonException
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 
-/**
- * Parses and validates scanner payloads against `schema/scan-v1.json` plus the rules JSON Schema can't express
- * (unique node ids, resolvable `dependsOn`). Every failure is a 400 `invalid_payload`.
- */
 @Component
 class ScanPayloadParser(private val jsonMapper: JsonMapper) {
 
@@ -22,7 +18,6 @@ class ScanPayloadParser(private val jsonMapper: JsonMapper) {
         val tree: JsonNode = try {
             jsonMapper.readTree(body)
         } catch (_: JacksonException) {
-            // Never echo parser details: they may contain parts of the body.
             throw invalid("Request body is not valid JSON")
         }
 
