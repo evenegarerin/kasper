@@ -132,7 +132,7 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 
 **9. Post-ingest events are lost on a crash.**
 - **Where:** `@ApplicationModuleListener` in `kasper/matching/ScanIngestedListener.kt`.
-- **What's wrong:** There is no event publication registry (`spring-modulith-starter-jdbc`). A crash or deploy right after ingest loses matching and the scan report.
+- **What's wrong:** There is no event publication registry (`spring-modulith-starter-jdbc`). A crash or deploy right after ingest loses matching.
 - **Fix:** Add `spring-modulith-starter-jdbc` with republish on restart.
 
 **10. Payloads are unbounded.**
@@ -168,9 +168,7 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 - **Fix:** Give each job its own property.
 
 **14. The scan-report fingerprint check can race.**
-- **Where:** `kasper/notification/ScanReportService.kt`.
-- **What's wrong:** Read, compare and upsert run without a lock.
-- **Fix:** Use a conditional upsert with `RETURNING`.
+- **Status:** Obsolete. Kasper no longer sends a report on push, only one daily warning email about newly found vulnerabilities and end-of-life dates.
 
 **15. Re-registering an unverified primary address overwrites the pending account's password and verification links.**
 - **Impact:** Griefing.

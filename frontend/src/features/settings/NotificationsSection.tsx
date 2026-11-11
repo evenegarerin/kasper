@@ -1,24 +1,21 @@
-import { useId, useState, type ComponentType } from 'react';
+import { useId, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import Box from '@mui/material/Box';
-import FormControl from '@mui/material/FormControl';
 import FormControlLabel from '@mui/material/FormControlLabel';
-import FormLabel from '@mui/material/FormLabel';
+import ListItemIcon from '@mui/material/ListItemIcon';
+import ListItemText from '@mui/material/ListItemText';
 import MenuItem from '@mui/material/MenuItem';
-import Radio from '@mui/material/Radio';
-import RadioGroup from '@mui/material/RadioGroup';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
+import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import type { SvgIconProps } from '@mui/material/SvgIcon';
-import BoltOutlinedIcon from '@mui/icons-material/BoltOutlined';
+import CheckIcon from '@mui/icons-material/Check';
+import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined';
 import NotificationsNoneOutlinedIcon from '@mui/icons-material/NotificationsNoneOutlined';
 import NotificationsOffOutlinedIcon from '@mui/icons-material/NotificationsOffOutlined';
-import ReportGmailerrorredOutlinedIcon from '@mui/icons-material/ReportGmailerrorredOutlined';
-import TodayOutlinedIcon from '@mui/icons-material/TodayOutlined';
 import { useNotificationSettings, useRepos, useUpdateNotificationSettings } from '../../api/queries';
 import {
   NOTIFICATION_MODES,
@@ -37,13 +34,6 @@ import { MailLanguageSetting } from './MailLanguageSetting';
 
 const USE_DEFAULT = '__default__';
 
-const MODE_ICONS: Record<NotificationMode, ComponentType<SvgIconProps>> = {
-  EVERY_SCAN: BoltOutlinedIcon,
-  FINDINGS_ONLY: ReportGmailerrorredOutlinedIcon,
-  DAILY_DIGEST: TodayOutlinedIcon,
-  OFF: NotificationsOffOutlinedIcon,
-};
-
 function sameSettings(a: NotificationSettings, b: NotificationSettings): boolean {
   if (a.defaultMode !== b.defaultMode || a.repos.length !== b.repos.length) return false;
   const map = new Map(a.repos.map((r) => [String(r.repositoryId), r.mode]));
@@ -57,6 +47,10 @@ function NotificationsForm({ saved, repos }: { saved: NotificationSettings; repo
   const notify = useNotify();
   const dirty = !sameSettings(draft, saved);
   const groupId = useId();
+  const enabled = draft.defaultMode === 'ON';
+  const DefaultIcon = enabled ? NotificationsActiveOutlinedIcon : NotificationsOffOutlinedIcon;
+  const defaultOptionLabel = t('settings.notifications.useDefault', { mode: t(`common.notificationModes.${draft.defaultMode}`) });
+  const optionLabel = (value: string) => (value === USE_DEFAULT ? defaultOptionLabel : t(`common.notificationModes.${value as NotificationMode}`));
 
   const overrideFor = (repoId: RepoSummary['id']) =>
     draft.repos.find((r) => String(r.repositoryId) === String(repoId))?.mode ?? USE_DEFAULT;
@@ -79,60 +73,46 @@ function NotificationsForm({ saved, repos }: { saved: NotificationSettings; repo
   return (
     <Box>
       <Box sx={{ p: { xs: 2, sm: 2.5 } }}>
-        <FormControl component="fieldset" sx={{ width: '100%' }}>
-          <FormLabel component="legend" id={`${groupId}-label`} sx={{ fontWeight: 650, color: 'text.primary', mb: 1.25, '&.Mui-focused': { color: 'text.primary' } }}>
-            {t('settings.notifications.defaultLegend')}
-          </FormLabel>
-          <RadioGroup
-            aria-labelledby={`${groupId}-label`}
-            value={draft.defaultMode}
-            onChange={(e) => setDraft((d) => ({ ...d, defaultMode: e.target.value as NotificationMode }))}
-            sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' } }}
-          >
-            {NOTIFICATION_MODES.map((m) => {
-              const selected = draft.defaultMode === m;
-              const Icon = MODE_ICONS[m];
-              return (
-                <FormControlLabel
-                  key={m}
-                  value={m}
-                  control={<Radio size="small" sx={{ mt: -0.5 }} />}
-                  labelPlacement="start"
-                  label={
-                    <Stack direction="row" spacing={1.25} sx={{ alignItems: 'flex-start', minWidth: 0 }}>
-                      <Icon aria-hidden sx={{ fontSize: 20, mt: 0.125, color: selected ? 'text.primary' : 'text.secondary' }} />
-                      <Box sx={{ minWidth: 0 }}>
-                        <Typography component="span" sx={{ display: 'block', fontWeight: 650, fontSize: 14.5 }}>
-                          {t(`common.notificationModes.${m}`)}
-                        </Typography>
-                        <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
-                          {t(`settings.notifications.modes.${m}`)}
-                        </Typography>
-                      </Box>
-                    </Stack>
-                  }
-                  sx={{
-                    m: 0,
-                    p: 1.5,
-                    pr: 0.75,
-                    alignItems: 'flex-start',
-                    justifyContent: 'space-between',
-                    gap: 1,
-                    border: 1,
-                    borderRadius: 2.5,
-                    borderColor: selected ? 'primary.main' : 'dividerStrong',
-                    bgcolor: selected ? 'background.subtle' : 'background.paper',
-                    boxShadow: selected ? '0 0 0 1px var(--mui-palette-primary-main)' : 'none',
-                    transition: 'border-color 150ms ease-out, background-color 150ms ease-out, box-shadow 150ms ease-out',
-                    '&:hover': { borderColor: selected ? 'primary.main' : 'text.secondary' },
-                    '& .MuiFormControlLabel-label': { flex: 1, minWidth: 0 },
-                    '&:has(.Mui-focusVisible)': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
-                  }}
-                />
-              );
-            })}
-          </RadioGroup>
-        </FormControl>
+        <FormControlLabel
+          labelPlacement="start"
+          control={
+            <Switch
+              checked={enabled}
+              onChange={(e) => setDraft((d) => ({ ...d, defaultMode: e.target.checked ? 'ON' : 'OFF' }))}
+              slotProps={{ input: { 'aria-describedby': `${groupId}-default-help` } }}
+            />
+          }
+          label={
+            <Stack direction="row" spacing={1.25} sx={{ alignItems: 'flex-start', minWidth: 0 }}>
+              <DefaultIcon aria-hidden sx={{ fontSize: 20, mt: 0.125, color: enabled ? 'text.primary' : 'text.secondary' }} />
+              <Box sx={{ minWidth: 0 }}>
+                <Typography component="span" sx={{ display: 'block', fontWeight: 650, fontSize: 14.5 }}>
+                  {t('settings.notifications.defaultLabel')}
+                </Typography>
+                <Typography id={`${groupId}-default-help`} component="span" variant="body2" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
+                  {t(`settings.notifications.defaultHelp.${draft.defaultMode}`)}
+                </Typography>
+              </Box>
+            </Stack>
+          }
+          sx={{
+            m: 0,
+            p: 1.5,
+            pr: 0.75,
+            width: '100%',
+            alignItems: 'flex-start',
+            justifyContent: 'space-between',
+            gap: 2,
+            border: 1,
+            borderRadius: 2.5,
+            borderColor: enabled ? 'primary.main' : 'dividerStrong',
+            bgcolor: enabled ? 'background.subtle' : 'background.paper',
+            boxShadow: enabled ? '0 0 0 1px var(--mui-palette-primary-main)' : 'none',
+            transition: 'border-color 150ms ease-out, background-color 150ms ease-out, box-shadow 150ms ease-out',
+            '&:hover': { borderColor: enabled ? 'primary.main' : 'text.secondary' },
+            '& .MuiFormControlLabel-label': { flex: 1, minWidth: 0 },
+          }}
+        />
       </Box>
 
       <Box component="section" aria-labelledby={`${groupId}-overrides`} sx={{ borderTop: 1, borderColor: 'divider' }}>
@@ -159,7 +139,7 @@ function NotificationsForm({ saved, repos }: { saved: NotificationSettings; repo
                   key={repo.id}
                   sx={{
                     display: 'grid',
-                    gridTemplateColumns: { xs: '1fr', sm: 'minmax(0, 1fr) 340px' },
+                    gridTemplateColumns: { xs: '1fr', sm: 'minmax(0, 1fr) 240px' },
                     gap: { xs: 1.25, sm: 2 },
                     alignItems: 'center',
                     px: { xs: 2, sm: 2.5 },
@@ -184,14 +164,15 @@ function NotificationsForm({ saved, repos }: { saved: NotificationSettings; repo
                     size="small"
                     value={value}
                     onChange={(e) => setOverride(repo, e.target.value)}
-                    slotProps={{ htmlInput: { 'aria-label': t('settings.notifications.repoLabel', { name: repo.displayName }) } }}
+                    slotProps={{
+                      htmlInput: { 'aria-label': t('settings.notifications.repoLabel', { name: repo.displayName }) },
+                      select: { renderValue: (selected) => optionLabel(selected as string) },
+                    }}
                   >
-                    <MenuItem value={USE_DEFAULT}>
-                      {t('settings.notifications.useDefault', { mode: t(`common.notificationModes.${draft.defaultMode}`) })}
-                    </MenuItem>
-                    {NOTIFICATION_MODES.map((m) => (
-                      <MenuItem key={m} value={m}>
-                        {t(`common.notificationModes.${m}`)}
+                    {[USE_DEFAULT, ...NOTIFICATION_MODES].map((option) => (
+                      <MenuItem key={option} value={option}>
+                        <ListItemIcon>{option === value ? <CheckIcon fontSize="small" /> : null}</ListItemIcon>
+                        <ListItemText>{optionLabel(option)}</ListItemText>
                       </MenuItem>
                     ))}
                   </TextField>

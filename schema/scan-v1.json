@@ -31,7 +31,7 @@
       }
     },
     "author": {
-      "description": "The person pushing; vulnerability reports are emailed to this address.",
+      "description": "The person pushing. The email must be a verified address of the Kasper account that owns the token.",
       "type": "object",
       "required": ["email"],
       "properties": {

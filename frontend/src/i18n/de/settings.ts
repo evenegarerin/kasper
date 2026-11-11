@@ -64,25 +64,21 @@ export const settings: Translations['settings'] = {
     removed: '{{email}} entfernt.',
   },
   notifications: {
-    description: 'Wann Kasper dir zu Scans, neuen Schwachstellen und End-of-Life-Terminen schreibt.',
+    description: 'Kasper prüft deine Dependencies jeden Tag und schreibt dir, sobald dich etwas Neues trifft.',
     loading: 'Benachrichtigungseinstellungen werden geladen',
     what: 'die Benachrichtigungseinstellungen',
     whatRepos: 'die Repositories',
-    defaultLegend: 'Standard für alle Repositories',
-    modes: {
-      EVERY_SCAN:
-        'Ein Bericht nach jedem gescannten Push, auch ohne Befund. Dazu Warnungen bei neuen Schwachstellen und End-of-Life-Terminen.',
-      FINDINGS_ONLY:
-        'Ein Bericht, wenn die Befunde eines Pushes vom letzten Bericht abweichen. Dazu Warnungen bei neuen Schwachstellen und End-of-Life-Terminen.',
-      DAILY_DIGEST: 'Eine E-Mail am Tag mit geänderten Scan-Ergebnissen und neuen Warnungen.',
-      OFF: 'Keine Scan-Berichte, keine Warnungen. Befunde siehst du weiter in Kasper. Hinweise auf neue Hook-Versionen bekommst du trotzdem.',
+    defaultLabel: 'Tägliche Warnmails',
+    defaultHelp: {
+      ON: 'Höchstens eine Mail am Tag, und nur, wenn etwas Neues dazukommt: eine frisch veröffentlichte Schwachstelle oder ein erreichtes End of Life. Was beim Push schon verwundbar ist, siehst du in Kasper statt im Postfach.',
+      OFF: 'Keine Warnmails. Befunde siehst du weiter in Kasper. Hinweise auf neue Hook-Versionen bekommst du trotzdem.',
     },
     overridesTitle: 'Einstellungen pro Repository',
-    overridesHelp: 'Repositories auf „Standard“ folgen der Einstellung oben.',
+    overridesHelp: 'Repositories auf „Standard“ folgen dem Schalter oben.',
     overridesEmpty: 'Sobald du gescannte Repositories hast, stellst du sie hier einzeln ein.',
     overridesLabel: 'Benachrichtigungseinstellungen pro Repository',
     custom: 'Angepasst',
-    repoLabel: 'Benachrichtigungen für {{name}}',
+    repoLabel: 'Tägliche Warnmails für {{name}}',
     useDefault: 'Standard ({{mode}})',
     saveFailed: 'Die Einstellungen ließen sich nicht speichern.',
     save: 'Einstellungen speichern',

@@ -1,8 +1,8 @@
 export const common = {
   meta: {
-    title: 'Kasper: dependency watch for every push',
+    title: 'Kasper: the dependency watch that never clocks out',
     description:
-      'Kasper watches the packages, images and runtimes your repositories use, and emails you when any of them becomes vulnerable or reaches end-of-life.',
+      'Kasper watches the packages, images and runtimes your repositories use, checks them every day, and emails you the day one of them turns vulnerable or reaches end-of-life.',
   },
   language: {
     label: 'Language: {{language}}',
@@ -71,9 +71,7 @@ export const common = {
     runtime: 'Runtime',
   },
   notificationModes: {
-    EVERY_SCAN: 'Every push',
-    FINDINGS_ONLY: 'Only when there are findings',
-    DAILY_DIGEST: 'Daily digest',
+    ON: 'On',
     OFF: 'Off',
   },
 } as const;

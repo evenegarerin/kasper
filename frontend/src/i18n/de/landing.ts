@@ -14,14 +14,14 @@ export const landing: Translations['landing'] = {
   trust: {
     metadata: 'Nur Metadaten, nie Quellcode',
     pinned: 'Hook per SHA-256 gepinnt',
-    email: 'Warnungen per E-Mail',
+    email: 'Tägliche Warnungen per Mail',
   },
   hero: {
     eyebrow: 'Ein Pre-Push-Hook, der dranbleibt',
     line1: 'Einmal pushen.',
-    line2: 'Für immer',
-    highlight: 'gewarnt.',
-    lead: 'Ein Git-Pre-Push-Hook schickt Kasper die Dependencies deiner npm-, Go-, Python- und Maven-Projekte. Wird eine davon verwundbar oder erreicht ihr End of Life, bekommst du eine Mail. Auch wenn du nie wieder pushst.',
+    line2: 'Gewarnt, sobald',
+    highlight: 'es brennt.',
+    lead: 'Ein Git-Pre-Push-Hook schickt Kasper die Dependencies deiner npm-, Go-, Python- und Maven-Projekte. Kasper prüft sie jeden Tag. Trifft eine davon ein neuer Sicherheitshinweis oder ihr End of Life, hast du noch am selben Tag eine Mail. Auch wenn du nie wieder pushst.',
     cta: 'Konto erstellen',
     seeHook: 'Hook ansehen',
   },
@@ -43,12 +43,12 @@ export const landing: Translations['landing'] = {
       file: {
         when: 'Abgelegt',
         title: 'Kasper führt Buch',
-        body: 'Für jeden Branch speichert Kasper die Technologieliste und gleicht sie mit neuen Sicherheitshinweisen und End-of-Life-Terminen ab.',
+        body: 'Für jeden Branch speichert Kasper die Technologieliste und gleicht sie jeden Tag mit neuen Sicherheitshinweisen und End-of-Life-Terminen ab.',
       },
       later: {
         when: 'Monate später',
         title: 'Kasper meldet sich',
-        body: 'Ein neuer Sicherheitshinweis oder ein End-of-Life-Termin landet in deinem Postfach. Auch wenn seitdem keiner gepusht hat.',
+        body: 'Kommt ein neuer Sicherheitshinweis oder ein End-of-Life-Termin, liegt noch am selben Tag eine Mail in deinem Postfach. Auch wenn seitdem keiner gepusht hat.',
       },
     },
   },
@@ -69,7 +69,7 @@ export const landing: Translations['landing'] = {
   watched: {
     eyebrow: 'Was überwacht wird',
     title: 'Worauf dein Build baut',
-    lead: 'Kasper merkt sich die Technologieliste jedes Branches und gleicht sie mit neuen Sicherheitshinweisen und End-of-Life-Terminen ab. Heute liest der Hook npm-, Go-, Python- und Maven-Projekte, weitere folgen. Wie oft du davon hörst, entscheidest du: bei jedem Push, nur bei Befunden, einmal täglich gesammelt oder gar nicht.',
+    lead: 'Kasper merkt sich die Technologieliste jedes Branches und gleicht sie jeden Tag mit neuen Sicherheitshinweisen und End-of-Life-Terminen ab. Heute liest der Hook npm-, Go-, Python- und Maven-Projekte, weitere folgen. Keine Mail pro Push: Kasper meldet sich nur, wenn etwas Neues auftaucht, gebündelt in einer Warnung am Tag. Pro Repository lässt sich das abschalten.',
     packages: {
       label: 'Pakete',
       note: 'Der komplette Baum aus {{npmLock}}: Die Dependency, die du nie ausgesucht hast, ist meist die mit dem Sicherheitshinweis. Dazu die Module in {{goMod}}, gepinnte Pakete in {{requirements}} und direkte Dependencies in {{pom}}.',
@@ -100,7 +100,7 @@ export const landing: Translations['landing'] = {
     footer: 'Beispiel-Repository, keine echten Daten.',
     day: 'Tag {{day}}',
     push: { detail: 'Hook besteht den Hash-Check und sendet die Dependency-Liste' },
-    report: { title: 'Bericht im Postfach', detail: '2 Sicherheitshinweise, kein End of Life' },
+    dashboard: { title: 'Status im Dashboard', detail: '2 Sicherheitshinweise, kein End of Life. Schon beim Push bekannt, also keine Mail' },
     quiet: { title: 'Seitdem kein Push', detail: 'Deine Technologieliste bleibt gespeichert und wird weiter geprüft' },
     eol: { title: '{{name}} ist jetzt End of Life', detail: 'Direkte Dependency in {{file}}' },
     advisory: { title: 'Neuer Sicherheitshinweis: {{name}}', detail: 'Transitiv, über ein Paket, das du nie ausgesucht hast' },

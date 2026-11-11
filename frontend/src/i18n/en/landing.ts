@@ -12,14 +12,14 @@ export const landing = {
   trust: {
     metadata: 'Metadata only, never source code',
     pinned: 'Hook pinned by SHA-256',
-    email: 'Alerts by email',
+    email: 'Daily warnings by email',
   },
   hero: {
     eyebrow: 'A pre-push hook that keeps watching',
     line1: 'Push once.',
-    line2: 'Get warned for',
-    highlight: 'ever.',
-    lead: 'A git pre-push hook sends Kasper the dependencies of your npm, Go, Python and Maven projects. When any of them turns vulnerable or reaches end-of-life, you get an email, even if you never push again.',
+    line2: 'Get warned the day',
+    highlight: 'it hits.',
+    lead: 'A git pre-push hook sends Kasper the dependencies of your npm, Go, Python and Maven projects. Kasper checks them every day, and the day a new advisory or end-of-life date hits one of them, you get an email. Even if you never push again.',
     cta: 'Create account',
     seeHook: 'See the hook',
   },
@@ -41,12 +41,12 @@ export const landing = {
       file: {
         when: 'On file',
         title: 'Kasper keeps the list',
-        body: 'Each branch’s technology list is stored and checked against new advisories and end-of-life dates.',
+        body: 'Each branch’s technology list is stored and checked every day for new advisories and end-of-life dates.',
       },
       later: {
         when: 'Months later',
         title: 'You hear about it',
-        body: 'A new advisory or an end-of-life date lands in your inbox, even if nobody has pushed since.',
+        body: 'The day a new advisory or end-of-life date hits, one email lands in your inbox, even if nobody has pushed since.',
       },
     },
   },
@@ -67,7 +67,7 @@ export const landing = {
   watched: {
     eyebrow: 'What’s watched',
     title: 'What your build stands on',
-    lead: 'Kasper keeps each branch’s technology list and checks it against new advisories and end-of-life dates. Today the hook reads npm, Go, Python and Maven projects, with more project types to follow. You choose how often to hear about it: every push, only on findings, a daily digest, or not at all.',
+    lead: 'Kasper keeps each branch’s technology list and checks it every day for new advisories and end-of-life dates. Today the hook reads npm, Go, Python and Maven projects, with more project types to follow. No email per push: you hear from Kasper only when something new hits, bundled into one warning a day, and you can switch it off per repository.',
     packages: {
       label: 'Packages',
       note: 'The full tree from {{npmLock}}: the dependency you never chose is usually the one with the advisory. Plus the modules in {{goMod}}, pinned packages in {{requirements}} and direct dependencies in {{pom}}.',
@@ -98,7 +98,7 @@ export const landing = {
     footer: 'Illustration for an example repository, not real data.',
     day: 'Day {{day}}',
     push: { detail: 'Hook passes its hash check, sends the dependency list' },
-    report: { title: 'Report in your inbox', detail: '2 advisories, nothing end-of-life' },
+    dashboard: { title: 'Status on your dashboard', detail: '2 advisories, nothing end-of-life. Known at push time, so no email' },
     quiet: { title: 'No pushes since', detail: 'Your technology list stays on file and keeps being checked' },
     eol: { title: '{{name}} reached end of life', detail: 'Direct dependency in {{file}}' },
     advisory: { title: 'New advisory: {{name}}', detail: 'Transitive, via a package you never chose' },

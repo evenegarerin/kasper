@@ -125,11 +125,11 @@ export interface TechnologyGraph {
   edges: TechnologyEdge[];
 }
 
-export type NotificationMode = 'EVERY_SCAN' | 'FINDINGS_ONLY' | 'DAILY_DIGEST' | 'OFF';
+export type NotificationMode = 'ON' | 'OFF';
 
-export const NOTIFICATION_MODES: readonly NotificationMode[] = ['EVERY_SCAN', 'FINDINGS_ONLY', 'DAILY_DIGEST', 'OFF'];
+export const NOTIFICATION_MODES: readonly NotificationMode[] = ['ON', 'OFF'];
 
-export const DEFAULT_NOTIFICATION_MODE: NotificationMode = 'FINDINGS_ONLY';
+export const DEFAULT_NOTIFICATION_MODE: NotificationMode = 'ON';
 
 export interface RepoNotificationOverride {
   repositoryId: Id;

@@ -4,8 +4,8 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { keyframes } from '@mui/material/styles';
 import BedtimeOutlinedIcon from '@mui/icons-material/BedtimeOutlined';
-import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded';
 import NotificationsActiveRoundedIcon from '@mui/icons-material/NotificationsActiveRounded';
+import SpaceDashboardOutlinedIcon from '@mui/icons-material/SpaceDashboardOutlined';
 import UploadRoundedIcon from '@mui/icons-material/UploadRounded';
 import { EolBadge, SeverityBadge } from '../../components/SeverityBadge';
 import { visuallyHidden } from '../../components/a11y';
@@ -29,7 +29,7 @@ interface Entry {
   day: string;
   title: string;
   detail: string;
-  tone: 'push' | 'mail' | 'alert' | 'quiet';
+  tone: 'push' | 'dashboard' | 'alert' | 'quiet';
   badges?: ReactNode;
 }
 
@@ -38,11 +38,11 @@ function entries(t: TFunction): Entry[] {
   return [
     { key: 'push', day: t('landing.watchLog.day', { day: 0 }), title: 'git push origin main', detail: t('landing.watchLog.push.detail'), tone: 'push' },
     {
-      key: 'report',
+      key: 'dashboard',
       day: t('landing.watchLog.day', { day: 0 }),
-      title: t('landing.watchLog.report.title'),
-      detail: t('landing.watchLog.report.detail'),
-      tone: 'mail',
+      title: t('landing.watchLog.dashboard.title'),
+      detail: t('landing.watchLog.dashboard.detail'),
+      tone: 'dashboard',
       badges: (
         <>
           <SeverityBadge severity="MODERATE" />
@@ -72,7 +72,7 @@ function entries(t: TFunction): Entry[] {
 
 const ICONS: Record<Entry['tone'], ReactNode> = {
   push: <UploadRoundedIcon />,
-  mail: <MailOutlineRoundedIcon />,
+  dashboard: <SpaceDashboardOutlinedIcon />,
   quiet: <BedtimeOutlinedIcon />,
   alert: <NotificationsActiveRoundedIcon />,
 };

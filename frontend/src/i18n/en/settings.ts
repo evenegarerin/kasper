@@ -62,25 +62,21 @@ export const settings = {
     removed: 'Removed {{email}}.',
   },
   notifications: {
-    description: 'When Kasper emails you about scans and newly found vulnerabilities or end-of-life dates.',
+    description: 'Kasper checks your dependencies every day and sends one warning email when something new affects them.',
     loading: 'Loading notification settings',
     what: 'notification settings',
     whatRepos: 'repositories',
-    defaultLegend: 'Default for all repositories',
-    modes: {
-      EVERY_SCAN:
-        'A report after every scanned push, even when nothing was found, plus alerts for new vulnerabilities and end-of-life dates.',
-      FINDINGS_ONLY:
-        'A report when a push has findings that differ from the last report, plus alerts for new vulnerabilities and end-of-life dates.',
-      DAILY_DIGEST: 'One email a day that collects changed scan results and new alerts.',
-      OFF: 'No scan reports or alerts. Findings still show up in Kasper. Notices about new hook versions are still sent.',
+    defaultLabel: 'Daily warning emails',
+    defaultHelp: {
+      ON: 'At most one email a day, and only when something new hits: a freshly published vulnerability or an end-of-life date that has arrived. Anything already vulnerable when you push shows up in Kasper, not in your inbox.',
+      OFF: 'No warning emails. Findings still show up in Kasper. Notices about new hook versions are still sent.',
     },
     overridesTitle: 'Per-repository overrides',
-    overridesHelp: 'Repositories left on Default follow the setting above.',
+    overridesHelp: 'Repositories left on Default follow the switch above.',
     overridesEmpty: 'Per-repository overrides appear here once you have scanned repositories.',
     overridesLabel: 'Notification overrides per repository',
     custom: 'Custom',
-    repoLabel: 'Notifications for {{name}}',
+    repoLabel: 'Daily warning emails for {{name}}',
     useDefault: 'Default ({{mode}})',
     saveFailed: 'Could not save the settings.',
     save: 'Save notification settings',

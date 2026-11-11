@@ -4,9 +4,13 @@ Kasper watches your repositories for vulnerable and end-of-life technologies.
 
 Developers add a small, hash-pinned snippet to their git `pre-push` hook. On every push it downloads
 the Kasper hook script, a single readable bash file that builds a graph of the pushed commit's
-technologies (packages and runtimes) and sends it to the Kasper backend. The backend stores the graph, emails a
-vulnerability report to the author, and keeps checking for new vulnerabilities and end-of-life
-versions after the push.
+technologies (packages and runtimes) and sends it to the Kasper backend. The backend stores the graph
+and sends no email for the push itself. Once a day it checks every stored technology for new
+vulnerabilities (OSV) and end-of-life dates (endoflife.date) and sends each affected user one
+warning email about whatever newly affects them. A dependency that is already vulnerable when it is
+pushed doesn't trigger an email; the dashboard shows the current vulnerable and end-of-life status
+per repository, branch and dependency. Users switch the daily warnings on or off globally and per
+repository.
 
 ## Prerequisites
 
@@ -376,7 +380,7 @@ nginx renders its config from templates at startup).
 | `SMTP_AUTH` | no | `true` to authenticate (default `false`) |
 | `SMTP_STARTTLS` | no | `true` to upgrade with STARTTLS, typically on port 587 |
 | `SMTP_SSL` | no | `true` for implicit TLS, typically on port 465 |
-| `MAIL_REPLY_TO` | no | Reply-To address for report emails |
+| `MAIL_REPLY_TO` | no | Reply-To address for warning emails |
 | `SESSION_COOKIE_SECURE` | no | Defaults to `true` in the prod stack |
 | `TAG` | no | Image tag for `prod-up` (default `local`) |
 | `KASPER_HTTP_PORT` | no | Loopback port of the frontend (default `5780`) |
@@ -408,7 +412,7 @@ Do not set both `SMTP_STARTTLS` and `SMTP_SSL`.
   `quarantine`/`reject`).
 - **Bounces:** route bounces and complaints to a monitored mailbox or your provider's webhook, and
   stop mailing addresses that hard-bounce.
-- `List-Unsubscribe` headers are added to report emails automatically.
+- `List-Unsubscribe` headers are added to warning emails automatically.
 
 ### Secrets in OpenBao
 

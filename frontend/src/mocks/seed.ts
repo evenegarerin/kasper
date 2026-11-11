@@ -327,8 +327,8 @@ export function createSeedState(): MockState {
     repos,
     graphs,
     notificationSettings: {
-      defaultMode: 'FINDINGS_ONLY',
-      repos: [{ repositoryId: 3, mode: 'DAILY_DIGEST' }],
+      defaultMode: 'ON',
+      repos: [{ repositoryId: 3, mode: 'OFF' }],
     },
     verifyTokens: { 'demo-verify-token': UNVERIFIED_EMAIL },
     resetTokens: { 'demo-reset-token': DEMO_EMAIL },

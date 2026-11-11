@@ -2,9 +2,9 @@ import type { Translations } from '../types';
 
 export const common: Translations['common'] = {
   meta: {
-    title: 'Kasper: Dependency-Wächter für jeden Push',
+    title: 'Kasper: der Dependency-Wächter, der nie Feierabend macht',
     description:
-      'Kasper behält die Pakete, Images und Runtimes deiner Repositories im Blick und schreibt dir, sobald eines davon verwundbar wird oder sein End of Life erreicht.',
+      'Kasper behält die Pakete, Images und Runtimes deiner Repositories im Blick, prüft sie jeden Tag und schreibt dir noch am selben Tag, wenn eines davon verwundbar wird oder sein End of Life erreicht.',
   },
   language: {
     label: 'Sprache: {{language}}',
@@ -73,9 +73,7 @@ export const common: Translations['common'] = {
     runtime: 'Runtime',
   },
   notificationModes: {
-    EVERY_SCAN: 'Bei jedem Push',
-    FINDINGS_ONLY: 'Nur bei Befunden',
-    DAILY_DIGEST: 'Täglicher Überblick',
+    ON: 'An',
     OFF: 'Aus',
   },
 };
