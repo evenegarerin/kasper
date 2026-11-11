@@ -36,6 +36,7 @@ services:
       SMTP_AUTH: "false"
       SMTP_STARTTLS: "false"
       SMTP_SSL: "false"
+      SMTP_ALLOW_PLAINTEXT: "true"
     depends_on:
       mailpit:
         condition: service_healthy

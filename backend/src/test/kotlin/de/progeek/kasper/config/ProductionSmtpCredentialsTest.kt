@@ -58,9 +58,10 @@ class ProductionSmtpCredentialsTest {
 
     @Test
     fun `prod starts with credentials or without SMTP auth`() {
-        postProcess(environment("prod", values = mapOf("SMTP_AUTH" to "true", "SMTP_USERNAME" to "u", "SMTP_PASSWORD" to secret)))
-        postProcess(environment("prod", values = mapOf("SMTP_AUTH" to "false")))
-        postProcess(environment("prod", values = emptyMap()))
+        val tls = mapOf("SMTP_STARTTLS" to "true")
+        postProcess(environment("prod", values = tls + mapOf("SMTP_AUTH" to "true", "SMTP_USERNAME" to "u", "SMTP_PASSWORD" to secret)))
+        postProcess(environment("prod", values = tls + mapOf("SMTP_AUTH" to "false")))
+        postProcess(environment("prod", values = tls))
     }
 
     @Test
