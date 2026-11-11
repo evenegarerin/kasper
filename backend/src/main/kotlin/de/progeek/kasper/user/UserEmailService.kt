@@ -11,6 +11,7 @@ import java.time.Clock
 class UserEmailService(
     private val users: UserRepository,
     private val verification: EmailVerificationService,
+    private val mailRateLimiter: MailRateLimiter,
     private val clock: Clock,
 ) {
 
@@ -18,24 +19,28 @@ class UserEmailService(
     fun isVerifiedEmailOf(userId: Long, email: String): Boolean =
         users.isVerifiedEmailOf(userId, normalizeEmail(email))
 
-    fun addEmail(userId: Long, email: String): UserEmailResponse {
+    fun addEmail(userId: Long, email: String, clientIp: String): UserEmailResponse {
+        mailRateLimiter.acquireForClient(clientIp)
+        mailRateLimiter.acquireForUser(userId)
         val normalized = normalizeEmail(email)
-        val emailId = users.insertEmailIfAbsent(userId, normalized, primary = false, now = clock.instant())
-        val record = if (emailId != null) {
-            UserEmailRecord(emailId, userId, normalized, isPrimary = false, verifiedAt = null)
-        } else {
-            users.findEmail(normalized)?.takeIf { it.userId == userId }
-                ?: throw ApiException(HttpStatus.CONFLICT, "email_taken", "This email address is already in use")
+        val withinAddressLimit = mailRateLimiter.tryAcquireForAddress(normalized)
+        val claim = users.findEmailOfUser(userId, normalized) ?: insertClaim(userId, normalized)
+        if (claim.verified) return UserEmailResponse(claim.email, verified = true)
+        if (withinAddressLimit && !users.isEmailVerified(normalized)) {
+            verification.sendVerification(claim.id, claim.email)
         }
-        if (!record.verified) {
-            verification.sendVerification(record.id, record.email)
-        }
-        return UserEmailResponse(record.email, record.verified)
+        return UserEmailResponse(claim.email, verified = false)
+    }
+
+    private fun insertClaim(userId: Long, email: String): UserEmailRecord {
+        val emailId = users.insertEmailIfAbsent(userId, email, primary = false, now = clock.instant())
+            ?: return checkNotNull(users.findEmailOfUser(userId, email)) { "Email claim vanished while adding it" }
+        return UserEmailRecord(emailId, userId, email, isPrimary = false, verifiedAt = null)
     }
 
     @Transactional
     fun removeEmail(userId: Long, email: String) {
-        val record = users.findEmail(normalizeEmail(email))?.takeIf { it.userId == userId }
+        val record = users.findEmailOfUser(userId, normalizeEmail(email))
             ?: throw NotFoundException("Email not found")
         if (record.isPrimary) {
             throw ApiException(HttpStatus.BAD_REQUEST, "cannot_delete_primary", "The primary email cannot be removed")

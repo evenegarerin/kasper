@@ -11,3 +11,14 @@ kasper:
     daily-cron: "-"
     mail-cron: "-"
     retention-cron: "-"
+  rate-limit:
+    mail-per-address:
+      max: 100000
+    mail-per-client:
+      max: 100000
+    login-per-account:
+      max: 100000
+    password-per-client:
+      max: 100000
+    unsubscribe-per-client:
+      max: 100000

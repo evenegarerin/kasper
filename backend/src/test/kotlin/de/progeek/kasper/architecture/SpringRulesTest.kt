@@ -11,8 +11,7 @@ import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods
 import de.progeek.kasper.KasperApplication
-import de.progeek.kasper.auth.LoginRateLimiter
-import de.progeek.kasper.ingest.IngestRateLimiter
+import de.progeek.kasper.common.InMemoryRateLimiter
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock
 import org.springframework.modulith.events.ApplicationModuleListener
 import org.springframework.scheduling.annotation.Scheduled
@@ -25,8 +24,7 @@ import org.springframework.web.bind.annotation.RestController
 class SpringRulesTest {
 
     private val perInstanceInMemoryCleanups =
-        methodNamed(LoginRateLimiter::class.java, "purgeExpired")
-            .or(methodNamed(IngestRateLimiter::class.java, "purgeExpired"))
+        methodNamed(InMemoryRateLimiter::class.java, "purgeExpired")
 
     @ArchTest
     val `scheduled jobs hold a ShedLock lock`: ArchRule =

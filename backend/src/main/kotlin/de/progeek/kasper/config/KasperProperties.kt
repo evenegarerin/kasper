@@ -25,6 +25,7 @@ data class KasperProperties(
     @field:Valid val eol: Eol,
     @field:Valid val jobs: Jobs,
     @field:Valid val retention: Retention = Retention(),
+    @field:Valid val rateLimit: RateLimits = RateLimits(),
 ) {
     fun link(pathAndQuery: String): String = baseUrl.trimEnd('/') + pathAndQuery
 
@@ -62,6 +63,25 @@ data class KasperProperties(
             require(!unverifiedAccounts.isNegative && !unverifiedAccounts.isZero) { "kasper.retention.unverified-accounts must be positive" }
             require(!notifications.isNegative && !notifications.isZero) { "kasper.retention.notifications must be positive" }
             require(!scans.isNegative && !scans.isZero) { "kasper.retention.scans must be positive" }
+        }
+    }
+
+    data class RateLimits(
+        @field:Valid val mailPerAddress: Limit = Limit(5, Duration.ofHours(1)),
+        @field:Valid val mailPerClient: Limit = Limit(20, Duration.ofHours(1)),
+        @field:Valid val loginPerAccountAndClient: Limit = Limit(10, Duration.ofMinutes(15)),
+        @field:Valid val loginPerAccount: Limit = Limit(50, Duration.ofHours(1)),
+        @field:Valid val passwordPerClient: Limit = Limit(100, Duration.ofHours(1)),
+        @field:Valid val passwordConfirmPerUser: Limit = Limit(10, Duration.ofMinutes(15)),
+        @field:Valid val unsubscribePerClient: Limit = Limit(60, Duration.ofHours(1)),
+    )
+
+    data class Limit(
+        @field:Positive val max: Int,
+        val window: Duration,
+    ) {
+        init {
+            require(!window.isNegative && !window.isZero) { "kasper.rate-limit.*.window must be positive" }
         }
     }
 }

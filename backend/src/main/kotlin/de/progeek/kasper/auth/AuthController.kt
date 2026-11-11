@@ -57,8 +57,8 @@ class AuthController(
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    fun register(@Valid @RequestBody request: RegisterRequest) {
-        authService.register(request.email, request.password)
+    fun register(@Valid @RequestBody request: RegisterRequest, httpRequest: HttpServletRequest) {
+        authService.register(request.email, request.password, httpRequest.remoteAddr)
     }
 
     @PostMapping("/verify")
@@ -90,8 +90,8 @@ class AuthController(
 
     @PostMapping("/password-reset/request")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    fun requestPasswordReset(@Valid @RequestBody request: PasswordResetRequest) {
-        passwordResetService.requestReset(request.email)
+    fun requestPasswordReset(@Valid @RequestBody request: PasswordResetRequest, httpRequest: HttpServletRequest) {
+        passwordResetService.requestReset(request.email, httpRequest.remoteAddr)
     }
 
     @PostMapping("/password-reset/confirm")

@@ -127,7 +127,7 @@ class UserRepository(private val jdbc: JdbcClient) {
             """
             INSERT INTO user_email (user_id, email, is_primary, created_at)
             VALUES (:userId, :email, :primary, :now)
-            ON CONFLICT (email) DO NOTHING
+            ON CONFLICT (user_id, email) DO NOTHING
             RETURNING id
             """,
         )
@@ -140,11 +140,69 @@ class UserRepository(private val jdbc: JdbcClient) {
             .orElse(null)
 
     fun findEmail(email: String): UserEmailRecord? =
-        jdbc.sql("SELECT id, user_id, email, is_primary, verified_at FROM user_email WHERE email = :email")
+        jdbc.sql(
+            """
+            SELECT id, user_id, email, is_primary, verified_at FROM user_email
+            WHERE email = :email
+            ORDER BY verified_at IS NULL, is_primary DESC, created_at DESC, id DESC
+            LIMIT 1
+            """,
+        )
             .param("email", email)
             .query(emailMapper)
-            .optional()
-            .orElse(null)
+            .list()
+            .firstOrNull()
+
+    fun findEmailOfUser(userId: Long, email: String): UserEmailRecord? =
+        jdbc.sql("SELECT id, user_id, email, is_primary, verified_at FROM user_email WHERE user_id = :userId AND email = :email")
+            .param("userId", userId)
+            .param("email", email)
+            .query(emailMapper)
+            .list()
+            .firstOrNull()
+
+    fun isEmailVerified(email: String): Boolean =
+        jdbc.sql("SELECT EXISTS (SELECT 1 FROM user_email WHERE email = :email AND verified_at IS NOT NULL)")
+            .param("email", email)
+            .query(Boolean::class.javaObjectType)
+            .single()
+
+    fun releaseUnverifiedClaims(email: String, verifiedEmailId: Long) {
+        jdbc.sql(
+            """
+            DELETE FROM users u
+            WHERE u.id IN (
+                SELECT e.user_id FROM user_email e
+                WHERE e.email = :email AND e.id <> :keepId AND e.is_primary AND e.verified_at IS NULL
+            )
+              AND NOT EXISTS (SELECT 1 FROM user_email v WHERE v.user_id = u.id AND v.verified_at IS NOT NULL)
+            """,
+        )
+            .param("email", email)
+            .param("keepId", verifiedEmailId)
+            .update()
+        jdbc.sql("DELETE FROM user_email WHERE email = :email AND id <> :keepId AND verified_at IS NULL AND NOT is_primary")
+            .param("email", email)
+            .param("keepId", verifiedEmailId)
+            .update()
+    }
+
+    fun deleteUnverifiedExtraEmailsCreatedBefore(cutoff: Instant, now: Instant): Int =
+        jdbc.sql(
+            """
+            DELETE FROM user_email e
+            WHERE NOT e.is_primary
+              AND e.verified_at IS NULL
+              AND e.created_at < :cutoff
+              AND NOT EXISTS (
+                  SELECT 1 FROM email_verification_token t
+                  WHERE t.user_email_id = e.id AND t.used_at IS NULL AND t.expires_at > :now
+              )
+            """,
+        )
+            .param("cutoff", cutoff.toDb())
+            .param("now", now.toDb())
+            .update()
 
     fun findEmailById(id: Long): UserEmailRecord? =
         jdbc.sql("SELECT id, user_id, email, is_primary, verified_at FROM user_email WHERE id = :id")
@@ -190,12 +248,11 @@ class UserRepository(private val jdbc: JdbcClient) {
         jdbc.sql("DELETE FROM user_email WHERE id = :id").param("id", id).update()
     }
 
-    fun markEmailVerified(id: Long, now: Instant) {
+    fun markEmailVerified(id: Long, now: Instant): Boolean =
         jdbc.sql("UPDATE user_email SET verified_at = :now WHERE id = :id AND verified_at IS NULL")
             .param("now", now.toDb())
             .param("id", id)
-            .update()
-    }
+            .update() > 0
 
     fun insertVerificationToken(tokenHash: String, userEmailId: Long, expiresAt: Instant) {
         jdbc.sql(
@@ -223,10 +280,4 @@ class UserRepository(private val jdbc: JdbcClient) {
             .query(Long::class.javaObjectType)
             .optional()
             .orElse(null)
-
-    fun deleteUnusedVerificationTokens(userEmailId: Long) {
-        jdbc.sql("DELETE FROM email_verification_token WHERE user_email_id = :id AND used_at IS NULL")
-            .param("id", userEmailId)
-            .update()
-    }
 }

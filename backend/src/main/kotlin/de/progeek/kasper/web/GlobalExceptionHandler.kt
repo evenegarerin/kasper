@@ -1,6 +1,7 @@
 package de.progeek.kasper.web
 
 import org.slf4j.LoggerFactory
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
 import org.springframework.http.ResponseEntity
@@ -22,7 +23,14 @@ class GlobalExceptionHandler {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @ExceptionHandler(ApiException::class)
-    fun handleApi(ex: ApiException): ResponseEntity<ApiError> = respond(ex.status, ex.code, ex.message)
+    fun handleApi(ex: ApiException): ResponseEntity<ApiError> {
+        if (ex is RateLimitedException) {
+            return ResponseEntity.status(ex.status)
+                .header(HttpHeaders.RETRY_AFTER, ex.retryAfterSeconds().toString())
+                .body(ApiError(ex.code, ex.message))
+        }
+        return respond(ex.status, ex.code, ex.message)
+    }
 
     @ExceptionHandler(MethodArgumentNotValidException::class)
     fun handleInvalidBody(ex: MethodArgumentNotValidException): ResponseEntity<ApiError> {

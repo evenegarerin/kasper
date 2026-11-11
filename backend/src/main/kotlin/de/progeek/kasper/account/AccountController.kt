@@ -34,7 +34,7 @@ class AccountController(
         httpRequest: HttpServletRequest,
         httpResponse: HttpServletResponse,
     ) {
-        accounts.deleteAccount(CurrentUser.id(), requireNotNull(request.password))
+        accounts.deleteAccount(CurrentUser.id(), requireNotNull(request.password), httpRequest.remoteAddr)
         val authentication = SecurityContextHolder.getContext().authentication
         SecurityContextLogoutHandler().logout(httpRequest, httpResponse, authentication)
         CookieClearingLogoutHandler(sessionCookieName).logout(httpRequest, httpResponse, authentication)

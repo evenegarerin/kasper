@@ -52,6 +52,10 @@ class UserService(
         users.deleteUnverifiedUsersCreatedBefore(cutoff, clock.instant())
 
     @Transactional
+    fun deleteUnverifiedExtraEmailsCreatedBefore(cutoff: Instant): Int =
+        users.deleteUnverifiedExtraEmailsCreatedBefore(cutoff, clock.instant())
+
+    @Transactional
     fun deleteExpiredVerificationTokens(): Int = users.deleteExpiredVerificationTokens(clock.instant())
 
     @Transactional
@@ -74,36 +78,27 @@ class UserService(
     fun updatePasswordHash(userId: Long, passwordHash: String) = users.updatePasswordHash(userId, passwordHash)
 
     @Transactional
-    fun registerOrRefreshUnverified(email: String, passwordHash: String): Long? {
+    fun registerUnverified(email: String, passwordHash: String): Long? {
         val normalized = normalizeEmail(email)
-        val existing = users.findEmail(normalized)
-        if (existing != null) {
-            if (!existing.isPrimary || existing.verified) return null
-            users.updatePasswordHash(existing.userId, passwordHash)
-            users.deleteUnusedVerificationTokens(existing.id)
-            return existing.id
-        }
+        if (users.isEmailVerified(normalized)) return null
         val now = clock.instant()
         val userId = users.insertUser(passwordHash, now)
-        val emailId = users.insertEmailIfAbsent(userId, normalized, primary = true, now = now)
-        if (emailId == null) {
-            users.deleteUser(userId)
+        return checkNotNull(users.insertEmailIfAbsent(userId, normalized, primary = true, now = now)) {
+            "A new user already has an email"
         }
-        return emailId
     }
 
     @Transactional
     fun createVerifiedUser(email: String, passwordHash: String): Long? {
         val normalized = normalizeEmail(email)
-        if (users.findEmail(normalized) != null) return null
+        if (users.isEmailVerified(normalized)) return null
         val now = clock.instant()
         val userId = users.insertUser(passwordHash, now)
-        val emailId = users.insertEmailIfAbsent(userId, normalized, primary = true, now = now)
-        if (emailId == null) {
-            users.deleteUser(userId)
-            return null
+        val emailId = checkNotNull(users.insertEmailIfAbsent(userId, normalized, primary = true, now = now)) {
+            "A new user already has an email"
         }
         users.markEmailVerified(emailId, now)
+        users.releaseUnverifiedClaims(normalized, emailId)
         return userId
     }
 }

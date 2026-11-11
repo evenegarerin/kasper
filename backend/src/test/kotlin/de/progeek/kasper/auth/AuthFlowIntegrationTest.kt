@@ -162,7 +162,7 @@ class AuthFlowIntegrationTest : IntegrationTest() {
         val email = uniqueEmail()
         register(email)
         verifyFromMail(email)
-        repeat(LoginRateLimiter.MAX_FAILURES) {
+        repeat(LOGIN_FAILURES_PER_ACCOUNT_AND_CLIENT) {
             mockMvc.post("/api/auth/login") {
                 withCsrf()
                 contentType = MediaType.APPLICATION_JSON
@@ -175,7 +175,8 @@ class AuthFlowIntegrationTest : IntegrationTest() {
             content = """{"email":"$email","password":"$PASSWORD"}"""
         }.andExpect {
             status { isTooManyRequests() }
-            jsonPath("$.error") { value("too_many_requests") }
+            jsonPath("$.error") { value("rate_limited") }
+            header { exists("Retry-After") }
         }
     }
 
@@ -278,5 +279,9 @@ class AuthFlowIntegrationTest : IntegrationTest() {
             withCsrf()
         }.andExpect { status { isNoContent() } }
         mockMvc.get("/api/me") { this.session = session }.andExpect { status { isUnauthorized() } }
+    }
+
+    private companion object {
+        const val LOGIN_FAILURES_PER_ACCOUNT_AND_CLIENT = 10
     }
 }

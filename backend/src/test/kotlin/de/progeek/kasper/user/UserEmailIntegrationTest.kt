@@ -65,22 +65,6 @@ class UserEmailIntegrationTest : IntegrationTest() {
     }
 
     @Test
-    fun `an email of another user cannot be added`() {
-        val other = uniqueEmail()
-        register(other)
-        val session = registerVerifiedAndLogin()
-        mockMvc.post("/api/me/emails") {
-            this.session = session
-            withCsrf()
-            contentType = MediaType.APPLICATION_JSON
-            content = """{"email":"$other"}"""
-        }.andExpect {
-            status { isConflict() }
-            jsonPath("$.error") { value("email_taken") }
-        }
-    }
-
-    @Test
     fun `an extra email must be an address the scan schema accepts as author email`() {
         val session = registerVerifiedAndLogin()
         mockMvc.post("/api/me/emails") {

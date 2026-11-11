@@ -1,11 +1,12 @@
 package de.progeek.kasper.ingest
 
+import de.progeek.kasper.common.RateLimiter
 import de.progeek.kasper.common.SecureTokens
 import de.progeek.kasper.config.KasperProperties
 import de.progeek.kasper.token.ApiTokenService
 import de.progeek.kasper.user.UserEmailService
-import de.progeek.kasper.web.ApiError
 import de.progeek.kasper.web.ApiException
+import de.progeek.kasper.web.RateLimitedException
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -14,18 +15,20 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 import java.io.InputStream
+import java.time.Duration
 
 @RestController
 class ScanController(
     private val apiTokenService: ApiTokenService,
     private val userEmailService: UserEmailService,
-    private val rateLimiter: IngestRateLimiter,
+    private val rateLimiter: RateLimiter,
     private val parser: ScanPayloadParser,
     private val scanIngestService: ScanIngestService,
     properties: KasperProperties,
 ) {
 
     private val maxPayloadBytes = properties.ingest.maxPayloadBytes
+    private val scansPerMinute = properties.ingest.rateLimitPerMinute
 
     @PostMapping("/api/v1/scans", consumes = [MediaType.APPLICATION_JSON_VALUE])
     fun ingest(request: HttpServletRequest): ResponseEntity<Any> {
@@ -34,12 +37,8 @@ class ScanController(
         val token = bearerToken(request) ?: throw invalidToken()
         val userId = apiTokenService.authenticate(token) ?: throw invalidToken()
 
-        val retryAfter = rateLimiter.tryAcquire(SecureTokens.sha256Hex(token))
-        if (retryAfter != null) {
-            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                .header(HttpHeaders.RETRY_AFTER, maxOf(1, retryAfter.toSeconds() + 1).toString())
-                .body(ApiError("rate_limited", "Too many scans; try again later"))
-        }
+        rateLimiter.tryAcquire("ingest:token:" + SecureTokens.sha256Hex(token), scansPerMinute, SCAN_WINDOW)
+            ?.let { throw RateLimitedException(it, "Too many scans; try again later") }
 
         val body = readCapped(request.inputStream, maxPayloadBytes) ?: throw payloadTooLarge()
         val payload = parser.parse(body)
@@ -67,6 +66,7 @@ class ScanController(
 
     companion object {
         private const val BEARER_PREFIX = "Bearer "
+        private val SCAN_WINDOW: Duration = Duration.ofMinutes(1)
 
         internal fun readCapped(input: InputStream, maxBytes: Long): ByteArray? {
             val bytes = input.readNBytes(Math.toIntExact(maxBytes + 1))

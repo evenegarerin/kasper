@@ -93,3 +93,25 @@ kasper:
     unverified-accounts: 7d
     notifications: 90d
     scans: 180d
+  rate-limit:
+    mail-per-address:
+      max: 5
+      window: 1h
+    mail-per-client:
+      max: 20
+      window: 1h
+    login-per-account-and-client:
+      max: 10
+      window: 15m
+    login-per-account:
+      max: 50
+      window: 1h
+    password-per-client:
+      max: 100
+      window: 1h
+    password-confirm-per-user:
+      max: 10
+      window: 15m
+    unsubscribe-per-client:
+      max: 60
+      window: 1h

@@ -3,6 +3,7 @@ package de.progeek.kasper.user
 import de.progeek.kasper.common.UploadableEmail
 import de.progeek.kasper.security.CurrentUser
 import de.progeek.kasper.web.ApiException
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
@@ -39,8 +40,8 @@ class MeController(
 
     @PostMapping("/emails")
     @ResponseStatus(HttpStatus.CREATED)
-    fun addEmail(@Valid @RequestBody request: AddEmailRequest): UserEmailResponse =
-        userEmailService.addEmail(CurrentUser.id(), request.email)
+    fun addEmail(@Valid @RequestBody request: AddEmailRequest, httpRequest: HttpServletRequest): UserEmailResponse =
+        userEmailService.addEmail(CurrentUser.id(), request.email, httpRequest.remoteAddr)
 
     @DeleteMapping("/emails/{email}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

@@ -1,5 +1,6 @@
 package de.progeek.kasper.account
 
+import de.progeek.kasper.auth.LoginRateLimiter
 import de.progeek.kasper.notification.NotificationSettingsService
 import de.progeek.kasper.repo.RepoService
 import de.progeek.kasper.token.ApiTokenService
@@ -20,16 +21,20 @@ class AccountService(
     private val notificationSettings: NotificationSettingsService,
     private val repos: RepoService,
     private val passwordEncoder: PasswordEncoder,
+    private val loginRateLimiter: LoginRateLimiter,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    fun deleteAccount(userId: Long, password: String) {
+    fun deleteAccount(userId: Long, password: String, clientIp: String) {
+        loginRateLimiter.checkPasswordConfirmation(userId, clientIp)
         val passwordHash = userService.findPasswordHash(userId)
             ?: throw AuthenticationCredentialsNotFoundException("Unknown user")
         if (!passwordEncoder.matches(password, passwordHash)) {
+            loginRateLimiter.recordPasswordConfirmationFailure(userId, clientIp)
             throw ApiException(HttpStatus.FORBIDDEN, "invalid_password", "The password is incorrect")
         }
+        loginRateLimiter.recordPasswordConfirmationSuccess(userId)
         userService.deleteUser(userId)
         log.info("Deleted account {}", userId)
     }

@@ -30,6 +30,7 @@ class RetentionJob(
         runStep("expired email verification tokens") { userService.deleteExpiredVerificationTokens() }
         runStep("expired password reset tokens") { passwordResets.deleteExpiredTokens() }
         runStep("unverified accounts") { userService.deleteUnverifiedUsersCreatedBefore(now.minus(retention.unverifiedAccounts)) }
+        runStep("unverified extra emails") { userService.deleteUnverifiedExtraEmailsCreatedBefore(now.minus(retention.unverifiedAccounts)) }
         runStep("finished notifications") { outbox.deleteFinishedBefore(now.minus(retention.notifications)) }
         runStep("scan history") { ingestRetention.deleteScansReceivedBefore(now.minus(retention.scans)) }
         runStep("orphaned technologies") { ingestRetention.deleteOrphanedTechnologies() }

@@ -1,65 +1,60 @@
 package de.progeek.kasper.auth
 
-import org.springframework.scheduling.annotation.Scheduled
+import de.progeek.kasper.common.RateLimiter
+import de.progeek.kasper.config.KasperProperties
+import de.progeek.kasper.web.RateLimitedException
 import org.springframework.stereotype.Component
-import java.time.Clock
-import java.time.Duration
-import java.time.Instant
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 
 @Component
-class LoginRateLimiter(private val clock: Clock) {
+class LoginRateLimiter(
+    private val limiter: RateLimiter,
+    properties: KasperProperties,
+) {
 
-    private val failures = ConcurrentHashMap<String, ArrayDeque<Instant>>()
+    private val limits = properties.rateLimit
 
-    fun isBlocked(key: String): Boolean {
-        val now = clock.instant()
-        var blocked = false
-        failures.computeIfPresent(key) { _, attempts ->
-            prune(attempts, now)
-            blocked = attempts.size >= MAX_FAILURES
-            attempts.ifEmpty { null }
-        }
-        return blocked
+    fun checkLogin(email: String, clientIp: String) =
+        check(loginRules(email, clientIp), "Too many failed login attempts, try again later")
+
+    fun recordLoginFailure(email: String, clientIp: String) = record(loginRules(email, clientIp))
+
+    fun recordLoginSuccess(email: String, clientIp: String) {
+        limiter.reset(accountAndClientKey(email, clientIp))
     }
 
-    fun recordFailure(key: String) {
-        if (failures.size > MAX_TRACKED_KEYS) purgeExpired()
-        val now = clock.instant()
-        failures.compute(key) { _, existing ->
-            (existing ?: ArrayDeque()).also {
-                prune(it, now)
-                it.addLast(now)
-            }
-        }
+    fun checkPasswordConfirmation(userId: Long, clientIp: String) =
+        check(passwordConfirmationRules(userId, clientIp), "Too many failed password attempts, try again later")
+
+    fun recordPasswordConfirmationFailure(userId: Long, clientIp: String) =
+        record(passwordConfirmationRules(userId, clientIp))
+
+    fun recordPasswordConfirmationSuccess(userId: Long) {
+        limiter.reset(passwordConfirmationKey(userId))
     }
 
-    fun reset(key: String) {
-        failures.remove(key)
+    private fun loginRules(email: String, clientIp: String) = listOf(
+        accountAndClientKey(email, clientIp) to limits.loginPerAccountAndClient,
+        "login:account:$email" to limits.loginPerAccount,
+        passwordClientKey(clientIp) to limits.passwordPerClient,
+    )
+
+    private fun passwordConfirmationRules(userId: Long, clientIp: String) = listOf(
+        passwordConfirmationKey(userId) to limits.passwordConfirmPerUser,
+        passwordClientKey(clientIp) to limits.passwordPerClient,
+    )
+
+    private fun accountAndClientKey(email: String, clientIp: String) = "login:account-client:$email|$clientIp"
+
+    private fun passwordConfirmationKey(userId: Long) = "password-confirm:user:$userId"
+
+    private fun passwordClientKey(clientIp: String) = "password:client:$clientIp"
+
+    private fun check(rules: List<Pair<String, KasperProperties.Limit>>, message: String) {
+        val retryAfter = rules.mapNotNull { (key, limit) -> limiter.retryAfter(key, limit.max, limit.window) }.maxOrNull()
+        if (retryAfter != null) throw RateLimitedException(retryAfter, message)
     }
 
-    @Scheduled(fixedDelay = 5, timeUnit = TimeUnit.MINUTES)
-    fun purgeExpired() {
-        val now = clock.instant()
-        failures.keys.forEach { key ->
-            failures.computeIfPresent(key) { _, attempts ->
-                prune(attempts, now)
-                attempts.ifEmpty { null }
-            }
-        }
-    }
-
-    private fun prune(attempts: ArrayDeque<Instant>, now: Instant) {
-        val cutoff = now.minus(WINDOW)
-        while (attempts.isNotEmpty() && !attempts.first().isAfter(cutoff)) {
-            attempts.removeFirst()
-        }
-    }
-
-    companion object {
-        const val MAX_FAILURES = 10
-        val WINDOW: Duration = Duration.ofMinutes(15)
-        private const val MAX_TRACKED_KEYS = 100_000
+    private fun record(rules: List<Pair<String, KasperProperties.Limit>>) {
+        rules.forEach { (key, limit) -> limiter.record(key, limit.window) }
     }
 }
