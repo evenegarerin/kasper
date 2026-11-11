@@ -17,7 +17,6 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
-    out-of-order: true
   mail:
     host: ${SMTP_HOST}
     port: ${SMTP_PORT}
