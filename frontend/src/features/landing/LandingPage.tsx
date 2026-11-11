@@ -305,7 +305,7 @@ const PRIVACY_POINTS: Array<{ icon: ReactNode; key: 'local' | 'pinned' }> = [
   { icon: <FingerprintRoundedIcon />, key: 'pinned' },
 ];
 
-const DEPENDENCY_FILES = 'package-lock.json, go.mod, requirements.txt, pom.xml';
+const DEPENDENCY_FILES = 'package-lock.json, poetry.lock, pom.xml, go.mod, Cargo.lock, …';
 
 function PrivacySection() {
   const { t } = useTranslation();
@@ -402,12 +402,22 @@ function PrivacySection() {
   );
 }
 
-const WATCHED: Array<{ kind: 'package' | 'runtime'; key: 'packages' | 'runtime'; ecosystems: string[]; hasExample?: boolean }> = [
-  { kind: 'package', key: 'packages', ecosystems: ['npm', 'go', 'pypi', 'maven'] },
-  { kind: 'runtime', key: 'runtime', ecosystems: ['go'], hasExample: true },
+const WATCHED: Array<{
+  kind: 'package' | 'runtime' | 'container-image';
+  key: 'packages' | 'runtime' | 'images';
+  ecosystems: string[];
+  hasExample?: boolean;
+}> = [
+  {
+    kind: 'package',
+    key: 'packages',
+    ecosystems: ['npm', 'pypi', 'maven', 'gradle', 'go', 'crates', 'composer', 'rubygems', 'nuget', 'swift', 'pub'],
+  },
+  { kind: 'runtime', key: 'runtime', ecosystems: ['nodejs', 'python', 'java', 'go', 'dotnet'], hasExample: true },
+  { kind: 'container-image', key: 'images', ecosystems: ['docker', 'github'] },
 ];
 
-const WATCHED_FILES = { npmLock: 'package-lock.json', goMod: 'go.mod', requirements: 'requirements.txt', pom: 'pom.xml' };
+const WATCHED_FILES = { npmLock: 'package-lock.json', cargoLock: 'Cargo.lock' };
 
 function WatchedSection() {
   const { t } = useTranslation();

@@ -77,7 +77,10 @@ export function createHandlers(holder: MockServerState = { state: createSeedStat
     };
   };
 
-  const isEmail = (v: unknown): v is string => typeof v === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+  const isEmail = (v: unknown): v is string =>
+    typeof v === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && !/\.(test|invalid)$/i.test(v);
+
+  const invalidEmail = () => error(400, 'validation_failed', 'email: must be a well-formed email address');
 
   return [
     http.get('/api/csrf', async () => {
@@ -91,8 +94,9 @@ export function createHandlers(holder: MockServerState = { state: createSeedStat
       '/api/auth/register',
       publicRoute(async ({ request }) => {
         const body = (await request.json()) as { email?: unknown; password?: unknown };
-        if (!isEmail(body.email) || typeof body.password !== 'string' || body.password.length < 12) {
-          return error(400, 'validation_failed', 'Enter a valid email and a password with at least 12 characters.');
+        if (!isEmail(body.email)) return invalidEmail();
+        if (typeof body.password !== 'string' || body.password.length < 12) {
+          return error(400, 'validation_failed', 'password: must be between 12 and 1024 characters');
         }
         const email = body.email.toLowerCase();
         if (!db().users.some((u) => u.email === email)) {
@@ -212,7 +216,7 @@ export function createHandlers(holder: MockServerState = { state: createSeedStat
       '/api/me/emails',
       route(async ({ request }, user) => {
         const { email } = (await request.json()) as { email?: unknown };
-        if (!isEmail(email)) return error(400, 'validation_failed', 'Enter a valid email address.');
+        if (!isEmail(email)) return invalidEmail();
         const normalized = email.toLowerCase();
         if (user.emails.some((e) => e.email === normalized)) {
           return error(409, 'email_exists', 'This address is already in your account.');

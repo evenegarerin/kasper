@@ -49,6 +49,7 @@ export const common: Translations['common'] = {
     generic: 'Da ist was schiefgelaufen. Versuch es noch mal.',
     tooManyAttempts: 'Zu viele Versuche. Warte eine Minute und probier es dann noch mal.',
     server: 'Kasper hakt gerade. Versuch es gleich noch mal.',
+    invalidEmail: 'Bitte gib eine gültige E-Mail-Adresse ein.',
     network: 'Kasper ist nicht erreichbar. Prüf deine Verbindung.',
   },
   severity: {

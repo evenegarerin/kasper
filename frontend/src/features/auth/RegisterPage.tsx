@@ -11,7 +11,7 @@ import Typography from '@mui/material/Typography';
 import MarkEmailReadOutlinedIcon from '@mui/icons-material/MarkEmailReadOutlined';
 import { isApiError } from '../../api/client';
 import { authApi } from '../../api/endpoints';
-import { errorMessage } from '../../components/errors';
+import { errorMessage, isEmailRejected, looksLikeEmail } from '../../components/errors';
 import { AuthLayout } from './AuthLayout';
 import { MIN_PASSWORD_LENGTH, PasswordField } from './PasswordField';
 import { Trans, useTranslation } from 'react-i18next';
@@ -21,16 +21,19 @@ export function RegisterPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [touched, setTouched] = useState(false);
+  const [emailTouched, setEmailTouched] = useState(false);
 
   const register = useMutation({ mutationFn: () => authApi.register(email.trim(), password) });
 
   const tooShort = password.length < MIN_PASSWORD_LENGTH;
   const showPasswordError = touched && tooShort;
+  const emailInvalid = !looksLikeEmail(email);
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     setTouched(true);
-    if (tooShort || !email.trim()) return;
+    setEmailTouched(true);
+    if (tooShort || emailInvalid) return;
     register.mutate();
   };
 
@@ -53,10 +56,12 @@ export function RegisterPage() {
   }
 
   const err = register.error;
+  const emailRejected = isEmailRejected(err);
+  const showEmailError = (emailTouched && emailInvalid) || emailRejected;
   return (
     <AuthLayout title={t('auth.register.title')} subtitle={t('auth.register.subtitle')}>
       <Stack component="form" spacing={2.25} onSubmit={onSubmit} noValidate>
-        {err ? (
+        {err && !emailRejected ? (
           <Alert severity="error" role="alert">
             {isApiError(err, 400) && err.code === 'validation_failed'
               ? t('auth.register.validationFailed', { min: MIN_PASSWORD_LENGTH })
@@ -68,8 +73,15 @@ export function RegisterPage() {
           type="email"
           autoComplete="email"
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          helperText={t('auth.register.emailHelp', { command: 'git config user.email' })}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (emailRejected) register.reset();
+          }}
+          onBlur={() => {
+            if (email.trim()) setEmailTouched(true);
+          }}
+          error={showEmailError}
+          helperText={showEmailError ? t('common.errors.invalidEmail') : t('auth.register.emailHelp', { command: 'git config user.email' })}
           required
           autoFocus
         />

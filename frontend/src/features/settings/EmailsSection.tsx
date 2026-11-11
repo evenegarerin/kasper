@@ -18,7 +18,7 @@ import MarkEmailUnreadOutlinedIcon from '@mui/icons-material/MarkEmailUnreadOutl
 import { useAddEmail, useRemoveEmail } from '../../api/queries';
 import type { User } from '../../api/types';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { errorMessage } from '../../components/errors';
+import { errorMessage, isEmailRejected, looksLikeEmail } from '../../components/errors';
 import { IconTile } from '../../components/IconTile';
 import { useNotify } from '../../components/notifyContext';
 import { ToneBadge } from '../../components/ToneBadge';
@@ -29,6 +29,7 @@ export function EmailsSection({ user }: { user: User }) {
   const { t } = useTranslation();
   const [email, setEmail] = useState('');
   const [toRemove, setToRemove] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
   const add = useAddEmail();
   const remove = useRemoveEmail();
   const notify = useNotify();
@@ -37,6 +38,10 @@ export function EmailsSection({ user }: { user: User }) {
     e.preventDefault();
     const value = email.trim();
     if (!value) return;
+    if (!looksLikeEmail(value)) {
+      setInvalid(true);
+      return;
+    }
     add.mutate(value, {
       onSuccess: () => {
         notify(t('settings.emails.sent', { email: value }));
@@ -44,6 +49,9 @@ export function EmailsSection({ user }: { user: User }) {
       },
     });
   };
+
+  const emailRejected = isEmailRejected(add.error);
+  const showEmailError = invalid || emailRejected;
 
   return (
     <SettingsSection
@@ -100,24 +108,30 @@ export function EmailsSection({ user }: { user: User }) {
       </List>
 
       <Box sx={{ px: { xs: 2, sm: 2.5 }, py: 2, borderTop: 1, borderColor: 'divider', bgcolor: 'background.subtle' }}>
-        <Stack component="form" direction={{ xs: 'column', sm: 'row' }} spacing={1.5} onSubmit={onSubmit} noValidate sx={{ maxWidth: 560 }}>
+        <Stack component="form" direction={{ xs: 'column', sm: 'row' }} spacing={1.5} onSubmit={onSubmit} noValidate sx={{ maxWidth: 560, alignItems: { sm: 'flex-start' } }}>
           <TextField
             label={t('settings.emails.add')}
             type="email"
             size="small"
             autoComplete="email"
             value={email}
-            onChange={(ev) => setEmail(ev.target.value)}
+            onChange={(ev) => {
+              setEmail(ev.target.value);
+              setInvalid(false);
+              if (add.error) add.reset();
+            }}
+            error={showEmailError}
+            helperText={showEmailError ? t('common.errors.invalidEmail') : undefined}
             sx={{ '& .MuiInputBase-root': { bgcolor: 'background.paper' } }}
           />
-          <Button type="submit" variant="outlined" startIcon={<AddIcon />} disabled={add.isPending || !email.trim()} sx={{ flexShrink: 0 }}>
+          <Button type="submit" variant="outlined" startIcon={<AddIcon />} disabled={add.isPending || !email.trim()} sx={{ flexShrink: 0, minHeight: 40 }}>
             {t('settings.emails.addSubmit')}
           </Button>
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
           {t('settings.emails.addHelp')}
         </Typography>
-        {add.error ? (
+        {add.error && !emailRejected ? (
           <Alert severity="error" sx={{ mt: 1.5, maxWidth: 560 }}>
             {errorMessage(add.error, t('settings.emails.addFailed'))}
           </Alert>

@@ -19,7 +19,7 @@ export const landing = {
     line1: 'Push once.',
     line2: 'Get warned the day',
     highlight: 'it hits.',
-    lead: 'A git pre-push hook sends Kasper the dependencies of your npm, Go, Python and Maven projects. Kasper checks them every day, and the day a new advisory or end-of-life date hits one of them, you get an email. Even if you never push again.',
+    lead: 'A git pre-push hook sends Kasper the dependencies of your projects: npm, Python, Java, Go, Rust, PHP, Ruby, .NET and more. Kasper checks them every day, and the day a new advisory or end-of-life date hits one of them, you get an email. Even if you never push again.',
     cta: 'Create account',
     seeHook: 'See the hook',
   },
@@ -55,7 +55,7 @@ export const landing = {
     title: 'Kasper reads your dependency list, not your code.',
     local: {
       title: 'The script runs on your machine',
-      body: 'It reads the dependency files in the commit you push ({{files}}) and sends only what they list: package names and versions, the Go version, and how packages depend on each other. Your source code never leaves the machine.',
+      body: 'It reads the dependency files in the commit you push ({{files}}) and sends only what they list: the names and versions of packages, images and runtimes, and how packages depend on each other. Your source code never leaves the machine.',
     },
     pinned: {
       title: 'Pinned by its SHA-256 hash',
@@ -67,15 +67,19 @@ export const landing = {
   watched: {
     eyebrow: 'What’s watched',
     title: 'What your build stands on',
-    lead: 'Kasper keeps each branch’s technology list and checks it every day for new advisories and end-of-life dates. Today the hook reads npm, Go, Python and Maven projects, with more project types to follow. No email per push: you hear from Kasper only when something new hits, bundled into one warning a day, and you can switch it off per repository.',
+    lead: 'Kasper keeps each branch’s technology list and checks it every day for new advisories and end-of-life dates: your packages, the runtimes beneath them, your container base images and the GitHub Actions in your pipelines. No email per push: you hear from Kasper only when something new hits, bundled into one warning a day, and you can switch it off per repository.',
     packages: {
       label: 'Packages',
-      note: 'The full tree from {{npmLock}}: the dependency you never chose is usually the one with the advisory. Plus the modules in {{goMod}}, pinned packages in {{requirements}} and direct dependencies in {{pom}}.',
+      note: 'Every lockfile in the commit, from {{npmLock}} to {{cargoLock}}, as a full tree: the dependency you never chose is usually the one with the advisory. No lockfile? The manifest counts too.',
     },
     runtime: {
-      label: 'Go version',
+      label: 'Runtimes',
       example: '{{directive}} in {{file}}',
-      note: 'End-of-life dates matter as much as advisories: no more security fixes after them.',
+      note: 'Node, Python, Java, Go, .NET and more, read from the version files and build configs in the commit. End-of-life dates matter as much as advisories: no more security fixes after them.',
+    },
+    images: {
+      label: 'Images and Actions',
+      note: 'Base images from your Dockerfiles and compose files, plus every GitHub Action your workflows pull in. Both run in your build, so both get watched.',
     },
     findingsTitle: 'Findings, labelled plainly',
     findingsBody: 'Advisories carry their severity. End of life has its own label, because it’s about time, not severity.',

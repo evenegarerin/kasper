@@ -47,6 +47,7 @@ export const common = {
     generic: 'Something went wrong. Try again.',
     tooManyAttempts: 'Too many attempts. Wait a minute and try again.',
     server: 'Kasper is having trouble right now. Try again in a moment.',
+    invalidEmail: 'Please enter a valid email address.',
     network: 'Could not reach Kasper. Check your connection.',
   },
   severity: {
