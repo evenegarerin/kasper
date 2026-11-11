@@ -4,6 +4,7 @@ import ListItemButton from '@mui/material/ListItemButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import Stack from '@mui/material/Stack';
+import ManageAccountsOutlinedIcon from '@mui/icons-material/ManageAccountsOutlined';
 import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
 import MailOutlinedIcon from '@mui/icons-material/MailOutlined';
 import NotificationsNoneOutlinedIcon from '@mui/icons-material/NotificationsNoneOutlined';
@@ -13,6 +14,7 @@ import { useMe } from '../../api/queries';
 import { CardsSkeleton } from '../../components/Skeletons';
 import { PageHeader } from '../../components/PageHeader';
 import { useScrollSpy } from '../../components/useScrollSpy';
+import { AccountSection } from './AccountSection';
 import { EmailsSection } from './EmailsSection';
 import { NotificationsSection } from './NotificationsSection';
 import { TokensSection } from './TokensSection';
@@ -24,6 +26,7 @@ const SECTIONS = [
   { id: 'tokens', icon: <KeyOutlinedIcon /> },
   { id: 'emails', icon: <MailOutlinedIcon /> },
   { id: 'notifications', icon: <NotificationsNoneOutlinedIcon /> },
+  { id: 'account', icon: <ManageAccountsOutlinedIcon /> },
 ] as const;
 const SECTION_IDS = SECTIONS.map((s) => s.id);
 
@@ -74,6 +77,7 @@ export default function SettingsPage() {
             <CardsSkeleton count={1} variant="section" label={t('settings.page.loadingEmails')} />
           ) : null}
           <NotificationsSection />
+          <AccountSection />
         </Stack>
       </Box>
     </Stack>

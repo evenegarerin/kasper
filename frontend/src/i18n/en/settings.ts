@@ -9,6 +9,7 @@ export const settings = {
     tokens: 'API tokens',
     emails: 'Email addresses',
     notifications: 'Notifications',
+    account: 'Account',
   },
   tokens: {
     description: 'The pre-push hook authenticates with a token from git config ({{key}}).',
@@ -83,6 +84,34 @@ export const settings = {
     discard: 'Discard changes',
     unsaved: 'Unsaved changes',
     saved: 'Notification settings saved.',
+  },
+  account: {
+    description: 'Take a copy of your data with you, or delete your account.',
+    export: {
+      title: 'Download your data',
+      body: 'A JSON file with your account, email addresses, token names and dates (never the tokens themselves), notification settings, repositories, branches, technologies and scan history.',
+      button: 'Download data',
+      pending: 'Preparing…',
+      failed: 'Could not download your data.',
+    },
+    delete: {
+      heading: 'Delete account',
+      body: 'Deletes your account and everything Kasper stored for it. This can’t be undone.',
+      open: 'Delete account…',
+      title: 'Delete your account?',
+      intro: 'This permanently deletes:',
+      items: {
+        repos: 'All repositories, branches, technologies and scan history',
+        tokens: 'Your API tokens. The pre-push hook then blocks pushes until you remove it.',
+        account: 'Your email addresses, notification settings and the account itself',
+      },
+      irreversible: 'This can’t be undone. Download your data first if you want to keep a copy.',
+      passwordHelp: 'Enter your password to confirm.',
+      passwordRequired: 'Enter your password.',
+      wrongPassword: 'Wrong password',
+      confirm: 'Delete account',
+      done: 'Your account was deleted.',
+    },
   },
   mailLanguage: {
     label: 'Email language',

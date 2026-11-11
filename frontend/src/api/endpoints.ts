@@ -1,4 +1,4 @@
-import { ApiError, request } from './client';
+import { ApiError, request, requestBlob } from './client';
 import type {
   ApiToken,
   CreatedApiToken,
@@ -41,6 +41,8 @@ export const meApi = {
   addEmail: (email: string) => request<void>('POST', '/api/me/emails', { body: { email } }),
   removeEmail: (email: string) => request<void>('DELETE', `/api/me/emails/${encodeURIComponent(email)}`),
   updateMailLanguage: (mailLanguage: MailLanguage) => request<User>('PUT', '/api/me/mail-language', { body: { mailLanguage } }),
+  exportData: (signal?: AbortSignal) => requestBlob('/api/me/export', { signal }),
+  remove: (password: string) => request<void>('DELETE', '/api/me', { body: { password } }),
 };
 
 export const tokensApi = {
@@ -62,4 +64,5 @@ export const notificationsApi = {
   get: (signal?: AbortSignal) => request<NotificationSettings>('GET', '/api/notification-settings', { signal }),
   update: (settings: NotificationSettings) =>
     request<NotificationSettings>('PUT', '/api/notification-settings', { body: settings }),
+  unsubscribe: (token: string) => request<void>('POST', '/api/unsubscribe', { body: { token } }),
 };

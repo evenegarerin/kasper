@@ -40,6 +40,7 @@ export interface MockState {
 export const DEMO_EMAIL = 'demo@kasper.dev';
 export const DEMO_PASSWORD = 'correct horse battery';
 export const UNVERIFIED_EMAIL = 'unverified@kasper.dev';
+export const DEMO_UNSUBSCRIBE_TOKEN = 'demo-unsubscribe-token';
 
 const days = (n: number) => new Date(Date.UTC(2026, 10, 5, 9, 30) - n * 86_400_000).toISOString();
 const hours = (n: number) => new Date(Date.UTC(2026, 10, 5, 9, 30) - n * 3_600_000).toISOString();

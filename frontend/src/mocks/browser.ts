@@ -1,6 +1,6 @@
 import { setupWorker } from 'msw/browser';
 import { createHandlers } from './handlers';
-import { createSeedState, DEMO_EMAIL, DEMO_PASSWORD, type MockState } from './seed';
+import { createSeedState, DEMO_EMAIL, DEMO_PASSWORD, DEMO_UNSUBSCRIBE_TOKEN, type MockState } from './seed';
 
 const STORAGE_KEY = 'kasper-mock-state-v1';
 
@@ -25,6 +25,7 @@ export async function startMockWorker(): Promise<void> {
   await worker.start({ onUnhandledFrame: 'bypass', quiet: true });
   console.info(
     `[kasper mocks] API mocks enabled. Log in as ${DEMO_EMAIL} / "${DEMO_PASSWORD}". ` +
+      `Unsubscribe page: ${location.origin}/unsubscribe?token=${DEMO_UNSUBSCRIBE_TOKEN}. ` +
       `Reset demo data with localStorage.removeItem('${STORAGE_KEY}').`,
   );
 }

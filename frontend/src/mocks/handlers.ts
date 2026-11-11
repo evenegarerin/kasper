@@ -2,7 +2,7 @@ import { delay, http, HttpResponse, type HttpResponseResolver } from 'msw';
 import type { MailLanguage, NotificationMode, NotificationSettings } from '../api/types';
 import { MAIL_LANGUAGES, NOTIFICATION_MODES } from '../api/types';
 import { CSRF_COOKIE, CSRF_HEADER, readCookie } from '../api/client';
-import { createSeedState, type MockState, type MockUser } from './seed';
+import { createSeedState, DEMO_UNSUBSCRIBE_TOKEN, type MockState, type MockUser } from './seed';
 
 export interface MockOptions {
   latency?: number;
@@ -199,6 +199,51 @@ export function createHandlers(holder: MockServerState = { state: createSeedStat
       route((_args, user) => HttpResponse.json(publicUser(user))),
     ),
 
+    http.delete(
+      '/api/me',
+      route(async ({ request }, user) => {
+        const body = (await request.json().catch(() => ({}))) as { password?: unknown };
+        if (typeof body.password !== 'string' || !body.password.trim()) {
+          return error(400, 'validation_failed', 'password: must not be blank');
+        }
+        if (body.password !== user.password) return error(403, 'invalid_password', 'The password is wrong.');
+        const addresses = new Set(user.emails.map((e) => e.email));
+        const state = db();
+        state.users = state.users.filter((u) => u.id !== user.id);
+        state.tokens = state.tokens.filter((t) => t.ownerId !== user.id);
+        state.repos = [];
+        state.graphs = {};
+        state.notificationSettings = { defaultMode: 'ON', repos: [] };
+        for (const [token, email] of Object.entries(state.verifyTokens)) if (addresses.has(email)) delete state.verifyTokens[token];
+        for (const [token, email] of Object.entries(state.resetTokens)) if (addresses.has(email)) delete state.resetTokens[token];
+        state.sessionUserId = null;
+        changed();
+        return noContent();
+      }),
+    ),
+
+    http.get(
+      '/api/me/export',
+      route((_args, user) =>
+        HttpResponse.json(
+          {
+            exportedAt: new Date().toISOString(),
+            account: { id: user.id, email: user.email, createdAt: user.createdAt, mailLanguage: user.mailLanguage ?? 'en' },
+            emails: user.emails,
+            tokens: db()
+              .tokens.filter((t) => t.ownerId === user.id)
+              .map(({ id, name, createdAt, lastUsedAt }) => ({ id, name, createdAt, lastUsedAt })),
+            notificationSettings: db().notificationSettings,
+            repos: db().repos.map((repo) => ({
+              ...repo,
+              branches: repo.branches.map((branch) => ({ ...branch, technologies: db().graphs[String(branch.id)] ?? null })),
+            })),
+          },
+          { headers: { 'Content-Disposition': 'attachment; filename="kasper-export.json"' } },
+        ),
+      ),
+    ),
+
     http.put(
       '/api/me/mail-language',
       route(async ({ request }, user) => {
@@ -340,6 +385,16 @@ export function createHandlers(holder: MockServerState = { state: createSeedStat
       '/api/hook',
       publicRoute(() => HttpResponse.json(MOCK_HOOK_INFO)),
     ),
+
+    http.post('/api/unsubscribe', async ({ request }) => {
+      if (latency > 0) await delay(latency);
+      const { token } = (await request.json().catch(() => ({}))) as { token?: unknown };
+      if (token !== DEMO_UNSUBSCRIBE_TOKEN) return error(400, 'invalid_token', 'This unsubscribe link is invalid.');
+      const settings = db().notificationSettings;
+      db().notificationSettings = { defaultMode: 'OFF', repos: settings.repos.filter((r) => r.mode !== 'ON') };
+      changed();
+      return noContent();
+    }),
 
     http.get(
       '/api/notification-settings',

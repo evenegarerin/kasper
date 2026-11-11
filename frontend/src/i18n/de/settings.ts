@@ -11,6 +11,7 @@ export const settings: Translations['settings'] = {
     tokens: 'API-Tokens',
     emails: 'E-Mail-Adressen',
     notifications: 'Benachrichtigungen',
+    account: 'Konto',
   },
   tokens: {
     description: 'Der Pre-Push-Hook meldet sich mit einem Token aus der Git-Config an ({{key}}).',
@@ -85,6 +86,34 @@ export const settings: Translations['settings'] = {
     discard: 'Änderungen verwerfen',
     unsaved: 'Ungespeicherte Änderungen',
     saved: 'Einstellungen gespeichert.',
+  },
+  account: {
+    description: 'Nimm eine Kopie deiner Daten mit oder lösch dein Konto.',
+    export: {
+      title: 'Deine Daten herunterladen',
+      body: 'Eine JSON-Datei mit deinem Konto, deinen E-Mail-Adressen, Namen und Daten deiner Tokens (nie die Tokens selbst), Benachrichtigungseinstellungen, Repositories, Branches, Technologien und dem Scan-Verlauf.',
+      button: 'Daten herunterladen',
+      pending: 'Wird vorbereitet …',
+      failed: 'Deine Daten ließen sich nicht herunterladen.',
+    },
+    delete: {
+      heading: 'Konto löschen',
+      body: 'Löscht dein Konto und alles, was Kasper dazu gespeichert hat. Das lässt sich nicht rückgängig machen.',
+      open: 'Konto löschen …',
+      title: 'Dein Konto löschen?',
+      intro: 'Endgültig gelöscht werden:',
+      items: {
+        repos: 'Alle Repositories, Branches, Technologien und der Scan-Verlauf',
+        tokens: 'Deine API-Tokens. Der Pre-Push-Hook blockiert dann Pushes, bis du ihn entfernst.',
+        account: 'Deine E-Mail-Adressen, Benachrichtigungseinstellungen und das Konto selbst',
+      },
+      irreversible: 'Das lässt sich nicht rückgängig machen. Lad vorher deine Daten herunter, wenn du eine Kopie behalten willst.',
+      passwordHelp: 'Gib zur Bestätigung dein Passwort ein.',
+      passwordRequired: 'Gib dein Passwort ein.',
+      wrongPassword: 'Falsches Passwort',
+      confirm: 'Konto löschen',
+      done: 'Dein Konto wurde gelöscht.',
+    },
   },
   mailLanguage: {
     label: 'E-Mail-Sprache',

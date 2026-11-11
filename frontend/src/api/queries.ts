@@ -119,3 +119,15 @@ export function useUpdateNotificationSettings() {
     onSuccess: (saved) => qc.setQueryData(queryKeys.notificationSettings, saved),
   });
 }
+
+export function useExportData() {
+  return useMutation({ mutationFn: () => meApi.exportData() });
+}
+
+export function useDeleteAccount() {
+  return useMutation({ mutationFn: (password: string) => meApi.remove(password) });
+}
+
+export function useUnsubscribe() {
+  return useMutation({ mutationFn: (token: string) => notificationsApi.unsubscribe(token) });
+}

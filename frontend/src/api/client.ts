@@ -3,7 +3,7 @@ import type { ApiErrorBody } from './types';
 export const CSRF_COOKIE = 'XSRF-TOKEN';
 export const CSRF_HEADER = 'X-XSRF-TOKEN';
 
-const NON_CSRF_FORBIDDEN_CODES = new Set(['email_not_verified']);
+const NON_CSRF_FORBIDDEN_CODES = new Set(['email_not_verified', 'invalid_password']);
 
 export class ApiError extends Error {
   readonly status: number;
@@ -76,7 +76,7 @@ async function send(method: Method, path: string, options: RequestOptions): Prom
   });
 }
 
-export async function request<T>(method: Method, path: string, options: RequestOptions = {}): Promise<T> {
+async function sendWithCsrfRetry(method: Method, path: string, options: RequestOptions): Promise<Response> {
   let res = await send(method, path, options);
   if (res.status === 403 && method !== 'GET') {
     const err = await parseError(res.clone());
@@ -86,6 +86,16 @@ export async function request<T>(method: Method, path: string, options: RequestO
     }
   }
   if (!res.ok) throw await parseError(res);
+  return res;
+}
+
+export async function requestBlob(path: string, options: Omit<RequestOptions, 'body'> = {}): Promise<Blob> {
+  const res = await sendWithCsrfRetry('GET', path, options);
+  return res.blob();
+}
+
+export async function request<T>(method: Method, path: string, options: RequestOptions = {}): Promise<T> {
+  const res = await sendWithCsrfRetry(method, path, options);
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;

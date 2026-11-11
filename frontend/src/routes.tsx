@@ -6,6 +6,7 @@ import { RegisterPage } from './features/auth/RegisterPage';
 import { VerifyPage } from './features/auth/VerifyPage';
 import { ResetRequestPage } from './features/auth/ResetRequestPage';
 import { ResetConfirmPage } from './features/auth/ResetConfirmPage';
+import { UnsubscribePage } from './features/auth/UnsubscribePage';
 import { AppLayout } from './features/app/AppLayout';
 import { NotFoundPage } from './features/app/NotFoundPage';
 import { RouteError } from './features/app/RouteError';
@@ -24,6 +25,7 @@ export const routes: RouteObject[] = [
       { path: '/verify', element: <VerifyPage /> },
       { path: '/reset-password', element: <ResetRequestPage /> },
       { path: '/reset-password/confirm', element: <ResetConfirmPage /> },
+      { path: '/unsubscribe', element: <UnsubscribePage /> },
       {
         path: '/app',
         element: <AppLayout />,
