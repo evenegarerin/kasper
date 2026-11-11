@@ -1,0 +1,34 @@
+lock-version = '1.0'
+requires-python = '>=3.12'
+created-by = 'test'
+
+[[packages]]
+name = 'attrs'
+version = '25.1.0'
+wheels = [
+  {name = 'attrs-25.1.0-py3-none-any.whl', url = 'https://x', hashes = {sha256 = 'abc'}},
+]
+
+[[packages]]
+name = 'cattrs'
+version = '24.1.0'
+dependencies = [{name = 'attrs'}]
+[packages.sdist]
+url = 'https://x'
+hashes = {sha256 = 'abc'}
+
+[[packages]]
+name = 'mylocal'
+[packages.directory]
+path = '.'
+
+[[packages]]
+name = 'fromgit'
+version = '1.0'
+[packages.vcs]
+type = 'git'
+url = 'https://x'
+commit-id = 'abc'
+
+[tool.x]
+y = 1

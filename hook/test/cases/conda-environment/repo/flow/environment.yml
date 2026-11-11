@@ -1,0 +1,3 @@
+name: flow
+dependencies: [python>=3.9, scipy=1.11.3, "pip", {pip: [ignored==1.0]}]
+---

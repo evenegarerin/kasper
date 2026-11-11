@@ -1,0 +1,8 @@
+channels: [conda-forge]
+dependencies:
+  - python=3.12
+  - python_abi=3.12
+  - pip:
+      - numpy==1.26.4
+      - "black @ https://example.com/black.whl"
+      - -e .

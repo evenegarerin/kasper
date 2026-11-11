@@ -1,0 +1,1 @@
+{"name":"acme/lib","require":{"php":"^8.1","ext-json":"*","Monolog/Monolog":"3.5.0","a/b":"v1.2","c/d":"^1.0","e/f":"==1.0.0-beta1","g/h":"dev-main","i/j":"1.0.0@beta","k/l":"1.*"},"require-dev":{"m/n":"=2.0.0"},"config":{"platform":{"php":"8.2.1"}}}

@@ -1,0 +1,12 @@
+{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"7621fd2aa6aa1bb4af6f45219d69f67daed2f23f"},"technologies":[
+{"id":"pkg:composer/a/b@1.2","kind":"package","ecosystem":"Packagist","name":"a/b","version":"1.2","purl":"pkg:composer/a/b@1.2","direct":true,"source":"lib/composer.json"},
+{"id":"pkg:composer/c/d","kind":"package","ecosystem":"Packagist","name":"c/d","purl":"pkg:composer/c/d","direct":true,"source":"lib/composer.json"},
+{"id":"pkg:composer/e/f@1.0.0-beta1","kind":"package","ecosystem":"Packagist","name":"e/f","version":"1.0.0-beta1","purl":"pkg:composer/e/f@1.0.0-beta1","direct":true,"source":"lib/composer.json"},
+{"id":"pkg:composer/g/h","kind":"package","ecosystem":"Packagist","name":"g/h","purl":"pkg:composer/g/h","direct":true,"source":"lib/composer.json"},
+{"id":"pkg:composer/i/j@1.0.0","kind":"package","ecosystem":"Packagist","name":"i/j","version":"1.0.0","purl":"pkg:composer/i/j@1.0.0","direct":true,"source":"lib/composer.json"},
+{"id":"pkg:composer/k/l","kind":"package","ecosystem":"Packagist","name":"k/l","purl":"pkg:composer/k/l","direct":true,"source":"lib/composer.json"},
+{"id":"pkg:composer/m/n@2.0.0","kind":"package","ecosystem":"Packagist","name":"m/n","version":"2.0.0","purl":"pkg:composer/m/n@2.0.0","direct":true,"source":"lib/composer.json"},
+{"id":"pkg:composer/monolog/monolog@3.5.0","kind":"package","ecosystem":"Packagist","name":"monolog/monolog","version":"3.5.0","purl":"pkg:composer/monolog/monolog@3.5.0","direct":true,"source":"app/composer.lock","dependsOn":["pkg:composer/psr/log@3.0.2"]},
+{"id":"pkg:composer/psr/log@3.0.2","kind":"package","ecosystem":"Packagist","name":"psr/log","version":"3.0.2","purl":"pkg:composer/psr/log@3.0.2","direct":true,"source":"app/composer.lock"},
+{"id":"runtime:php@8.2.1","kind":"runtime","ecosystem":"runtime","name":"php","version":"8.2.1","source":"lib/composer.json"}
+]}

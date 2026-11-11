@@ -20,7 +20,10 @@
 # manifests are read (a partial clone fetches just those), plus the
 # package.json files beside npm lockfiles and below yarn.lock files, the
 # Pipfile beside a Pipfile.lock and the composer.json beside a composer.lock,
-# which tell direct dependencies apart where the lockfile does not. A commit
+# which tell direct dependencies apart where the lockfile does not. Where a
+# lockfile covers a manifest (package.json, composer.json, Cargo.toml,
+# Gemfile, *.gemspec), the lockfile is authoritative and the manifest is
+# read only for that. A commit
 # pushed to several branches is scanned once. Manifests in subdirectories are
 # found too; files under node_modules, bower_components, jspm_packages,
 # vendor, third_party, Pods, Carthage, .yarn, .venv, venv, site-packages,
@@ -37,7 +40,15 @@
 #              v2+), pnpm-lock.yaml (lockfile v5 to v9) and bun.lock: every
 #              installed package with its exact version, direct or
 #              transitive, and its dependencies (local workspace, link and
-#              file packages are not reported)
+#              file packages are not reported); a package.json with none of
+#              these lockfiles in its directory or any directory above it
+#              (bun's binary bun.lockb is not read and does not count):
+#              dependencies, devDependencies, optionalDependencies and
+#              peerDependencies as direct packages, an npm: alias as the
+#              package it names, with a version only for an exact pin
+#              (1.2.3, =1.2.3, v1.2.3); ranges and tags give the package
+#              without a version, workspace:, file:, link:, git, URL and
+#              path specifiers are not reported
 #     Go       go.mod (modules, `// indirect`, replace directives, the
 #              `toolchain` line as runtime go, else the `go` directive)
 #     Python   requirements files (requirements*.txt, *-requirements.txt,
@@ -53,9 +64,18 @@
 #              tables), Pipfile, setup.cfg and literal lists in setup.py as
 #              direct packages, with a version only when pinned exactly;
 #              projects, workspace members and path, git and URL
-#              dependencies are not reported; the Python version from an
-#              exact requires-python or Poetry python constraint, Pipfile
-#              [requires], .python-version and runtime.txt as runtime python
+#              dependencies are not reported; pylock.toml and
+#              pylock.<name>.toml (PEP 751, lock-version 1): every package
+#              with a name and version and its dependencies, direct when the
+#              pyproject.toml beside it declares it (vcs, directory and
+#              archive packages are not reported); the Python version from
+#              an exact requires-python or Poetry python constraint, Pipfile
+#              [requires], .python-version and runtime.txt as runtime python;
+#              conda environment.yml and environment.yaml: the pip entries
+#              of dependencies as direct PyPI packages (a version only for
+#              ==), python=3.11, python==3.11.4 or python 3.11.4 as runtime
+#              python; other conda packages are not PyPI packages and are
+#              not reported, channels are ignored
 #     Maven    pom.xml, all of them together: the direct dependencies of
 #              every POM (profiles included) with parent POMs of the
 #              commit (relativePath, else groupId:artifactId), ${...}
@@ -89,8 +109,15 @@
 #              with its exact version and its dependencies, direct when a
 #              workspace member or path package of the lockfile depends on
 #              it; workspace members, path packages and git packages are not
-#              reported, and Cargo.toml (rust-version is only a minimum) is
-#              not read
+#              reported; a Cargo.toml with no Cargo.lock in its directory or
+#              any directory above it: dependencies, dev-dependencies and
+#              build-dependencies (target-specific ones too) as direct
+#              crates.io packages, renamed ones under their package name,
+#              workspace = true resolved from [workspace.dependencies] of the
+#              nearest Cargo.toml above with a [workspace] table; a version
+#              only for =1.2.3 (a bare 1.2.3 means ^1.2.3); path, git and
+#              other-registry dependencies are not reported (rust-version is
+#              only a minimum and is not read)
 #     PHP      composer.lock: every package in packages and packages-dev as
 #              a Packagist package (lowercase vendor/name, a leading v of the
 #              version dropped) with its dependencies from require, resolved
@@ -100,7 +127,13 @@
 #              of the lock does; path and artifact repository packages and
 #              branch versions (dev-*, *-dev) are not reported; an exact php
 #              version from platform-overrides, else config.platform of the
-#              composer.json, else the lock's platform, as runtime php
+#              composer.json, else the lock's platform, as runtime php; a
+#              composer.json with no composer.lock in its directory or any
+#              directory above it: require and require-dev as direct
+#              Packagist packages (platform requirements left out), a
+#              version only for an exact constraint (1.2.3, v1.2.3, =1.2.3;
+#              Composer reads a bare version as exact), and an exact
+#              config.platform php as runtime php
 #     Ruby     Gemfile.lock and gems.locked (Bundler 1 and 2): every gem of a
 #              GEM section whose remotes include rubygems.org (or that has
 #              no remote) as a RubyGems package with its exact version (a
@@ -110,7 +143,16 @@
 #              sections and of GEM sections that only name other servers
 #              (private gem servers) are not reported; RUBY VERSION as
 #              runtime ruby (patch level removed, not for other engines
-#              such as JRuby)
+#              such as JRuby); a Gemfile, gems.rb or *.gemspec with no
+#              Gemfile.lock or gems.locked in its directory or any directory
+#              above it, read as text and never run: gem lines (groups and
+#              platforms included) and add_dependency,
+#              add_runtime_dependency and add_development_dependency calls
+#              with literal strings as direct RubyGems packages, a version
+#              only for one exact requirement ('1.2.3' or '= 1.2.3'); git,
+#              github, path and other-server gems (source blocks and options,
+#              or a Gemfile whose global sources leave out rubygems.org) are
+#              not reported; an exact ruby '3.2.2' line as runtime ruby
 #     .NET     packages.lock.json (and packages.<project>.lock.json): every
 #              package of every target framework as a NuGet package with its
 #              resolved version and its dependencies, direct for type Direct
@@ -206,13 +248,14 @@ readonly MAX_PAYLOAD_BYTES=5242880
 readonly UPLOAD_TIMEOUT_SECONDS=20
 readonly TAB=$'\t'
 
-ECOSYSTEMS="npm yarn pnpm bun gomod requirements pipenv python maven gradle cargo composer bundler nuget container runtime"
+ECOSYSTEMS="npm yarn pnpm bun gomod requirements pipenv python conda maven gradle cargo composer bundler nuget container runtime"
 
 WORK_DIR=""
 SELECTED_INPUT_FILES=()
 AWK_GRAPH_LIBRARY=""
 NPM_LOCKFILE_READER_PROGRAM=""
 NPM_GRAPH_BUILDER_PROGRAM=""
+NPM_MANIFEST_PROGRAM=""
 PROJECT_MANIFEST_READER_PROGRAM=""
 YARN_LOCKFILE_PROGRAM=""
 PNPM_LOCKFILE_PROGRAM=""
@@ -221,11 +264,14 @@ GOMOD_SCAN_PROGRAM=""
 REQUIREMENTS_SCAN_PROGRAM=""
 PYTHON_SCAN_PROGRAM=""
 PIPENV_LOCKFILE_PROGRAM=""
+CONDA_ENVIRONMENT_PROGRAM=""
 MAVEN_SCAN_PROGRAM=""
 GRADLE_SCAN_PROGRAM=""
 CARGO_LOCKFILE_PROGRAM=""
+CARGO_MANIFEST_PROGRAM=""
 COMPOSER_LOCKFILE_PROGRAM=""
 BUNDLER_LOCKFILE_PROGRAM=""
+BUNDLER_MANIFEST_PROGRAM=""
 NUGET_LOCKFILE_PROGRAM=""
 NUGET_PROJECT_PROGRAM=""
 CONTAINER_SCAN_PROGRAM=""
@@ -602,6 +648,29 @@ paths_beside_lockfiles() {
         END {
             for (position = 1; position <= sibling_count; position++) {
                 if (sibling_directory[position] in lockfile_directory) print sibling_directory[position] ENVIRON["KASPER_SIBLING_NAME"]
+            }
+        }
+    '
+}
+
+lockfiles_and_unlocked_manifests() {
+    KASPER_LOCKFILE_NAME_PATTERN="$1" KASPER_MANIFEST_NAME_PATTERN="$2" KASPER_COVERING_NAME_PATTERN="$3" awk '
+        {
+            match($0, /[^\/]*$/)
+            file_name = substr($0, RSTART)
+            directory = substr($0, 1, RSTART - 1)
+            if (ENVIRON["KASPER_LOCKFILE_NAME_PATTERN"] != "" && file_name ~ ENVIRON["KASPER_LOCKFILE_NAME_PATTERN"]) print
+            if (file_name ~ ENVIRON["KASPER_COVERING_NAME_PATTERN"]) covered_directory[directory] = 1
+            if (file_name ~ ENVIRON["KASPER_MANIFEST_NAME_PATTERN"]) {
+                manifest_path[++manifest_count] = $0
+                manifest_directory[manifest_count] = directory
+            }
+        }
+        END {
+            for (position = 1; position <= manifest_count; position++) {
+                directory = manifest_directory[position]
+                while (!(directory in covered_directory) && directory != "") sub(/[^\/]*\/$/, "", directory)
+                if (!(directory in covered_directory)) print manifest_path[position]
             }
         }
     '
@@ -1417,7 +1486,76 @@ AWK
 }
 
 npm_detect() {
-    paths_with_file_name_matching '^(package-lock|npm-shrinkwrap)\.json$'
+    lockfiles_and_unlocked_manifests '^(package-lock|npm-shrinkwrap)\.json$' '^package\.json$' '^(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lock)$'
+}
+
+npm_manifest_program() {
+    cat <<'AWK'
+function json_file_started(name) {
+}
+function json_file_invalid(message) {
+    fail(message)
+}
+function json_file_finished() {
+}
+function json_input_finished() {
+}
+function json_container_opened(role) {
+}
+function json_key_read(role, key) {
+}
+function json_child_role(parent, type,   key) {
+    key = container_key[parent]
+    if (container_role[parent] == "root" && type == "object" && (key == "dependencies" || key == "devDependencies" || key == "optionalDependencies" || key == "peerDependencies")) return "declarations"
+    return "ignored"
+}
+function json_scalar_read(parent, type, value) {
+    if (container_role[parent] == "declarations" && type == "string") declare_npm_dependency(container_key[parent], value)
+}
+function declare_npm_dependency(name, specifier,   aliased, name_length, version, key) {
+    specifier = trim(specifier)
+    if (tolower(substr(specifier, 1, 4)) == "npm:") {
+        aliased = substr(specifier, 5)
+        name_length = package_name_length(aliased)
+        name = name_length ? substr(aliased, 1, name_length) : aliased
+        specifier = name_length ? trim(substr(aliased, name_length + 2)) : ""
+    }
+    if (name == "" || name ~ /[ \t\n]/ || is_local_npm_specifier(specifier)) return
+    version = exact_npm_specifier_version(specifier)
+    key = npm_package_key(name, version)
+    if (key in declared_npm_package) return
+    declared_npm_package[key] = 1
+    emit_npm_package(name, version, "true")
+}
+function is_local_npm_specifier(specifier) {
+    return has_protocol(specifier) || index(specifier, "/") || index(specifier, "\\") || substr(specifier, 1, 1) == "." || substr(specifier, 1, 2) == "~/" || tolower(specifier) ~ /\.(tgz|tar\.gz|tar)$/
+}
+function without_leading_zeros(number) {
+    sub(/^0+/, "", number)
+    return number == "" ? "0" : number
+}
+function exact_npm_specifier_version(specifier,   core, rest, numbers, identifiers, identifier_count, position, version) {
+    sub(/^[v= \t]+/, "", specifier)
+    if (length(specifier) > 256 || !match(specifier, /^[0-9]+\.[0-9]+\.[0-9]+/)) return ""
+    core = substr(specifier, 1, RLENGTH)
+    rest = substr(specifier, RLENGTH + 1)
+    sub(/\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*$/, "", rest)
+    if (substr(rest, 1, 1) == "-" && length(rest) > 1) rest = substr(rest, 2)
+    if (rest != "" && rest !~ /^[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*$/) return ""
+    split(core, numbers, ".")
+    for (position = 1; position <= 3; position++) {
+        if (length(without_leading_zeros(numbers[position])) > 15) return ""
+    }
+    version = without_leading_zeros(numbers[1]) "." without_leading_zeros(numbers[2]) "." without_leading_zeros(numbers[3])
+    if (rest == "") return version
+    identifier_count = split(rest, identifiers, ".")
+    for (position = 1; position <= identifier_count; position++) {
+        if (identifiers[position] ~ /^[0-9]+$/) identifiers[position] = without_leading_zeros(identifiers[position])
+        version = version (position == 1 ? "-" : ".") identifiers[position]
+    }
+    return version
+}
+AWK
 }
 
 npm_inputs() {
@@ -1631,6 +1769,12 @@ AWK
 
 npm_scan() {
     local records="$WORK_DIR/npm-records" first_record="" package_json
+    case $1 in
+        package.json | */package.json)
+            run_graph_awk "$1" "$NPM_MANIFEST_PROGRAM" "$2"
+            return
+            ;;
+    esac
     run_graph_awk "$1" "$NPM_LOCKFILE_READER_PROGRAM" "$2" >"$records" || return 1
     IFS= read -r first_record <"$records" || true
     if [ "$first_record" = "lockfile${TAB}legacy" ]; then
@@ -2499,7 +2643,7 @@ requirements_scan() {
 }
 
 python_detect() {
-    paths_with_file_name_matching '^(pyproject\.toml|poetry\.lock|uv\.lock|pdm\.lock|Pipfile|setup\.cfg|setup\.py|\.python-version|runtime\.txt)$'
+    paths_with_file_name_matching '^(pyproject\.toml|poetry\.lock|uv\.lock|pdm\.lock|pylock\.([^.]+\.)?toml|Pipfile|setup\.cfg|setup\.py|\.python-version|runtime\.txt)$'
 }
 
 python_scan_program() {
@@ -2530,12 +2674,11 @@ END {
         else if (file_kind[file] == ".python-version") read_python_version_file(file)
         else if (file_kind[file] == "runtime.txt") read_runtime_txt(file)
     }
-    split("package.files package.wheels package.sdist package.metadata metadata.files", discarded_paths, " ")
+    TOML_DISCARD_COUNT = split("package.files package.wheels package.sdist package.metadata metadata.files packages.wheels packages.sdist packages.attestation-identities packages.tool tool", discarded_paths, " ")
     for (position in discarded_paths) TOML_DISCARDED_PATHS[discarded_paths[position]] = 1
-    TOML_DISCARD_COUNT = 5
     for (file = 1; file <= file_count; file++) {
         SCAN_SOURCE = file_path[file]
-        if (file_kind[file] ~ /^(poetry|uv|pdm)\.lock$/) read_python_lockfile(file)
+        if (file_kind[file] ~ /^((poetry|uv|pdm)\.lock|pylock\.([^.]+\.)?toml)$/) read_python_lockfile(file)
     }
 }
 function skip_file(file, message) {
@@ -2927,7 +3070,8 @@ function read_python_lockfile(file,   kind, direct_is_known) {
     kind = file_kind[file]
     if (kind == "poetry.lock") read_poetry_lock_entries(file)
     else if (kind == "pdm.lock") read_pdm_lock_entries(file)
-    else read_uv_lock_entries(file)
+    else if (kind == "uv.lock") read_uv_lock_entries(file)
+    else if (!read_pylock_entries(file)) return
     direct_is_known = (kind == "uv.lock") || (file_directory[file] in pyproject_in_directory)
     emit_python_lock_graph(file, direct_is_known)
 }
@@ -2970,6 +3114,27 @@ function read_pdm_lock_entries(file,   element, base, role, dependencies, positi
             if (toml_is_type(file, toml_join(dependencies, position), "string") && match(trim(toml_value[file, toml_join(dependencies, position)]), /^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?/)) add_lock_dependency(substr(trim(toml_value[file, toml_join(dependencies, position)]), RSTART, RLENGTH), "")
         }
     }
+}
+function read_pylock_entries(file,   lock_version, element, base, role, dependencies, position, dependency) {
+    lock_version = toml_string(file, "lock-version")
+    if (lock_version !~ /^1(\.[0-9]+)?$/) {
+        skip_file(file, lock_version == "" ? "no lock-version" : "unsupported lock-version " lock_version)
+        return 0
+    }
+    if (!toml_is_type(file, "packages", "table_array")) return 1
+    for (element = 1; element <= toml_child_count[file, "packages"]; element++) {
+        base = toml_join("packages", element)
+        role = "package"
+        if (((file, base KEY_SEPARATOR "vcs") in toml_type) || ((file, base KEY_SEPARATOR "directory") in toml_type) || ((file, base KEY_SEPARATOR "archive") in toml_type)) role = "other"
+        add_lock_entry(toml_string(file, base KEY_SEPARATOR "name"), toml_string(file, base KEY_SEPARATOR "version"), role)
+        dependencies = base KEY_SEPARATOR "dependencies"
+        if (!toml_is_type(file, dependencies, "array")) continue
+        for (position = 1; position <= toml_child_count[file, dependencies]; position++) {
+            dependency = toml_join(dependencies, position)
+            if (toml_is_type(file, dependency, "table")) add_lock_dependency(toml_string(file, dependency KEY_SEPARATOR "name"), toml_string(file, dependency KEY_SEPARATOR "version"))
+        }
+    }
+    return 1
 }
 function read_uv_lock_entries(file,   element, base, source, role, position, table) {
     for (element = 1; element <= toml_child_count[file, "package"]; element++) {
@@ -3032,6 +3197,83 @@ AWK
 
 python_scan_all() {
     KASPER_SKIPPED_FILES="$2" run_graph_awk "" "$PYTHON_SCAN_PROGRAM" "$1"
+}
+
+conda_detect() {
+    paths_with_file_name_matching '^environment\.ya?ml$'
+}
+
+conda_environment_program() {
+    cat <<'AWK'
+BEGIN {
+    section = ""
+    dependency_indentation = -1
+    pip_indentation = -1
+}
+{
+    sub(/\r$/, "")
+    line = $0
+    if (line ~ /^[ \t]*(#|$)/ || line ~ /^(---|\.\.\.)[ \t]*$/) next
+    sub(/[ \t]+#.*$/, "", line)
+    match(line, /^ */)
+    indentation = RLENGTH
+    text = substr(line, indentation + 1)
+    if (indentation == 0 && substr(text, 1, 1) != "-") {
+        section = ""
+        pip_indentation = -1
+        dependency_indentation = -1
+        if (match(text, /^["\047]?dependencies["\047]?[ \t]*:/)) {
+            section = "dependencies"
+            read_flow_sequence(trim(substr(text, RLENGTH + 1)), "conda")
+        }
+        next
+    }
+    if (section != "dependencies" || substr(text, 1, 1) != "-" || (length(text) > 1 && substr(text, 2, 1) !~ /[ \t]/)) next
+    item = trim(substr(text, 2))
+    if (pip_indentation >= 0 && indentation > pip_indentation) {
+        declare_pip_requirement(item)
+        next
+    }
+    if (dependency_indentation < 0) dependency_indentation = indentation
+    if (indentation != dependency_indentation) next
+    pip_indentation = -1
+    if (match(item, /^["\047]?pip["\047]?[ \t]*:/)) {
+        pip_indentation = indentation
+        read_flow_sequence(trim(substr(item, RLENGTH + 1)), "pip")
+    } else read_conda_specification(item)
+}
+function unquoted(text) {
+    text = trim(text)
+    if (length(text) >= 2 && (substr(text, 1, 1) == "\"" || substr(text, 1, 1) == "\047") && substr(text, length(text), 1) == substr(text, 1, 1)) return substr(text, 2, length(text) - 2)
+    return text
+}
+function read_flow_sequence(text, kind,   items, item_count, position) {
+    if (substr(text, 1, 1) != "[" || substr(text, length(text), 1) != "]") return
+    item_count = split(substr(text, 2, length(text) - 2), items, ",")
+    for (position = 1; position <= item_count; position++) {
+        if (kind == "pip") declare_pip_requirement(items[position])
+        else read_conda_specification(items[position])
+    }
+}
+function declare_pip_requirement(text) {
+    text = unquoted(text)
+    if (substr(text, 1, 1) == "-") return
+    if (parse_python_requirement(text)) emit_pypi_package(requirement_name, requirement_version, "true")
+}
+function read_conda_specification(text,   version) {
+    text = unquoted(text)
+    sub(/^[^ \t=<>!~\[]*::/, "", text)
+    if (!match(text, /^python([ \t]+|==?)/)) return
+    version = substr(text, RLENGTH + 1)
+    sub(/([ \t]+|=)[^ \t=]+$/, "", version)
+    sub(/\.\*$/, "", version)
+    emit_python_runtime(version)
+}
+AWK
+}
+
+conda_scan() {
+    run_graph_awk "$1" "$CONDA_ENVIRONMENT_PROGRAM" "$2"
 }
 
 pipenv_detect() {
@@ -4569,7 +4811,83 @@ gradle_scan_all() {
 }
 
 cargo_detect() {
-    paths_with_file_name_matching '^Cargo\.lock$'
+    lockfiles_and_unlocked_manifests '^Cargo\.lock$' '^Cargo\.toml$' '^Cargo\.lock$'
+}
+
+cargo_manifest_program() {
+    cat <<'AWK'
+BEGIN {
+    FS = "\t"
+    SKIPPED_FILES = ENVIRON["KASPER_SKIPPED_FILES"]
+}
+{
+    file_count++
+    file_path[file_count] = $1
+    file_data[file_count] = $2
+}
+END {
+    if (failed) exit 1
+    for (file = 1; file <= file_count; file++) {
+        problem = toml_read(file, file_data[file])
+        if (problem != "") {
+            print tsv_safe(file_path[file]) "\t" tsv_safe(problem) > SKIPPED_FILES
+            continue
+        }
+        file_read[file] = 1
+        file_directory[file] = substr(file_path[file], 1, length(file_path[file]) - length("Cargo.toml"))
+        if (toml_is_type(file, "workspace", "table")) workspace_root_in[file_directory[file]] = file
+    }
+    for (file = 1; file <= file_count; file++) {
+        if (!file_read[file]) continue
+        SCAN_SOURCE = file_path[file]
+        workspace_root = enclosing_workspace_root(file_directory[file])
+        declare_cargo_tables(file, "")
+        if (!toml_is_type(file, "target", "table")) continue
+        for (position = 1; position <= toml_child_count[file, "target"]; position++) declare_cargo_tables(file, toml_join("target", toml_child[file, "target", position]))
+    }
+}
+function enclosing_workspace_root(directory) {
+    while (1) {
+        if (directory in workspace_root_in) return workspace_root_in[directory]
+        if (directory == "") return 0
+        sub(/[^\/]*\/$/, "", directory)
+    }
+}
+function declare_cargo_tables(file, prefix,   kinds, kind_count, position, table, entry) {
+    kind_count = split("dependencies dev-dependencies build-dependencies dev_dependencies build_dependencies", kinds, " ")
+    for (position = 1; position <= kind_count; position++) {
+        table = toml_join(prefix, kinds[position])
+        if (!toml_is_type(file, table, "table")) continue
+        for (entry = 1; entry <= toml_child_count[file, table]; entry++) declare_cargo_dependency(file, table, toml_child[file, table, entry])
+    }
+}
+function declare_cargo_dependency(file, table, key,   path, inherited) {
+    path = toml_join(table, key)
+    if (toml_is_type(file, path, "table") && toml_is_type(file, path KEY_SEPARATOR "workspace", "other") && toml_value[file, path KEY_SEPARATOR "workspace"] == "true") {
+        inherited = toml_join("workspace" KEY_SEPARATOR "dependencies", key)
+        if (workspace_root && ((workspace_root, inherited) in toml_type)) emit_cargo_declaration(workspace_root, inherited, key)
+        return
+    }
+    emit_cargo_declaration(file, path, key)
+}
+function emit_cargo_declaration(file, path, key,   name, version) {
+    name = key
+    version = ""
+    if (toml_is_type(file, path, "string")) version = exact_cargo_version(toml_value[file, path])
+    else if (toml_is_type(file, path, "table")) {
+        if (((file, path KEY_SEPARATOR "path") in toml_type) || ((file, path KEY_SEPARATOR "git") in toml_type) || (((file, path KEY_SEPARATOR "registry") in toml_type) && toml_string(file, path KEY_SEPARATOR "registry") != "crates-io") || ((file, path KEY_SEPARATOR "registry-index") in toml_type)) return
+        if (toml_is_type(file, path KEY_SEPARATOR "package", "string")) name = toml_value[file, path KEY_SEPARATOR "package"]
+        version = exact_cargo_version(toml_string(file, path KEY_SEPARATOR "version"))
+    } else return
+    emit_node("package", "crates.io", name, version, purl("cargo", name, version), "true")
+}
+function exact_cargo_version(requirement) {
+    requirement = trim(requirement)
+    if (substr(requirement, 1, 1) != "=") return ""
+    requirement = trim(substr(requirement, 2))
+    return requirement ~ /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/ ? requirement : ""
+}
+AWK
 }
 
 cargo_lockfile_program() {
@@ -4654,12 +4972,31 @@ function emit_cargo_graph(   entry, position, target, key, edge, direct_is_known
 AWK
 }
 
-cargo_scan() {
-    KASPER_CARGO_LOCK_DATA="$2" run_graph_awk "$1" "$CARGO_LOCKFILE_PROGRAM"
+cargo_scan_all() {
+    local list=$1 skipped=$2 path file
+    : >"$WORK_DIR/cargo-manifests"
+    : >"$WORK_DIR/cargo-manifest-skipped"
+    while IFS=$TAB read -r path file; do
+        case $path in
+            Cargo.toml | */Cargo.toml)
+                printf '%s\t%s\n' "$path" "$file" >>"$WORK_DIR/cargo-manifests"
+                continue
+                ;;
+        esac
+        if KASPER_CARGO_LOCK_DATA="$file" run_graph_awk "$path" "$CARGO_LOCKFILE_PROGRAM" >"$WORK_DIR/cargo-records" 2>"$WORK_DIR/cargo.err"; then
+            cat "$WORK_DIR/cargo-records"
+        else
+            printf '%s\t%s\n' "$path" "$(first_line_of "$WORK_DIR/cargo.err")" >>"$skipped"
+        fi
+    done <"$list"
+    if [ -s "$WORK_DIR/cargo-manifests" ]; then
+        KASPER_SKIPPED_FILES="$WORK_DIR/cargo-manifest-skipped" run_graph_awk "" "$CARGO_MANIFEST_PROGRAM" "$WORK_DIR/cargo-manifests" || return 1
+    fi
+    cat "$WORK_DIR/cargo-manifest-skipped" >>"$skipped"
 }
 
 composer_detect() {
-    paths_with_file_name_matching '^composer\.lock$'
+    lockfiles_and_unlocked_manifests '^composer\.lock$' '^composer\.json$' '^composer\.lock$'
 }
 
 composer_inputs() {
@@ -4670,13 +5007,14 @@ composer_lockfile_program() {
     cat <<'AWK'
 BEGIN {
     manifest_data = ENVIRON["KASPER_COMPOSER_JSON_DATA"]
+    manifest_only = (ENVIRON["KASPER_COMPOSER_MANIFEST_ONLY"] == "1")
     lock_source = SCAN_SOURCE
 }
 function json_file_started(name) {
     reading_manifest = (manifest_data != "" && name == manifest_data)
 }
 function json_file_invalid(message) {
-    if (!reading_manifest) fail(message)
+    if (!reading_manifest || manifest_only) fail(message)
     json_file_abandoned = 1
 }
 function json_file_finished() {
@@ -4725,6 +5063,8 @@ function json_scalar_read(parent, type, value,   role, key) {
     } else if (role == "dist") {
         if (key == "type") package_dist_type[package_count] = value
         else if (key == "url") package_dist_url[package_count] = value
+    } else if (role == "declarations") {
+        manifest_constraint[tolower(key)] = value
     } else if (key == "php") {
         if (role == "platform") lock_platform_php = value
         else if (role == "platform-overrides") lock_platform_override_php = value
@@ -4765,7 +5105,32 @@ function exact_php_version(version) {
     sub(/^v/, "", version)
     return version ~ /^[0-9]+(\.[0-9]+)*$/ ? version : ""
 }
+function exact_composer_constraint_version(constraint,   flag_at) {
+    constraint = trim(constraint)
+    flag_at = index(constraint, "@")
+    if (flag_at && tolower(substr(constraint, flag_at + 1)) ~ /^(stable|rc|beta|alpha|dev)$/) constraint = trim(substr(constraint, 1, flag_at - 1))
+    if (substr(constraint, 1, 2) == "==") constraint = trim(substr(constraint, 3))
+    else if (substr(constraint, 1, 1) == "=") constraint = trim(substr(constraint, 2))
+    if (constraint ~ /^[vV][0-9]/) constraint = substr(constraint, 2)
+    if (tolower(constraint) !~ /^[0-9]+(\.[0-9]+)?(\.[0-9]+)?(\.[0-9]+)?([._-]?(stable|beta|b|rc|alpha|a|patch|pl|p)([.-]?[0-9]+)*)?$/) return ""
+    return constraint
+}
+function emit_composer_declarations(   name, names, name_count, position, version) {
+    for (name in manifest_declared) {
+        if (index(name, "/")) names[++name_count] = name
+    }
+    for (position = 1; position <= name_count; position++) {
+        name = names[position]
+        version = exact_composer_constraint_version(manifest_constraint[name])
+        emit_node("package", "Packagist", name, version, purl("composer", name, version), "true")
+    }
+    if (exact_php_version(manifest_platform_php) != "") emit_runtime_version("php", exact_php_version(manifest_platform_php))
+}
 function json_input_finished(   position, link, name, target, key, edge, direct) {
+    if (manifest_only && manifest_read) {
+        emit_composer_declarations()
+        return
+    }
     if (!lock_read) fail("invalid JSON: unexpected end of input")
     for (position = 1; position <= package_count; position++) {
         package_role[position] = composer_package_role(position)
@@ -4825,6 +5190,12 @@ AWK
 
 composer_scan() {
     local directory
+    case $1 in
+        composer.json | */composer.json)
+            KASPER_COMPOSER_MANIFEST_ONLY=1 KASPER_COMPOSER_JSON_DATA="$2" run_graph_awk "$1" "$COMPOSER_LOCKFILE_PROGRAM" "$2"
+            return
+            ;;
+    esac
     directory=$(directory_prefix_of "$1")
     collect_selected_inputs "$directory" composer.json
     if [ "${#SELECTED_INPUT_FILES[@]}" -gt 0 ]; then
@@ -4836,7 +5207,292 @@ composer_scan() {
 }
 
 bundler_detect() {
-    paths_with_file_name_matching '^(Gemfile\.lock|gems\.locked)$'
+    lockfiles_and_unlocked_manifests '^(Gemfile\.lock|gems\.locked)$' '^(Gemfile|gems\.rb|.+\.gemspec)$' '^(Gemfile\.lock|gems\.locked)$'
+}
+
+bundler_manifest_program() {
+    cat <<'AWK'
+BEGIN {
+    gemspec_mode = (ENVIRON["KASPER_GEM_MANIFEST_KIND"] == "gemspec")
+    split("git github gitlab bitbucket path", local_option_names, " ")
+    for (position in local_option_names) local_option[local_option_names[position]] = 1
+    token_count = 0
+}
+{
+    sub(/\r$/, "")
+    if (in_block_comment) {
+        if ($0 ~ /^=end([ \t]|$)/) in_block_comment = 0
+        next
+    }
+    if ($0 ~ /^=begin([ \t]|$)/) {
+        in_block_comment = 1
+        next
+    }
+    tokenize_ruby_line($0)
+    if (!statement_continues()) finish_ruby_statement()
+}
+END {
+    if (failed) exit 1
+    finish_ruby_statement()
+    emit_gem_declarations()
+}
+function add_ruby_token(type, text) {
+    token_type[++token_count] = type
+    token_text[token_count] = text
+}
+function statement_continues(   last) {
+    if (!token_count) return 0
+    if (bracket_depth > 0) return 1
+    last = token_text[token_count]
+    return token_type[token_count] == "op" && (last == "," || last == "\\" || last == "(" || last == "[" || last == "=>" || last == ".")
+}
+function closing_delimiter(opening) {
+    if (opening == "<") return ">"
+    if (opening == "{") return "}"
+    if (opening == "(") return ")"
+    if (opening == "[") return "]"
+    return opening
+}
+function tokenize_ruby_line(rest,   character, end_at, text, closing, escaped, dynamic) {
+    while (rest != "") {
+        if (match(rest, /^[ \t]+/)) {
+            rest = substr(rest, RLENGTH + 1)
+            continue
+        }
+        character = substr(rest, 1, 1)
+        if (character == "#") break
+        if (character == "\047" || character == "\"" || (character == "%" && substr(rest, 2, 1) ~ /[qQ]/ && substr(rest, 3, 1) ~ /[<{(\[|!\/]/)) {
+            dynamic = 0
+            if (character == "%") {
+                dynamic = (substr(rest, 2, 1) == "Q")
+                closing = closing_delimiter(substr(rest, 3, 1))
+                rest = substr(rest, 4)
+            } else {
+                dynamic = (character == "\"")
+                closing = character
+                rest = substr(rest, 2)
+            }
+            text = ""
+            escaped = 0
+            end_at = 0
+            while (rest != "") {
+                character = substr(rest, 1, 1)
+                rest = substr(rest, 2)
+                if (escaped) {
+                    text = text character
+                    escaped = 0
+                } else if (character == "\\") escaped = 1
+                else if (character == closing) {
+                    end_at = 1
+                    break
+                } else text = text character
+            }
+            if (!end_at || (dynamic && index(text, "#{"))) {
+                add_ruby_token("dynamic", text)
+                if (!end_at) break
+            } else add_ruby_token("string", text)
+            continue
+        }
+        if (match(rest, /^:[A-Za-z_][A-Za-z0-9_]*[?!]?/)) {
+            add_ruby_token("symbol", substr(rest, 2, RLENGTH - 1))
+            rest = substr(rest, RLENGTH + 1)
+            continue
+        }
+        if (match(rest, /^[A-Za-z_][A-Za-z0-9_]*[?!]?:/) && substr(rest, RLENGTH + 1, 1) != ":") {
+            add_ruby_token("label", substr(rest, 1, RLENGTH - 1))
+            rest = substr(rest, RLENGTH + 1)
+            continue
+        }
+        if (match(rest, /^[A-Za-z_][A-Za-z0-9_]*[?!]?/)) {
+            add_ruby_token("word", substr(rest, 1, RLENGTH))
+            rest = substr(rest, RLENGTH + 1)
+            continue
+        }
+        if (substr(rest, 1, 2) == "=>" || substr(rest, 1, 2) == "->" || substr(rest, 1, 2) == "::") {
+            add_ruby_token("op", substr(rest, 1, 2))
+            rest = substr(rest, 3)
+            continue
+        }
+        if (character == ";") {
+            finish_ruby_statement()
+            rest = substr(rest, 2)
+            continue
+        }
+        if (index("([{", character)) bracket_depth++
+        else if (index(")]}", character) && bracket_depth > 0) bracket_depth--
+        add_ruby_token("op", character)
+        rest = substr(rest, 2)
+    }
+}
+function finish_ruby_statement(   position) {
+    if (token_count) {
+        if (gemspec_mode) read_gemspec_statement()
+        else read_gemfile_statement()
+    }
+    token_count = 0
+    bracket_depth = 0
+}
+function is_public_gem_source(type, text) {
+    if (type == "symbol") return text == "rubygems"
+    if (type != "string") return 0
+    return text == "rubygems" || tolower(text) ~ /^https?:\/\/(www\.)?rubygems\.org\/?$/
+}
+function is_ruby_op(position, text) {
+    return position <= token_count && token_type[position] == "op" && token_text[position] == text
+}
+function first_argument_position() {
+    return is_ruby_op(2, "(") ? 3 : 2
+}
+function inside_block_of_kind(kind,   level) {
+    for (level = 1; level <= block_depth; level++) {
+        if (block_kind[level] == kind) return 1
+    }
+    return 0
+}
+function opens_do_block(   position) {
+    for (position = 1; position <= token_count; position++) {
+        if (token_type[position] == "word" && token_text[position] == "do") return 1
+    }
+    return 0
+}
+function track_ruby_blocks(head, kind,   position) {
+    if (head ~ /^(if|unless|case|while|until|begin|def|class|module|for)$/) block_kind[++block_depth] = "neutral"
+    for (position = 1; position <= token_count; position++) {
+        if (token_type[position] != "word") continue
+        if (token_text[position] == "do") block_kind[++block_depth] = kind
+        else if (token_text[position] == "end" && block_depth > 0) block_depth--
+    }
+}
+function read_gemfile_statement(   head, kind, position) {
+    head = (token_type[1] == "word") ? token_text[1] : ""
+    kind = "neutral"
+    position = first_argument_position()
+    if (head == "source") {
+        kind = is_public_gem_source(token_type[position], token_text[position]) ? "public_source" : "private_source"
+        if (!opens_do_block()) {
+            global_source_count++
+            if (kind == "public_source") global_source_is_public = 1
+        }
+    } else if (head in local_option) kind = "local_source"
+    else if (head == "git_source" && token_type[position] == "symbol") local_option[token_text[position]] = 1
+    else if (!inside_block_of_kind("private_source") && !inside_block_of_kind("local_source")) {
+        if (head == "gem") read_gem_call(position)
+        else if (head == "ruby") read_ruby_call(position)
+    }
+    track_ruby_blocks(head, kind)
+}
+function is_option_key(position) {
+    return token_type[position] == "label" || ((token_type[position] == "symbol" || token_type[position] == "string") && is_ruby_op(position + 1, "=>"))
+}
+function option_value_position(position) {
+    if (token_type[position] == "label") return position + 1
+    return position + 2
+}
+function after_freeze(position) {
+    if (is_ruby_op(position, ".") && token_type[position + 1] == "word" && token_text[position + 1] == "freeze") return position + 2
+    return position
+}
+function read_requirements(position) {
+    requirement_count = 0
+    requirements_are_literal = 1
+    while (position <= token_count) {
+        if (is_option_key(position)) return position
+        if (token_type[position] == "string") {
+            requirement[++requirement_count] = token_text[position]
+            position = after_freeze(position + 1)
+        } else if (is_ruby_op(position, "[")) {
+            position++
+            while (!is_ruby_op(position, "]")) {
+                if (token_type[position] != "string") {
+                    requirements_are_literal = 0
+                    return position
+                }
+                requirement[++requirement_count] = token_text[position]
+                position = after_freeze(position + 1)
+                if (is_ruby_op(position, ",")) position++
+            }
+            position++
+        } else {
+            requirements_are_literal = 0
+            return position
+        }
+        if (!is_ruby_op(position, ",")) return position
+        position++
+    }
+    return position
+}
+function exact_gem_requirement_version(   text) {
+    if (!requirements_are_literal || requirement_count != 1) return ""
+    text = trim(requirement[1])
+    if (substr(text, 1, 1) == "=") text = trim(substr(text, 2))
+    return text ~ /^[0-9]+(\.[0-9a-zA-Z]+)*(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/ ? text : ""
+}
+function read_gem_name(position) {
+    if (token_type[position] != "string" || token_text[position] !~ /^[A-Za-z0-9._-]+$/) return ""
+    return token_text[position]
+}
+function arguments_after_name(position) {
+    position = after_freeze(position + 1)
+    if (is_ruby_op(position, ",")) return read_requirements(position + 1)
+    requirement_count = 0
+    requirements_are_literal = 1
+    return position
+}
+function read_gem_call(position,   name, version, scan, key, value_at, public_source) {
+    name = read_gem_name(position)
+    if (name == "") return
+    scan = arguments_after_name(position)
+    version = exact_gem_requirement_version()
+    public_source = inside_block_of_kind("public_source")
+    for (; scan <= token_count; scan++) {
+        if (!is_option_key(scan)) continue
+        key = token_text[scan]
+        value_at = option_value_position(scan)
+        if (key in local_option) return
+        if (key == "source") {
+            if (!is_public_gem_source(token_type[value_at], token_text[value_at])) return
+            public_source = 1
+        }
+    }
+    remember_declared_gem(name, version, public_source)
+}
+function remember_declared_gem(name, version, public_source) {
+    declared_gem_count++
+    declared_gem_name[declared_gem_count] = name
+    declared_gem_version[declared_gem_count] = version
+    declared_gem_public[declared_gem_count] = public_source
+}
+function read_ruby_call(position,   scan, value_at) {
+    if (token_type[position] != "string") return
+    scan = read_requirements(position)
+    for (; scan <= token_count; scan++) {
+        if (!is_option_key(scan)) continue
+        value_at = option_value_position(scan)
+        if (token_text[scan] == "engine" && !(token_type[value_at] == "string" && token_text[value_at] == "ruby")) return
+    }
+    ruby_runtime_version = exact_gem_requirement_version()
+}
+function read_gemspec_statement(   position, name) {
+    for (position = 2; position <= token_count; position++) {
+        if (token_type[position] != "word" || !is_ruby_op(position - 1, ".") || token_text[position] !~ /^add_(runtime_|development_)?dependency$/) continue
+        name = read_gem_name(position + (is_ruby_op(position + 1, "(") ? 2 : 1))
+        if (name == "") continue
+        arguments_after_name(position + (is_ruby_op(position + 1, "(") ? 2 : 1))
+        remember_declared_gem(name, exact_gem_requirement_version(), 1)
+    }
+}
+function emit_gem_declarations(   position, key, global_is_public) {
+    global_is_public = !global_source_count || global_source_is_public
+    for (position = 1; position <= declared_gem_count; position++) {
+        if (!declared_gem_public[position] && !global_is_public) continue
+        key = declared_gem_name[position] "\037" declared_gem_version[position]
+        if (key in gem_emitted) continue
+        gem_emitted[key] = 1
+        emit_node("package", "RubyGems", declared_gem_name[position], declared_gem_version[position], purl("gem", declared_gem_name[position], declared_gem_version[position]), "true")
+    }
+    if (ruby_runtime_version != "") emit_runtime_version("ruby", ruby_runtime_version)
+}
+AWK
 }
 
 bundler_lockfile_program() {
@@ -4971,7 +5627,15 @@ AWK
 }
 
 bundler_scan() {
-    run_graph_awk "$1" "$BUNDLER_LOCKFILE_PROGRAM" "$2"
+    case $1 in
+        *.gemspec)
+            KASPER_GEM_MANIFEST_KIND=gemspec run_graph_awk "$1" "$BUNDLER_MANIFEST_PROGRAM" "$2"
+            ;;
+        Gemfile | */Gemfile | gems.rb | */gems.rb)
+            KASPER_GEM_MANIFEST_KIND=gemfile run_graph_awk "$1" "$BUNDLER_MANIFEST_PROGRAM" "$2"
+            ;;
+        *) run_graph_awk "$1" "$BUNDLER_LOCKFILE_PROGRAM" "$2" ;;
+    esac
 }
 
 nuget_detect() {
@@ -6716,6 +7380,9 @@ $npm_package_library
 $(npm_lockfile_reader_program)"
     NPM_GRAPH_BUILDER_PROGRAM="$npm_package_library
 $(npm_graph_builder_program)"
+    NPM_MANIFEST_PROGRAM="$json_reader_library
+$npm_package_library
+$(npm_manifest_program)"
     PROJECT_MANIFEST_READER_PROGRAM="$json_reader_library
 $(project_manifest_reader_program)"
     YARN_LOCKFILE_PROGRAM="$npm_package_library
@@ -6732,6 +7399,8 @@ $(requirements_scan_program)"
 $python_package_library
 $(pipfile_declarations_library)
 $(python_scan_program)"
+    CONDA_ENVIRONMENT_PROGRAM="$python_package_library
+$(conda_environment_program)"
     PIPENV_LOCKFILE_PROGRAM="$json_reader_library
 $toml_reader_library
 $python_package_library
@@ -6743,11 +7412,15 @@ $(maven_scan_program)"
 $(gradle_scan_program)"
     CARGO_LOCKFILE_PROGRAM="$toml_reader_library
 $(cargo_lockfile_program)"
+    CARGO_MANIFEST_PROGRAM="$toml_reader_library
+$(cargo_manifest_program)"
     COMPOSER_LOCKFILE_PROGRAM="$json_reader_library
 $runtime_version_library
 $(composer_lockfile_program)"
     BUNDLER_LOCKFILE_PROGRAM="$runtime_version_library
 $(bundler_lockfile_program)"
+    BUNDLER_MANIFEST_PROGRAM="$runtime_version_library
+$(bundler_manifest_program)"
     NUGET_LOCKFILE_PROGRAM="$json_reader_library
 $runtime_version_library
 $nuget_package_library
@@ -6837,7 +7510,7 @@ function drop_versionless_nodes_with_a_versioned_twin(   position, name_key) {
     }
     for (position = 1; position <= node_count; position++) {
         name_key = node_kind[position] "\037" node_ecosystem[position] "\037" node_name[position]
-        node_dropped[position] = (node_ecosystem[position] == "Maven" || node_ecosystem[position] == "PyPI" || node_ecosystem[position] == "NuGet" || node_ecosystem[position] == "docker") && node_version[position] == "" && (name_key in versioned_name)
+        node_dropped[position] = node_ecosystem[position] ~ /^(Maven|PyPI|NuGet|docker|npm|Packagist|crates\.io|RubyGems)$/ && node_version[position] == "" && (name_key in versioned_name)
     }
 }
 function merge_direct(first, second) {

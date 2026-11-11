@@ -1,0 +1,2 @@
+source "https://gems.example"
+gem "x", "1.0.0"

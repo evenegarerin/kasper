@@ -1,0 +1,31 @@
+{
+  "name": "@acme/lib",
+  "version": "1.0.0",
+  "dependencies": {
+    "exact": "1.2.3",
+    "equals-v": "=v2.0.0",
+    "padded": "v01.02.03-beta.01+build.5",
+    "caret": "^4.17.21",
+    "tilde": "~1.0.0",
+    "star": "*",
+    "empty": "",
+    "tag": "latest",
+    "x-range": "1.x",
+    "alias": "npm:real-package@3.1.4",
+    "scoped-alias": "npm:@scope/real@^2.0.0",
+    "workspace-dep": "workspace:*",
+    "file-dep": "file:../file-dep",
+    "link-dep": "link:../link-dep",
+    "git-dep": "git+https://github.com/acme/git-dep.git",
+    "github-dep": "github:acme/github-dep",
+    "shorthand": "acme/shorthand#v1",
+    "url-dep": "https://example.com/url-dep.tgz",
+    "path-dep": "./vendor/path-dep",
+    "tarball": "local-dep.tgz",
+    "Upper-Case": "1.0.0",
+    "lodash": "^4.0.0"
+  },
+  "devDependencies": {"exact": "^1.0.0", "dev-only": "5.0.0"},
+  "optionalDependencies": {"optional-dep": "0.1.0"},
+  "peerDependencies": {"react": ">=17"}
+}

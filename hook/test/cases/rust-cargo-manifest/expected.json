@@ -1,0 +1,11 @@
+{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"39c165cbc75dc281f8b20364f00c43551910e3f2"},"technologies":[
+{"id":"pkg:cargo/anyhow","kind":"package","ecosystem":"crates.io","name":"anyhow","purl":"pkg:cargo/anyhow","direct":true,"source":"crates/a/Cargo.toml"},
+{"id":"pkg:cargo/cc","kind":"package","ecosystem":"crates.io","name":"cc","purl":"pkg:cargo/cc","direct":true,"source":"crates/a/Cargo.toml"},
+{"id":"pkg:cargo/criterion@0.5.1","kind":"package","ecosystem":"crates.io","name":"criterion","version":"0.5.1","purl":"pkg:cargo/criterion@0.5.1","direct":true,"source":"crates/a/Cargo.toml"},
+{"id":"pkg:cargo/itoa@1.0.9","kind":"package","ecosystem":"crates.io","name":"itoa","version":"1.0.9","purl":"pkg:cargo/itoa@1.0.9","direct":true,"source":"locked/Cargo.lock"},
+{"id":"pkg:cargo/libc","kind":"package","ecosystem":"crates.io","name":"libc","purl":"pkg:cargo/libc","direct":true,"source":"crates/a/Cargo.toml"},
+{"id":"pkg:cargo/real-crate@2.0.0","kind":"package","ecosystem":"crates.io","name":"real-crate","version":"2.0.0","purl":"pkg:cargo/real-crate@2.0.0","direct":true,"source":"crates/a/Cargo.toml"},
+{"id":"pkg:cargo/regex@1.10.2","kind":"package","ecosystem":"crates.io","name":"regex","version":"1.10.2","purl":"pkg:cargo/regex@1.10.2","direct":true,"source":"crates/a/Cargo.toml"},
+{"id":"pkg:cargo/serde@1.0.190","kind":"package","ecosystem":"crates.io","name":"serde","version":"1.0.190","purl":"pkg:cargo/serde@1.0.190","direct":true,"source":"crates/a/Cargo.toml"},
+{"id":"pkg:cargo/tokio","kind":"package","ecosystem":"crates.io","name":"tokio","purl":"pkg:cargo/tokio","direct":true,"source":"crates/a/Cargo.toml"}
+]}
