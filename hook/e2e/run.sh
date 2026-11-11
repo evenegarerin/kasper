@@ -134,7 +134,7 @@ while IFS=$'\t' read -r id ecosystem url sha notes; do
   fi
 done <"$e2e/corpus.tsv"
 [ "${#corpus[@]}" -gt 0 ] || {
-  say "no corpus entry matches '$filter' (use a repo id or npm, yarn, pnpm, bun, gomod, requirements, python, pipenv, conda, maven, gradle, cargo, composer, bundler, nuget, swift, pub, container, runtime)"
+  say "no corpus entry matches '$filter' (use a repo id or npm, yarn, pnpm, bun, gomod, requirements, python, pipenv, conda, maven, gradle, cargo, composer, bundler, nuget, swift, pub, actions, container, runtime)"
   exit 2
 }
 
@@ -195,7 +195,8 @@ check_out_manifests() { # <dir> <sha>
     'composer.lock' 'composer.json' 'Gemfile.lock' 'gems.locked' '*.csproj' '*.fsproj' '*.vbproj' 'packages.config' \
     'packages.lock.json' 'packages.*.lock.json' 'global.json' 'Directory.Build.props' 'Directory.Build.targets' \
     'Directory.Packages.props' 'environment.yml' 'environment.yaml' 'pylock.toml' 'pylock.*.toml' 'Cargo.toml' 'Gemfile' \
-    'gems.rb' '*.gemspec' 'Package.resolved' 'Package.swift' 'pubspec.lock' 'pubspec.yaml' </dev/null 2>/dev/null &&
+    'gems.rb' '*.gemspec' 'Package.resolved' 'Package.swift' 'pubspec.lock' 'pubspec.yaml' \
+    '/.github/workflows/*.yml' '/.github/workflows/*.yaml' 'action.yml' 'action.yaml' </dev/null 2>/dev/null &&
     git -C "$1" -c advice.detachedHead=false checkout -q --detach "$2" </dev/null
 }
 
@@ -249,6 +250,7 @@ list_manifests() { # <repo dir>
       if (!dotnet_build_output && (name ~ /.\.(csproj|fsproj|vbproj)$/ || name == "packages.config")) dotnet_project_found = 1
       if (!dotnet_build_output && (name ~ /.\.(csproj|fsproj|vbproj)$/ || name ~ /^(packages\.config|packages(\..+)?\.lock\.json|global\.json|Directory\.Build\.props|Directory\.Build\.targets|Directory\.Packages\.props)$/)) nuget_file[++nuget_count] = path
       if (tolower(name) ~ /^(\.env.*|\.npmrc|\.pypirc|\.netrc|\.git-credentials|\.dockercfg|\.htpasswd|credentials.*|secrets?(\..*)?|.*\.(pem|key|p12|pfx|jks|keystore|kdbx))$/) next
+      if (path ~ /^\.github\/workflows\/[^\/]+\.ya?ml$/ || name ~ /^action\.ya?ml$/) print "actions\t" path
       if (name == "package-lock.json" || name == "npm-shrinkwrap.json") print "npm\t" path
       else if (name == "yarn.lock") print "yarn\t" path
       else if (name == "pnpm-lock.yaml") print "pnpm\t" path
@@ -344,6 +346,7 @@ run_oracle() { # <ecosystem> <repo dir> <package.json list> <paths...>; records 
     pub-manifest) docker_run --network none -v "$repo:/repo:ro" "$pub_oracle_image" pub-oracle manifest /repo "$@" ;;
     container) docker_run -v "$repo:/repo:ro" "$container_oracle_image" container-oracle /repo "$@" ;;
     runtime) docker_run "${mounts[@]}" "$python_image" python -I /oracle/runtime-oracle.py /repo "$@" ;;
+    actions) docker_run --network none "${mounts[@]}" "$python_image" python -I /oracle/actions-oracle.py /repo "$@" ;;
   esac
 }
 
@@ -361,7 +364,7 @@ expected_records() { # <id> <repo dir> <manifests file> <out dir>; writes expect
   : >"$out/expected.raw"
   : >"$out/oracle.log"
   awk -F'\t' '$1 == "package-json" { print $2 }' "$manifests" >"$out/package-json.txt"
-  for ecosystem in npm npm-manifest yarn pnpm bun gomod requirements python pipenv conda maven gradle cargo cargo-manifest composer composer-manifest bundler bundler-manifest nuget swift pub pub-manifest container runtime; do
+  for ecosystem in npm npm-manifest yarn pnpm bun gomod requirements python pipenv conda maven gradle cargo cargo-manifest composer composer-manifest bundler bundler-manifest nuget swift pub pub-manifest actions container runtime; do
     mapfile -t paths < <(awk -F'\t' -v e="$ecosystem" '$1 == e { print $2 }' "$manifests")
     [ "${#paths[@]}" -gt 0 ] || continue
     key=$( (printf '%s\n' "$id" "$(git -C "$repo" rev-parse HEAD)" "$oracle_key" "${paths[@]}" && cat "$out/package-json.txt" "$reviewed_records") | sha256sum | cut -c1-16)
@@ -408,7 +411,7 @@ merge_expected() { # <raw> <out>
       }
       for (i = 1; i <= count; i++) {
         split(order[i], f, OFS)
-        if (f[2] ~ /^(Maven|PyPI|NuGet|docker|npm|Packagist|crates\.io|RubyGems|SwiftURL|Pub)$/ && f[4] == "" && ((f[1] OFS f[2] OFS f[3]) in versioned)) continue
+        if (f[2] ~ /^(Maven|PyPI|NuGet|docker|npm|Packagist|crates\.io|RubyGems|SwiftURL|Pub|GitHub Actions)$/ && f[4] == "" && ((f[1] OFS f[2] OFS f[3]) in versioned)) continue
         print "node", order[i], direct[order[i]], sources[order[i]]
       }
       for (edge in edges) print "edge", edge

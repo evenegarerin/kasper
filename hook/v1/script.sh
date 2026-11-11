@@ -7551,7 +7551,7 @@ function read_actions_line(indent, content, is_workflow,   rest, key, parent_kin
     } else if (!is_workflow && parent_kind == "root" && key == "runs") kind = "runs"
     else if ((parent_kind == "job" || parent_kind == "runs") && key == "steps") {
         kind = "steps"
-        if (yaml_value_kind == "flow") read_flow_steps(yaml_flow_text)
+        if (yaml_value_kind == "flow") read_flow_steps(yaml_flow_text, yaml_comment)
     } else if ((parent_kind == "job" || parent_kind == "step") && key == "uses") {
         if (yaml_value_kind == "scalar") report_action_reference(yaml_scalar, yaml_comment)
     } else if (parent_kind == "runs" && key == "using" && yaml_value_kind == "scalar") action_using = yaml_scalar
@@ -7573,12 +7573,12 @@ function push_actions_entry(indent, kind, is_item) {
     actions_kind[actions_depth] = kind
     actions_is_item[actions_depth] = is_item
 }
-function read_flow_steps(text,   items, item_count, position, item) {
+function read_flow_steps(text, comment,   items, item_count, position, item) {
     if (substr(text, 1, 1) != "[") return
     item_count = split_yaml_flow_items(substr(text, 2, length(text) - 2), items)
     for (position = 1; position <= item_count; position++) {
         item = trim(items[position])
-        if (substr(item, 1, 1) == "{") read_flow_mapping_uses(item, "")
+        if (substr(item, 1, 1) == "{") read_flow_mapping_uses(item, comment)
     }
 }
 function read_flow_mapping_uses(text, comment,   items, item_count, position, item) {
