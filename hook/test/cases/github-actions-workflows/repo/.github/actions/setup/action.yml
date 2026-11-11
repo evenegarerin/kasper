@@ -1,0 +1,13 @@
+name: Setup
+description: composite action
+inputs:
+  uses:
+    description: an input named uses
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5.1.0
+    - run: echo hello
+      shell: bash
+    - uses: ./local/nested
+    - uses: docker://python:3.12-slim

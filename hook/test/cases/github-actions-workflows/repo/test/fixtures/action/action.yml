@@ -1,0 +1,4 @@
+runs:
+  using: composite
+  steps:
+    - uses: fixture/excluded@v1.0.0

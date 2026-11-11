@@ -1,0 +1,4 @@
+jobs:
+  a:
+    steps:
+      - uses: tools/not-root@v1.0.0

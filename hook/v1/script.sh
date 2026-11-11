@@ -204,6 +204,23 @@
 #              for an exact 1.2.3 (^, ranges and any give the package without
 #              a version); sdk, git, path and other-server dependencies are
 #              not reported (Dart and Flutter SDK versions are not runtimes)
+#     GitHub Actions
+#              workflows (.github/workflows/*.yml and *.yaml at the root of
+#              the commit, not in subdirectories) and action.yml or
+#              action.yaml files anywhere: every uses: of jobs.<id>.steps
+#              and of reusable workflow calls jobs.<id>.uses, and of the
+#              runs.steps of composite actions, as a direct GitHub Actions
+#              package named owner/repo in lowercase (a sub-path or workflow
+#              path after it dropped), with a version only when the ref is a
+#              full version (v4.1.2, 4.1.2, pre-releases too, a leading v
+#              dropped) or a 40-hex commit sha followed on the same line by
+#              a version comment (# v4.1.2, # 4.1.2, # tag=v4.1.2,
+#              # pin@v4.1.2, # ratchet:owner/repo@v4.1.2); moving tags such
+#              as v4 or v4.1, branches, bare shas and other refs give the
+#              package without a version; docker://image uses and the
+#              runs.image of a docker action as container images (named as
+#              below); local actions and workflows (./...) and uses: values
+#              with ${{ }} expressions are not reported
 #     Docker   Dockerfile, Containerfile, Dockerfile.*, *.Dockerfile and
 #              *.dockerfile: the image of every FROM and COPY --from (build
 #              stages named with AS, scratch and stage numbers are not
@@ -212,10 +229,12 @@
 #              files (docker-compose*.yml, compose*.yml, .yaml too): the
 #              image of every service, also through YAML anchors and merge
 #              keys, with ${VAR:-default} defaults (variables are never read
-#              from .env files or the environment); other YAML files are not
-#              read. Each image is a direct container image named without
-#              docker.io/ and library/ (other registries and ports are kept,
-#              lowercase) with its tag as version, latest without a tag, no
+#              from .env files or the environment); other YAML files
+#              (Kubernetes manifests, Helm charts, CI files other than the
+#              GitHub Actions files above) are not read. Each image is a
+#              direct container image named without docker.io/ and library/
+#              (other registries and ports are kept, lowercase) with its
+#              tag as version, latest without a tag, no
 #              version for a digest only or a tag from an unknown variable;
 #              a name from an unknown variable is left out
 #     Runtimes .nvmrc and .node-version (nodejs), .ruby-version,
@@ -278,7 +297,7 @@ readonly MAX_PAYLOAD_BYTES=5242880
 readonly UPLOAD_TIMEOUT_SECONDS=20
 readonly TAB=$'\t'
 
-ECOSYSTEMS="npm yarn pnpm bun gomod requirements pipenv python conda maven gradle cargo composer bundler nuget swift pub container runtime"
+ECOSYSTEMS="npm yarn pnpm bun gomod requirements pipenv python conda maven gradle cargo composer bundler nuget swift pub actions container runtime"
 
 WORK_DIR=""
 SELECTED_INPUT_FILES=()
@@ -307,6 +326,7 @@ NUGET_PROJECT_PROGRAM=""
 SWIFT_RESOLVED_PROGRAM=""
 PUB_PROGRAM=""
 CONTAINER_SCAN_PROGRAM=""
+ACTIONS_SCAN_PROGRAM=""
 RUNTIME_SCAN_PROGRAM=""
 RUNTIME_PACKAGE_JSON_PROGRAM=""
 
@@ -639,6 +659,130 @@ function yaml_skips_block_scalar_line(line,   indentation) {
     if (line ~ /^[ \t]*$/ || indentation > yaml_block_scalar_parent_indentation) return 1
     yaml_end_block_scalar()
     return 0
+}
+AWK
+}
+
+awk_yaml_value_library() {
+    cat <<'AWK'
+function split_yaml_key(text,   closing) {
+    yaml_key = ""
+    yaml_value = ""
+    if (substr(text, 1, 1) == "\"" || substr(text, 1, 1) == "\047") {
+        closing = yaml_closing_quote(text, 2, substr(text, 1, 1))
+        if (!closing || substr(text, closing + 1) !~ /^[ \t]*:([ \t]|$)/) return 0
+        yaml_key = yaml_unquote(substr(text, 1, closing))
+        yaml_value = substr(text, closing + 1)
+        sub(/^[ \t]*:/, "", yaml_value)
+    } else {
+        if (index("[]{}&*!|>%@`?#,", substr(text, 1, 1))) return 0
+        if (!match(text, /:([ \t]|$)/)) return 0
+        yaml_key = trim(substr(text, 1, RSTART - 1))
+        yaml_value = substr(text, RSTART + 1)
+    }
+    yaml_value = trim(yaml_value)
+    return 1
+}
+function yaml_closing_quote(text, from, quote,   position, character) {
+    for (position = from; position <= length(text); position++) {
+        character = substr(text, position, 1)
+        if (quote == "\"" && character == "\\") position++
+        else if (character == quote) {
+            if (quote == "\047" && substr(text, position + 1, 1) == "\047") position++
+            else return position
+        }
+    }
+    return 0
+}
+function yaml_unquote(text,   inner) {
+    inner = substr(text, 2, length(text) - 2)
+    if (substr(text, 1, 1) == "\"") return json_unescape(inner)
+    gsub(/\047\047/, "\047", inner)
+    return inner
+}
+function yaml_flow_depth_change(text,   change, position, character, quote) {
+    change = 0
+    quote = ""
+    for (position = 1; position <= length(text); position++) {
+        character = substr(text, position, 1)
+        if (quote != "") {
+            if (character == quote) quote = ""
+            else if (character == "\\" && quote == "\"") position++
+            continue
+        }
+        if (character == "#" && (position == 1 || substr(text, position - 1, 1) ~ /[ \t]/)) break
+        if (character == "\"" || character == "\047") quote = character
+        else if (character == "[" || character == "{") change++
+        else if (character == "]" || character == "}") change--
+    }
+    return change
+}
+function read_yaml_value(text,   closing, first) {
+    yaml_anchor = ""
+    yaml_alias = ""
+    yaml_scalar = ""
+    yaml_flow_text = ""
+    yaml_comment = ""
+    while (1) {
+        if (match(text, /^&[^ \t]+/)) {
+            yaml_anchor = substr(text, 2, RLENGTH - 1)
+            text = trim(substr(text, RLENGTH + 1))
+        } else if (match(text, /^![^ \t]*/)) text = trim(substr(text, RLENGTH + 1))
+        else break
+    }
+    first = substr(text, 1, 1)
+    if (text == "" || first == "#") yaml_value_kind = "empty"
+    else if (first == "*") {
+        yaml_value_kind = "alias"
+        match(text, /^\*[A-Za-z0-9_.-]+/)
+        yaml_alias = substr(text, 2, RLENGTH - 1)
+    } else if (yaml_is_block_scalar_header(text)) yaml_value_kind = "block"
+    else if (first == "[" || first == "{") {
+        yaml_flow_depth = yaml_flow_depth_change(text)
+        yaml_value_kind = yaml_flow_depth > 0 ? "flow_open" : "flow"
+        yaml_flow_text = text
+        if (match(yaml_flow_text, /[ \t]+#/)) yaml_comment = substr(yaml_flow_text, RSTART + RLENGTH)
+        sub(/[ \t]+#.*$/, "", yaml_flow_text)
+    } else if (first == "\"" || first == "\047") {
+        closing = yaml_closing_quote(text, 2, first)
+        if (!closing) {
+            yaml_value_kind = "quote_open"
+            yaml_quote_character = first
+        } else {
+            yaml_value_kind = "scalar"
+            yaml_scalar = yaml_unquote(substr(text, 1, closing))
+            if (match(substr(text, closing + 1), /^[ \t]+#/)) yaml_comment = substr(text, closing + RLENGTH + 1)
+        }
+    } else {
+        yaml_value_kind = "scalar"
+        if (match(text, /[ \t]+#/)) yaml_comment = substr(text, RSTART + RLENGTH)
+        sub(/[ \t]+#.*$/, "", text)
+        yaml_scalar = trim(text)
+        if (yaml_scalar == "~" || yaml_scalar == "null" || yaml_scalar == "Null" || yaml_scalar == "NULL") yaml_scalar = ""
+    }
+}
+function split_yaml_flow_items(text, items,   count, position, character, depth, quote, start) {
+    count = 0
+    depth = 0
+    quote = ""
+    start = 1
+    for (position = 1; position <= length(text); position++) {
+        character = substr(text, position, 1)
+        if (quote != "") {
+            if (character == quote) quote = ""
+            else if (character == "\\" && quote == "\"") position++
+            continue
+        }
+        if (character == "\"" || character == "\047") quote = character
+        else if (character == "[" || character == "{") depth++
+        else if (character == "]" || character == "}") depth--
+        else if (character == "," && !depth) {
+            items[++count] = substr(text, start, position - start)
+            start = position + 1
+        }
+    }
+    items[++count] = substr(text, start)
+    return count
 }
 AWK
 }
@@ -7169,13 +7313,13 @@ function read_compose_file(file,   line, status, indent, content, skip_mode, flo
         }
         if (content == "" || content ~ /^#/ || substr(content, 1, 1) == "\t" || line ~ /^(---|\.\.\.)([ \t]|$)/ || line ~ /^%/) continue
         read_compose_line(file, indent, content)
-        if (compose_value_kind == "block") yaml_begin_block_scalar(compose_line_indent)
-        else if (compose_value_kind == "flow_open") {
+        if (yaml_value_kind == "block") yaml_begin_block_scalar(compose_line_indent)
+        else if (yaml_value_kind == "flow_open") {
             skip_mode = "flow"
-            flow_depth = compose_flow_depth
-        } else if (compose_value_kind == "quote_open") {
+            flow_depth = yaml_flow_depth
+        } else if (yaml_value_kind == "quote_open") {
             skip_mode = "quote"
-            quote_character = compose_quote_character
+            quote_character = yaml_quote_character
         }
     }
     close(file_data[file])
@@ -7191,7 +7335,7 @@ function read_compose_file(file,   line, status, indent, content, skip_mode, flo
     }
 }
 function read_compose_line(file, indent, content,   rest, parent_kind, parent_entity, kind, entity, key, anchor) {
-    compose_value_kind = ""
+    yaml_value_kind = ""
     compose_line_indent = indent
     while (content ~ /^-([ \t]|$)/) {
         compose_line_indent = indent
@@ -7205,7 +7349,7 @@ function read_compose_line(file, indent, content,   rest, parent_kind, parent_en
     }
     if (!split_yaml_key(content)) {
         read_yaml_value(content)
-        if (yaml_anchor != "" && compose_value_kind == "empty") anchor_open_compose_entry(file, indent, yaml_anchor)
+        if (yaml_anchor != "" && yaml_value_kind == "empty") anchor_open_compose_entry(file, indent, yaml_anchor)
         return
     }
     compose_line_indent = indent
@@ -7223,17 +7367,17 @@ function read_compose_line(file, indent, content,   rest, parent_kind, parent_en
         compose_service[++compose_service_count] = entity
     }
     anchor = yaml_anchor
-    if (anchor != "" && (compose_value_kind == "empty" || compose_value_kind == "flow") && (kind == "other" || kind == "service")) {
+    if (anchor != "" && (yaml_value_kind == "empty" || yaml_value_kind == "flow") && (kind == "other" || kind == "service")) {
         if (!entity) {
             entity = ++compose_entity_count
             kind = "anchor"
         }
         compose_anchor_entity[file, anchor] = entity
     }
-    if (anchor != "" && compose_value_kind == "scalar") compose_anchor_scalar[file, anchor] = yaml_scalar
+    if (anchor != "" && yaml_value_kind == "scalar") compose_anchor_scalar[file, anchor] = yaml_scalar
     if (parent_kind == "service" || parent_kind == "anchor") remember_compose_field(parent_entity, key)
-    if (kind == "service" && compose_value_kind == "alias") add_compose_merge(entity, yaml_alias)
-    if (entity && compose_value_kind == "flow" && substr(yaml_flow_text, 1, 1) == "{") read_compose_flow_mapping(entity, yaml_flow_text)
+    if (kind == "service" && yaml_value_kind == "alias") add_compose_merge(entity, yaml_alias)
+    if (entity && yaml_value_kind == "flow" && substr(yaml_flow_text, 1, 1) == "{") read_compose_flow_mapping(entity, yaml_flow_text)
     push_compose_entry(indent, kind, entity)
 }
 function anchor_open_compose_entry(file, indent, anchor) {
@@ -7256,11 +7400,11 @@ function push_compose_entry(indent, kind, entity) {
 }
 function remember_compose_field(entity, key,   alias_count, aliases, position) {
     if (key == "image") {
-        if (compose_value_kind == "scalar" || compose_value_kind == "empty") compose_image[entity] = yaml_scalar
-        else if (compose_value_kind == "alias") compose_image_alias[entity] = yaml_alias
+        if (yaml_value_kind == "scalar" || yaml_value_kind == "empty") compose_image[entity] = yaml_scalar
+        else if (yaml_value_kind == "alias") compose_image_alias[entity] = yaml_alias
     } else if (key == "<<") {
-        if (compose_value_kind == "alias") add_compose_merge(entity, yaml_alias)
-        else if (compose_value_kind == "flow" && substr(yaml_flow_text, 1, 1) == "[") {
+        if (yaml_value_kind == "alias") add_compose_merge(entity, yaml_alias)
+        else if (yaml_value_kind == "flow" && substr(yaml_flow_text, 1, 1) == "[") {
             alias_count = split(substr(yaml_flow_text, 2, length(yaml_flow_text) - 2), aliases, ",")
             for (position = 1; position <= alias_count; position++) {
                 aliases[position] = trim(aliases[position])
@@ -7282,29 +7426,6 @@ function read_compose_flow_mapping(entity, text,   inner, items, item_count, pos
         remember_compose_field(entity, yaml_key)
     }
 }
-function split_yaml_flow_items(text, items,   count, position, character, depth, quote, start) {
-    count = 0
-    depth = 0
-    quote = ""
-    start = 1
-    for (position = 1; position <= length(text); position++) {
-        character = substr(text, position, 1)
-        if (quote != "") {
-            if (character == quote) quote = ""
-            else if (character == "\\" && quote == "\"") position++
-            continue
-        }
-        if (character == "\"" || character == "\047") quote = character
-        else if (character == "[" || character == "{") depth++
-        else if (character == "]" || character == "}") depth--
-        else if (character == "," && !depth) {
-            items[++count] = substr(text, start, position - start)
-            start = position + 1
-        }
-    }
-    items[++count] = substr(text, start)
-    return count
-}
 function compose_image_of(file, entity, depth,   position, alias_name, found) {
     if (depth > 20) return ""
     if (entity in compose_image) return compose_image[entity]
@@ -7320,103 +7441,197 @@ function compose_image_of(file, entity, depth,   position, alias_name, found) {
     }
     return ""
 }
-function split_yaml_key(text,   closing) {
-    yaml_key = ""
-    yaml_value = ""
-    if (substr(text, 1, 1) == "\"" || substr(text, 1, 1) == "\047") {
-        closing = yaml_closing_quote(text, 2, substr(text, 1, 1))
-        if (!closing || substr(text, closing + 1) !~ /^[ \t]*:([ \t]|$)/) return 0
-        yaml_key = yaml_unquote(substr(text, 1, closing))
-        yaml_value = substr(text, closing + 1)
-        sub(/^[ \t]*:/, "", yaml_value)
-    } else {
-        if (index("[]{}&*!|>%@`?#,", substr(text, 1, 1))) return 0
-        if (!match(text, /:([ \t]|$)/)) return 0
-        yaml_key = trim(substr(text, 1, RSTART - 1))
-        yaml_value = substr(text, RSTART + 1)
-    }
-    yaml_value = trim(yaml_value)
-    return 1
-}
-function yaml_closing_quote(text, from, quote,   position, character) {
-    for (position = from; position <= length(text); position++) {
-        character = substr(text, position, 1)
-        if (quote == "\"" && character == "\\") position++
-        else if (character == quote) {
-            if (quote == "\047" && substr(text, position + 1, 1) == "\047") position++
-            else return position
-        }
-    }
-    return 0
-}
-function yaml_unquote(text,   inner) {
-    inner = substr(text, 2, length(text) - 2)
-    if (substr(text, 1, 1) == "\"") return json_unescape(inner)
-    gsub(/\047\047/, "\047", inner)
-    return inner
-}
-function yaml_flow_depth_change(text,   change, position, character, quote) {
-    change = 0
-    quote = ""
-    for (position = 1; position <= length(text); position++) {
-        character = substr(text, position, 1)
-        if (quote != "") {
-            if (character == quote) quote = ""
-            else if (character == "\\" && quote == "\"") position++
-            continue
-        }
-        if (character == "#" && (position == 1 || substr(text, position - 1, 1) ~ /[ \t]/)) break
-        if (character == "\"" || character == "\047") quote = character
-        else if (character == "[" || character == "{") change++
-        else if (character == "]" || character == "}") change--
-    }
-    return change
-}
-function read_yaml_value(text,   closing, first) {
-    yaml_anchor = ""
-    yaml_alias = ""
-    yaml_scalar = ""
-    yaml_flow_text = ""
-    while (1) {
-        if (match(text, /^&[^ \t]+/)) {
-            yaml_anchor = substr(text, 2, RLENGTH - 1)
-            text = trim(substr(text, RLENGTH + 1))
-        } else if (match(text, /^![^ \t]*/)) text = trim(substr(text, RLENGTH + 1))
-        else break
-    }
-    first = substr(text, 1, 1)
-    if (text == "" || first == "#") compose_value_kind = "empty"
-    else if (first == "*") {
-        compose_value_kind = "alias"
-        match(text, /^\*[A-Za-z0-9_.-]+/)
-        yaml_alias = substr(text, 2, RLENGTH - 1)
-    } else if (yaml_is_block_scalar_header(text)) compose_value_kind = "block"
-    else if (first == "[" || first == "{") {
-        compose_flow_depth = yaml_flow_depth_change(text)
-        compose_value_kind = compose_flow_depth > 0 ? "flow_open" : "flow"
-        yaml_flow_text = text
-        sub(/[ \t]+#.*$/, "", yaml_flow_text)
-    } else if (first == "\"" || first == "\047") {
-        closing = yaml_closing_quote(text, 2, first)
-        if (!closing) {
-            compose_value_kind = "quote_open"
-            compose_quote_character = first
-        } else {
-            compose_value_kind = "scalar"
-            yaml_scalar = yaml_unquote(substr(text, 1, closing))
-        }
-    } else {
-        compose_value_kind = "scalar"
-        sub(/[ \t]+#.*$/, "", text)
-        yaml_scalar = trim(text)
-        if (yaml_scalar == "~" || yaml_scalar == "null" || yaml_scalar == "Null" || yaml_scalar == "NULL") yaml_scalar = ""
-    }
-}
 AWK
 }
 
 container_scan_all() {
     KASPER_SKIPPED_FILES="$2" run_graph_awk "" "$CONTAINER_SCAN_PROGRAM" "$1"
+}
+
+actions_detect() {
+    awk '
+        {
+            if ($0 ~ /^\.github\/workflows\/[^\/]+\.ya?ml$/) {
+                print
+                next
+            }
+            segment_count = split($0, segments, "/")
+            if (segments[segment_count] ~ /^action\.ya?ml$/) print
+        }
+    '
+}
+
+actions_scan_program() {
+    cat <<'AWK'
+BEGIN {
+    FS = "\t"
+    SKIPPED_FILES = ENVIRON["KASPER_SKIPPED_FILES"]
+}
+{
+    file_count++
+    file_path[file_count] = $1
+    file_data[file_count] = $2
+}
+END {
+    if (failed) exit 1
+    for (file = 1; file <= file_count; file++) {
+        SCAN_SOURCE = file_path[file]
+        read_actions_file(file, file_path[file] ~ /^\.github\/workflows\/[^\/]+$/)
+    }
+}
+function skip_file(file, message) {
+    print tsv_safe(file_path[file]) "\t" tsv_safe(message) > SKIPPED_FILES
+}
+function read_actions_file(file, is_workflow,   line, status, indent, content, skip_mode, flow_depth, quote_character) {
+    actions_depth = 0
+    action_using = ""
+    action_image = ""
+    skip_mode = ""
+    yaml_end_block_scalar()
+    while ((status = (getline line < file_data[file])) > 0) {
+        sub(/\r$/, "", line)
+        match(line, /^ */)
+        indent = RLENGTH
+        content = substr(line, indent + 1)
+        if (yaml_skips_block_scalar_line(line)) continue
+        if (skip_mode == "flow") {
+            flow_depth += yaml_flow_depth_change(line)
+            if (flow_depth <= 0) skip_mode = ""
+            continue
+        } else if (skip_mode == "quote") {
+            if (yaml_closing_quote(line, 1, quote_character)) skip_mode = ""
+            continue
+        }
+        if (content == "" || content ~ /^#/ || substr(content, 1, 1) == "\t" || line ~ /^(---|\.\.\.)([ \t]|$)/ || line ~ /^%/) continue
+        read_actions_line(indent, content, is_workflow)
+        if (yaml_value_kind == "block") yaml_begin_block_scalar(actions_line_indent)
+        else if (yaml_value_kind == "flow_open") {
+            skip_mode = "flow"
+            flow_depth = yaml_flow_depth
+        } else if (yaml_value_kind == "quote_open") {
+            skip_mode = "quote"
+            quote_character = yaml_quote_character
+        }
+    }
+    close(file_data[file])
+    if (status < 0) {
+        skip_file(file, "cannot read the file")
+        return
+    }
+    if (!is_workflow && tolower(action_using) == "docker" && substr(action_image, 1, 9) == "docker://") report_action_reference(action_image, "")
+}
+function read_actions_line(indent, content, is_workflow,   rest, key, parent_kind, kind) {
+    yaml_value_kind = ""
+    actions_line_indent = indent
+    while (content ~ /^-([ \t]|$)/) {
+        actions_line_indent = indent
+        pop_actions_sequence_siblings(indent)
+        push_actions_entry(indent, actions_parent_kind() == "steps" ? "step" : "item", 1)
+        rest = substr(content, 2)
+        match(rest, /^[ \t]*/)
+        indent += 1 + RLENGTH
+        content = substr(rest, RLENGTH + 1)
+        if (content == "" || content ~ /^#/) return
+    }
+    if (!split_yaml_key(content)) {
+        read_yaml_value(content)
+        if (actions_parent_kind() == "step" && yaml_value_kind == "flow") read_flow_mapping_uses(yaml_flow_text, yaml_comment)
+        return
+    }
+    actions_line_indent = indent
+    key = yaml_key
+    read_yaml_value(yaml_value)
+    pop_actions_entries(indent)
+    parent_kind = actions_parent_kind()
+    kind = "other"
+    if (is_workflow && parent_kind == "root" && key == "jobs") kind = "jobs"
+    else if (is_workflow && parent_kind == "jobs") {
+        kind = "job"
+        if (yaml_value_kind == "flow") read_flow_mapping_uses(yaml_flow_text, yaml_comment)
+    } else if (!is_workflow && parent_kind == "root" && key == "runs") kind = "runs"
+    else if ((parent_kind == "job" || parent_kind == "runs") && key == "steps") {
+        kind = "steps"
+        if (yaml_value_kind == "flow") read_flow_steps(yaml_flow_text)
+    } else if ((parent_kind == "job" || parent_kind == "step") && key == "uses") {
+        if (yaml_value_kind == "scalar") report_action_reference(yaml_scalar, yaml_comment)
+    } else if (parent_kind == "runs" && key == "using" && yaml_value_kind == "scalar") action_using = yaml_scalar
+    else if (parent_kind == "runs" && key == "image" && yaml_value_kind == "scalar") action_image = yaml_scalar
+    push_actions_entry(indent, kind, 0)
+}
+function actions_parent_kind() {
+    return actions_depth ? actions_kind[actions_depth] : "root"
+}
+function pop_actions_entries(indent) {
+    while (actions_depth && actions_indent[actions_depth] >= indent) actions_depth--
+}
+function pop_actions_sequence_siblings(indent) {
+    while (actions_depth && (actions_indent[actions_depth] > indent || (actions_indent[actions_depth] == indent && actions_is_item[actions_depth]))) actions_depth--
+}
+function push_actions_entry(indent, kind, is_item) {
+    actions_depth++
+    actions_indent[actions_depth] = indent
+    actions_kind[actions_depth] = kind
+    actions_is_item[actions_depth] = is_item
+}
+function read_flow_steps(text,   items, item_count, position, item) {
+    if (substr(text, 1, 1) != "[") return
+    item_count = split_yaml_flow_items(substr(text, 2, length(text) - 2), items)
+    for (position = 1; position <= item_count; position++) {
+        item = trim(items[position])
+        if (substr(item, 1, 1) == "{") read_flow_mapping_uses(item, "")
+    }
+}
+function read_flow_mapping_uses(text, comment,   items, item_count, position, item) {
+    if (substr(text, 1, 1) != "{" || substr(text, length(text)) != "}") return
+    item_count = split_yaml_flow_items(substr(text, 2, length(text) - 2), items)
+    for (position = 1; position <= item_count; position++) {
+        item = trim(items[position])
+        if (!split_yaml_key(item) || yaml_key != "uses") continue
+        read_yaml_value(yaml_value)
+        if (yaml_value_kind == "scalar") report_action_reference(yaml_scalar, comment)
+        return
+    }
+}
+function report_action_reference(reference, comment,   parts, segments, name, version) {
+    if (reference == "" || index(reference, "${{")) return
+    if (substr(reference, 1, 9) == "docker://") {
+        report_image_reference(substr(reference, 10))
+        return
+    }
+    if (split(reference, parts, "@") != 2 || parts[2] == "") return
+    if (split(parts[1], segments, "/") < 2) return
+    if (segments[1] !~ /^[A-Za-z0-9][A-Za-z0-9_.-]*$/ || segments[2] !~ /^[A-Za-z0-9_.-]+$/) return
+    name = tolower(segments[1] "/" segments[2])
+    version = action_version(parts[2], comment)
+    emit_node("package", "GitHub Actions", name, version, purl("githubactions", name, version), "true")
+}
+function is_full_version(text) {
+    return text ~ /^[vV]?[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/
+}
+function without_v_prefix(text) {
+    return (substr(text, 1, 1) == "v" || substr(text, 1, 1) == "V") ? substr(text, 2) : text
+}
+function is_commit_sha(text) {
+    return length(text) == 40 && text ~ /^[0-9A-Fa-f]+$/
+}
+function action_version(ref, comment) {
+    if (is_full_version(ref)) return without_v_prefix(ref)
+    if (is_commit_sha(ref)) return version_from_pin_comment(comment)
+    return ""
+}
+function version_from_pin_comment(comment,   token) {
+    token = trim(comment)
+    sub(/[ \t].*$/, "", token)
+    if (substr(token, 1, 4) == "tag=") token = substr(token, 5)
+    else if (substr(token, 1, 8) == "ratchet:") token = substr(token, 9)
+    sub(/^.*@/, "", token)
+    return is_full_version(token) ? without_v_prefix(token) : ""
+}
+AWK
+}
+
+actions_scan_all() {
+    KASPER_SKIPPED_FILES="$2" run_graph_awk "" "$ACTIONS_SCAN_PROGRAM" "$1"
 }
 
 runtime_detect() {
@@ -7853,9 +8068,11 @@ scan_ecosystems_at_once() {
 }
 
 load_awk_programs() {
-    local json_reader_library npm_package_library toml_reader_library python_package_library runtime_version_library xml_reader_library nuget_package_library yaml_block_scalar_library
+    local json_reader_library npm_package_library toml_reader_library python_package_library runtime_version_library xml_reader_library nuget_package_library yaml_block_scalar_library yaml_value_library image_reference_library
     AWK_GRAPH_LIBRARY=$(awk_graph_library)
     yaml_block_scalar_library=$(awk_yaml_block_scalar_library)
+    yaml_value_library=$(awk_yaml_value_library)
+    image_reference_library=$(image_reference_library)
     runtime_version_library=$(runtime_version_library)
     json_reader_library=$(awk_json_reader_library)
     toml_reader_library=$(awk_toml_reader_library)
@@ -7923,9 +8140,14 @@ $(nuget_project_program)"
 $(swift_resolved_program)"
     PUB_PROGRAM="$yaml_block_scalar_library
 $(pub_program)"
-    CONTAINER_SCAN_PROGRAM="$(image_reference_library)
+    CONTAINER_SCAN_PROGRAM="$image_reference_library
 $yaml_block_scalar_library
+$yaml_value_library
 $(container_scan_program)"
+    ACTIONS_SCAN_PROGRAM="$image_reference_library
+$yaml_block_scalar_library
+$yaml_value_library
+$(actions_scan_program)"
     RUNTIME_SCAN_PROGRAM="$toml_reader_library
 $runtime_version_library
 $(runtime_scan_program)"
@@ -8005,7 +8227,7 @@ function drop_versionless_nodes_with_a_versioned_twin(   position, name_key) {
     }
     for (position = 1; position <= node_count; position++) {
         name_key = node_kind[position] "\037" node_ecosystem[position] "\037" node_name[position]
-        node_dropped[position] = node_ecosystem[position] ~ /^(Maven|PyPI|NuGet|docker|npm|Packagist|crates\.io|RubyGems|SwiftURL|Pub)$/ && node_version[position] == "" && (name_key in versioned_name)
+        node_dropped[position] = node_ecosystem[position] ~ /^(Maven|PyPI|NuGet|docker|npm|Packagist|crates\.io|RubyGems|SwiftURL|Pub|GitHub Actions)$/ && node_version[position] == "" && (name_key in versioned_name)
     }
 }
 function merge_direct(first, second) {

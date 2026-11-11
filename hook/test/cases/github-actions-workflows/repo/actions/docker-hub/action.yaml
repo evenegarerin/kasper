@@ -1,0 +1,6 @@
+name: Docker hub image
+runs:
+  using: 'Docker'
+  image: 'docker://docker.io/library/Ubuntu:24.04'
+  args:
+    - hello

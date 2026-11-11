@@ -86,19 +86,19 @@
           "examples": ["package", "container-image", "runtime"]
         },
         "ecosystem": {
-          "description": "Ecosystem the name and version belong to. Documented values: for kind package use the OSV ecosystem name: npm, Maven, PyPI, Go, crates.io, Packagist, RubyGems, NuGet, SwiftURL or Pub; for kind container-image use docker; for kind runtime use runtime.",
+          "description": "Ecosystem the name and version belong to. Documented values: for kind package use the OSV ecosystem name: npm, Maven, PyPI, Go, crates.io, Packagist, RubyGems, NuGet, SwiftURL, Pub or GitHub Actions; for kind container-image use docker; for kind runtime use runtime.",
           "type": "string",
           "minLength": 1,
-          "examples": ["npm", "Maven", "PyPI", "Go", "crates.io", "Packagist", "RubyGems", "NuGet", "SwiftURL", "Pub", "docker", "runtime"]
+          "examples": ["npm", "Maven", "PyPI", "Go", "crates.io", "Packagist", "RubyGems", "NuGet", "SwiftURL", "Pub", "GitHub Actions", "docker", "runtime"]
         },
         "name": {
-          "description": "Name of the technology. Packages: the package name in its ecosystem (Maven as groupId:artifactId, Packagist as lowercase vendor/name, NuGet as the package id as written, SwiftURL as the repository URL without scheme, user info, port and .git with the host lowercase, e.g. github.com/apple/swift-nio, Pub as the lowercase package name). Container images (ecosystem docker): the image reference without tag or digest, e.g. node or ghcr.io/acme/app. Runtimes (ecosystem runtime): the endoflife.date product name, e.g. nodejs, python, go, java.",
+          "description": "Name of the technology. Packages: the package name in its ecosystem (Maven as groupId:artifactId, Packagist as lowercase vendor/name, NuGet as the package id as written, SwiftURL as the repository URL without scheme, user info, port and .git with the host lowercase, e.g. github.com/apple/swift-nio, Pub as the lowercase package name, GitHub Actions as the lowercase owner/repo, e.g. actions/checkout). Container images (ecosystem docker): the image reference without tag or digest, e.g. node or ghcr.io/acme/app. Runtimes (ecosystem runtime): the endoflife.date product name, e.g. nodejs, python, go, java.",
           "type": "string",
           "minLength": 1,
-          "examples": ["express", "org.springframework:spring-core", "github.com/apple/swift-nio", "node", "ghcr.io/acme/app", "nodejs", "python", "go", "java"]
+          "examples": ["express", "org.springframework:spring-core", "github.com/apple/swift-nio", "actions/checkout", "node", "ghcr.io/acme/app", "nodejs", "python", "go", "java"]
         },
         "version": {
-          "description": "Version string as declared or resolved. Packagist without a leading v, RubyGems without a platform suffix. Container images: the tag, or latest if no tag was given.",
+          "description": "Version string as declared or resolved. Packagist without a leading v, RubyGems without a platform suffix, GitHub Actions without a leading v and only for a full version tag or a commit sha with a version comment (moving tags such as v4 give no version). Container images: the tag, or latest if no tag was given.",
           "type": "string"
         },
         "purl": {

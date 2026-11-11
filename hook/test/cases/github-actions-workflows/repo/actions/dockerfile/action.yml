@@ -1,0 +1,4 @@
+name: Dockerfile image
+runs:
+  using: docker
+  image: Dockerfile

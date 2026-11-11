@@ -1,0 +1,78 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+env:
+  NOTES: |
+    uses: block/scalar-in-env@v1.2.3
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: node:20
+    services:
+      db:
+        image: postgres:16
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node
+        uses: "actions/setup-node@v4.0.2"
+        with:
+          node-version: 20
+          uses: not/an-action@v1.0.0
+      - uses: 'Docker/Build-Push-Action@v5.3.0'
+      - uses: github/codeql-action/init@v3.25.0
+      - uses: github/codeql-action/analyze@v3.25.0
+      - uses: ./.github/actions/setup
+      - uses: docker://alpine:3.19
+      - uses: docker://ghcr.io/Acme/Tool
+      - uses: ${{ matrix.action }}
+      - uses: owner/${{ matrix.repo }}@v1.0.0
+      - uses: actions/cache@v4.1
+      - uses: owner/branch-ref@main
+      - uses: owner/prerelease@v2.0.0-rc.1
+      - uses: owner/build-metadata@V1.2.3+build.5
+      - uses: owner/no-ref
+      - uses: owner/empty-ref@
+      - uses: owner/two@at@v1.0.0
+      - run: |
+          echo "uses: block/scalar-in-run@v9.9.9"
+          - uses: block/scalar-sequence@v9.9.9
+        shell: bash
+      - run: >-
+          folded text
+          uses: block/folded@v1.0.0
+      - {uses: flow/step@v1.0.0, with: {a: b}}
+      - &cache-step
+        uses: anchored/step@v2.2.2
+      - *cache-step
+  compact:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: compact/sequence@1.2.3
+    - name: second
+      uses: compact/second@v1
+    timeout-minutes: 5
+  reusable:
+    uses: org/workflows/.github/workflows/build.yml@v1.4.0
+    with:
+      uses: not/an-action@v2.0.0
+  local:
+    uses: ./.github/workflows/local.yml
+  flow-job: {uses: flow/job@v3.0.0}
+  flow-steps:
+    runs-on: ubuntu-latest
+    steps: [{uses: flow/first@v1.0.1}, {run: echo}, {uses: flow/second@main}]
+  multi-line-flow:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: {
+        os: [ubuntu-latest,
+             windows-latest]
+      }
+    steps:
+      - uses: after/flow@v6.0.0
+  "quoted-job":
+    "steps":
+      - "uses": quoted/keys@v1.1.1

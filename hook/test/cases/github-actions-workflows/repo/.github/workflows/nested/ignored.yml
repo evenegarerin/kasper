@@ -1,0 +1,4 @@
+jobs:
+  a:
+    steps:
+      - uses: nested/subdirectory@v1.0.0
