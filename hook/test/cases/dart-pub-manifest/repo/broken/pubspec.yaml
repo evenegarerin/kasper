@@ -1,0 +1,4 @@
+name: broken
+dependencies:
+  ok: 1.0.0
+  "unterminated: 1.0.0

@@ -1,0 +1,34 @@
+{
+  "object": {
+    "pins": [
+      {
+        "package": "Alamofire",
+        "repositoryURL": "https://github.com/Alamofire/Alamofire.git",
+        "state": {
+          "branch": null,
+          "revision": "f455c2975872ccd2d9c81594c658af65716e9b9a",
+          "version": "5.8.1"
+        }
+      },
+      {
+        "package": "Kingfisher",
+        "repositoryURL": "git@github.com:onevcat/Kingfisher.git",
+        "state": {
+          "branch": "master",
+          "revision": "3ec0ab0bca4feb56e8b33e289c9496e89059dd08",
+          "version": null
+        }
+      },
+      {
+        "package": "LocalKit",
+        "repositoryURL": "/Users/dev/LocalKit",
+        "state": {
+          "branch": null,
+          "revision": "0123456789abcdef0123456789abcdef01234567",
+          "version": "0.1.0"
+        }
+      }
+    ]
+  },
+  "version": 1
+}

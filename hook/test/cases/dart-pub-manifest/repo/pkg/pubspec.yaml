@@ -1,0 +1,49 @@
+name: shop_core
+description: >-
+  Core models: a folded description with: colons
+  and more text.
+version: 2.1.0
+environment:
+  sdk: ^3.2.0
+dependencies:
+  collection: 1.18.0
+  "intl": '0.19.0'
+  http: ^1.1.0
+  path: ">=1.8.0 <2.0.0"
+  meta: any
+  logging:
+  equatable: ~
+  json_annotation: 4.8.1 # pinned for the generator
+  flutter:
+    sdk: flutter
+  local_models:
+    path: ../models
+  fork:
+    git:
+      url: https://github.com/acme/fork.git
+      ref: main
+  other_git: {git: "https://github.com/acme/other.git"}
+  private_lib:
+    hosted: https://dart.cloudsmith.io/acme/private/
+    version: 1.0.0
+  private_map:
+    hosted:
+      name: private_map
+      url: https://pub.acme.example
+    version: ^2.0.0
+  explicit_pub:
+    hosted: https://pub.dev
+    version: 3.0.0
+  Mixed_Case: 1.0.0-beta.2+build.5
+  flow_pinned: {version: 5.0.0}
+  flow_hosted: {hosted: {name: flow_hosted, url: "https://pub.dartlang.org"}, version: ^1.0.0}
+dev_dependencies:
+  test: 1.24.9
+  lints: ^3.0.0
+  flutter_test:
+    sdk: flutter
+dependency_overrides:
+  collection: ^1.17.0
+  analyzer: 6.4.1
+flutter:
+  uses-material-design: true

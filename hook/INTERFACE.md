@@ -49,9 +49,9 @@ files or edges. Dependency edges are expressed only through `dependsOn`.
 
 | kind | ecosystem | name | version |
 |---|---|---|---|
-| `package` | the OSV ecosystem: `npm`, `PyPI`, `Maven`, `Go`, `crates.io`, `Packagist`, `RubyGems`, `NuGet` | the package name in that ecosystem; Maven as `groupId:artifactId`, Packagist as lowercase `vendor/name`, NuGet as the package id as written | the resolved package version; Packagist without a leading `v`, RubyGems without a platform suffix |
+| `package` | the OSV ecosystem: `npm`, `PyPI`, `Maven`, `Go`, `crates.io`, `Packagist`, `RubyGems`, `NuGet`, `SwiftURL`, `Pub` | the package name in that ecosystem; Maven as `groupId:artifactId`, Packagist as lowercase `vendor/name`, NuGet as the package id as written, SwiftURL as the repository URL without scheme, user info, port and `.git`, host lowercase and path as written (`github.com/apple/swift-nio`), Pub as the lowercase package name | the resolved package version; Packagist without a leading `v`, RubyGems without a platform suffix |
 | `container-image` | `docker` | the image reference without tag or digest (`node`, `ghcr.io/acme/app`) | the tag, `latest` if none |
-| `runtime` | `runtime` | the endoflife.date product: `nodejs`, `python`, `go`, `java`, … | the version as declared (`18`, `3.12`, `21`) |
+| `runtime` | `runtime` | the endoflife.date product: `nodejs`, `python`, `go`, `java`, `dotnetfx`, … | the version as declared (`18`, `3.12`, `21`) |
 
 Rules for the content:
 
@@ -71,7 +71,7 @@ Rules for the content:
   secret files (`.env*` and the like) are never read.
 - `repository.remoteUrl` never contains `user:password@`.
 
-An ecosystem that isn't listed here (for example Hex, Pub or CocoaPods) needs an interface update
+An ecosystem that isn't listed here (for example Hex, Hackage or CocoaPods) needs an interface update
 first, so the backend knows how to match it.
 
 **Messages.** Written only to stderr, as `kasper: <text>` or `kasper: warning: <text>`. They never

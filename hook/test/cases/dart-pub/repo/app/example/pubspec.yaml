@@ -1,0 +1,3 @@
+name: example
+dependencies:
+  covered_by_the_lock_above: 1.0.0

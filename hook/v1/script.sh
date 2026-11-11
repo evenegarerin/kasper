@@ -19,16 +19,17 @@
 # working tree, so uncommitted changes are ignored. Only the selected
 # manifests are read (a partial clone fetches just those), plus the
 # package.json files beside npm lockfiles and below yarn.lock files, the
-# Pipfile beside a Pipfile.lock and the composer.json beside a composer.lock,
-# which tell direct dependencies apart where the lockfile does not. Where a
-# lockfile covers a manifest (package.json, composer.json, Cargo.toml,
-# Gemfile, *.gemspec), the lockfile is authoritative and the manifest is
-# read only for that. A commit
-# pushed to several branches is scanned once. Manifests in subdirectories are
-# found too; files under node_modules, bower_components, jspm_packages,
-# vendor, third_party, Pods, Carthage, .yarn, .venv, venv, site-packages,
-# __pycache__, .git, testdata, __fixtures__, test/fixtures, tests/fixtures
-# and spec/fixtures directories are not. Files whose name looks like a secret
+# Pipfile beside a Pipfile.lock, the composer.json beside a composer.lock and
+# the Package.swift beside a Package.resolved, which tell direct dependencies
+# apart where the lockfile does not. Where a lockfile covers a manifest
+# (package.json, composer.json, Cargo.toml, Gemfile, *.gemspec,
+# pubspec.yaml), the lockfile is authoritative and the manifest is read only
+# for that. A commit pushed to several branches is scanned once. Manifests in
+# subdirectories are found too; files under node_modules, bower_components,
+# jspm_packages, vendor, third_party, Pods, Carthage, .yarn, .venv, venv,
+# site-packages, __pycache__, .build, .dart_tool, .pub-cache, .git, testdata,
+# __fixtures__, test/fixtures, tests/fixtures and spec/fixtures directories
+# are not. Files whose name looks like a secret
 # (.env*, .npmrc, .pypirc, .netrc, .git-credentials, .dockercfg, .htpasswd,
 # credentials*, secret or secrets with any extension, *.pem, *.key, *.p12,
 # *.pfx, *.jks, *.keystore, *.kdbx; any case) are never read.
@@ -171,9 +172,34 @@
 #              usual pin) or [1.2.3]; ranges, floating versions and unknown
 #              properties give the package without a version. Target
 #              frameworks net5.0 and later and netcoreapp* as runtime dotnet
-#              (net8.0 as 8.0; netstandard and .NET Framework are not
-#              runtimes here) and global.json sdk.version as runtime dotnet.
-#              .NET files below bin and obj directories are not read
+#              (net8.0 as 8.0; netstandard is not a runtime), global.json
+#              sdk.version as runtime dotnet, and .NET Framework target
+#              frameworks (net48 as 4.8, net472 as 4.7.2, net35 as 3.5) or
+#              an old-style TargetFrameworkVersion (v4.7.2, unless
+#              TargetFrameworkIdentifier names another framework) as runtime
+#              dotnetfx, for released .NET Framework versions only. .NET
+#              files below bin and obj directories are not read
+#     Swift    Package.resolved (versions 1 to 3, also inside Xcode projects
+#              and workspaces): every remote source-control pin as a
+#              SwiftURL package named by its repository URL without scheme,
+#              user, port and .git (host lowercase, git@host:path as
+#              host/path), with its version (a pin on a branch or revision
+#              has none); direct when the Package.swift beside it, read as
+#              text and never run, declares the URL in a literal
+#              .package(url: "...") call, transitive when that file
+#              declares every dependency that way, else unknown; local and
+#              registry pins are not reported
+#     Dart     pubspec.lock: every hosted package from pub.dev (or
+#              pub.dartlang.org) as a Pub package with its exact version,
+#              direct for "direct main", "direct dev" and "direct
+#              overridden", transitive for "transitive"; sdk, git and path
+#              packages and packages from other package servers are not
+#              reported; a pubspec.yaml with no pubspec.lock in its directory
+#              or any directory above it: dependencies, dev_dependencies and
+#              dependency_overrides as direct Pub packages, a version only
+#              for an exact 1.2.3 (^, ranges and any give the package without
+#              a version); sdk, git, path and other-server dependencies are
+#              not reported (Dart and Flutter SDK versions are not runtimes)
 #     Docker   Dockerfile, Containerfile, Dockerfile.*, *.Dockerfile and
 #              *.dockerfile: the image of every FROM and COPY --from (build
 #              stages named with AS, scratch and stage numbers are not
@@ -248,7 +274,7 @@ readonly MAX_PAYLOAD_BYTES=5242880
 readonly UPLOAD_TIMEOUT_SECONDS=20
 readonly TAB=$'\t'
 
-ECOSYSTEMS="npm yarn pnpm bun gomod requirements pipenv python conda maven gradle cargo composer bundler nuget container runtime"
+ECOSYSTEMS="npm yarn pnpm bun gomod requirements pipenv python conda maven gradle cargo composer bundler nuget swift pub container runtime"
 
 WORK_DIR=""
 SELECTED_INPUT_FILES=()
@@ -274,6 +300,8 @@ BUNDLER_LOCKFILE_PROGRAM=""
 BUNDLER_MANIFEST_PROGRAM=""
 NUGET_LOCKFILE_PROGRAM=""
 NUGET_PROJECT_PROGRAM=""
+SWIFT_RESOLVED_PROGRAM=""
+PUB_PROGRAM=""
 CONTAINER_SCAN_PROGRAM=""
 RUNTIME_SCAN_PROGRAM=""
 RUNTIME_PACKAGE_JSON_PROGRAM=""
@@ -6290,6 +6318,24 @@ function dotnet_runtime_version(framework) {
     if (framework ~ /^net[0-9]+\.[0-9]+$/ && substr(framework, 4) + 0 >= 5) return substr(framework, 4)
     return ""
 }
+function dotnet_framework_version(framework,   digits) {
+    framework = tolower(trim(framework))
+    sub(/-.*$/, "", framework)
+    if (framework !~ /^net[1-4][0-9][0-9]?$/) return ""
+    digits = substr(framework, 4)
+    return known_dotnet_framework_version(substr(digits, 1, 1) "." substr(digits, 2, 1) (length(digits) > 2 ? "." substr(digits, 3, 1) : ""))
+}
+function known_dotnet_framework_version(version) {
+    return (version ~ /^(1\.[01]|2\.0|3\.[05]|4\.0|4\.5(\.[12])?|4\.6(\.[12])?|4\.7(\.[12])?|4\.8(\.1)?)$/) ? version : ""
+}
+function report_old_style_framework(   identifier, version) {
+    identifier = tolower(trim(evaluated_property("targetframeworkidentifier")))
+    if (identifier != "" && identifier != ".netframework") return
+    version = trim(evaluated_property("targetframeworkversion"))
+    sub(/^[vV]/, "", version)
+    version = known_dotnet_framework_version(version)
+    if (version != "") emit_runtime_version("dotnetfx", version)
+}
 function report_project(project,   frameworks, framework_text, framework_count, position, framework, seen_framework, packages_wanted) {
     evaluate_project(project, "")
     framework_text = evaluated_property("targetframeworks")
@@ -6301,7 +6347,9 @@ function report_project(project,   frameworks, framework_text, framework_count, 
         if (framework == "" || (framework in seen_framework)) continue
         seen_framework[framework] = 1
         if (dotnet_runtime_version(framework) != "") emit_runtime_version("dotnet", dotnet_runtime_version(framework))
+        else if (dotnet_framework_version(framework) != "") emit_runtime_version("dotnetfx", dotnet_framework_version(framework))
     }
+    if (trim(framework_text) == "") report_old_style_framework()
     packages_wanted = !(file_directory(file_path[project]) in directory_with_lockfile)
     if (!packages_wanted) return
     framework_text = evaluated_property("targetframeworks")
@@ -6360,6 +6408,385 @@ nuget_scan_all() {
             run_graph_awk "" "$NUGET_PROJECT_PROGRAM" "$WORK_DIR/nuget-msbuild" || return 1
     fi
     cat "$WORK_DIR/nuget-json-skipped" "$WORK_DIR/nuget-msbuild-skipped" >>"$skipped"
+}
+
+swift_detect() {
+    paths_with_file_name_matching '^Package\.resolved$'
+}
+
+swift_inputs() {
+    paths_beside_lockfiles Package.swift Package.resolved
+}
+
+swift_resolved_program() {
+    cat <<'AWK'
+BEGIN {
+    package_manifest = ENVIRON["KASPER_PACKAGE_SWIFT_DATA"]
+    manifest_declares_every_dependency = 0
+    if (package_manifest != "") read_package_manifest(package_manifest)
+    RS = ","
+}
+function read_package_manifest(path,   line, text) {
+    RS = "\n"
+    text = ""
+    while ((getline line < path) > 0) text = text line "\n"
+    close(path)
+    manifest_declares_every_dependency = 1
+    read_package_dependencies(swift_code_without_comments(text))
+}
+function swift_code_without_comments(text,   code, character, end_at, literal) {
+    code = ""
+    swift_literal_count = 0
+    while (match(text, /["\/]/)) {
+        code = code substr(text, 1, RSTART - 1)
+        character = substr(text, RSTART, 1)
+        text = substr(text, RSTART)
+        if (character == "\"") {
+            end_at = swift_string_end(text)
+            literal = substr(text, 2, end_at - 2)
+            swift_literal[++swift_literal_count] = index(literal, "\\(") ? "\001" : literal
+            code = code "\"" swift_literal_count "\""
+            text = substr(text, end_at + 1)
+        } else if (substr(text, 2, 1) == "/") {
+            end_at = index(text, "\n")
+            text = end_at ? substr(text, end_at) : ""
+        } else if (substr(text, 2, 1) == "*") {
+            end_at = index(substr(text, 3), "*/")
+            text = end_at ? substr(text, end_at + 4) : ""
+            code = code " "
+        } else {
+            code = code character
+            text = substr(text, 2)
+        }
+    }
+    return code text
+}
+function swift_string_end(text,   position, character) {
+    for (position = 2; position <= length(text); position++) {
+        character = substr(text, position, 1)
+        if (character == "\\") position++
+        else if (character == "\"" || character == "\n") return position
+    }
+    return length(text)
+}
+function read_package_dependencies(code,   rest, nesting, position, character) {
+    while (match(code, /\.package[ \t\r\n]*\(/)) {
+        rest = substr(code, RSTART + RLENGTH)
+        nesting = 1
+        for (position = 1; position <= length(rest) && nesting > 0; position++) {
+            character = substr(rest, position, 1)
+            if (character == "(") nesting++
+            else if (character == ")") nesting--
+        }
+        read_package_dependency(substr(rest, 1, position - 1))
+        code = substr(rest, position)
+    }
+}
+function read_package_dependency(arguments,   literal) {
+    if (match(arguments, /(^|[(, \t\r\n])url[ \t\r\n]*:[ \t\r\n]*"[0-9]+"[ \t\r\n]*[,)]/)) {
+        literal = substr(arguments, RSTART, RLENGTH)
+        sub(/^[^"]*"/, "", literal)
+        sub(/".*$/, "", literal)
+        literal = swift_literal[literal + 0]
+        if (literal == "\001" || swift_repository_name(literal) == "") manifest_declares_every_dependency = 0
+        else declared_repository[tolower(swift_repository_name(literal))] = 1
+    } else if (!match(arguments, /(^|[(, \t\r\n])id[ \t\r\n]*:/)) manifest_declares_every_dependency = 0
+}
+function swift_repository_name(location,   authority, path, slash, colon, port) {
+    location = trim(location)
+    sub(/[?#].*$/, "", location)
+    if (match(location, /^[A-Za-z][A-Za-z0-9+.-]*:\/\//)) {
+        if (tolower(substr(location, 1, RLENGTH)) == "file://") return ""
+        location = substr(location, RLENGTH + 1)
+    } else if (substr(location, 1, 1) == "/" || substr(location, 1, 1) == ".") return ""
+    slash = index(location, "/")
+    authority = slash ? substr(location, 1, slash - 1) : location
+    path = slash ? substr(location, slash) : ""
+    sub(/^.*@/, "", authority)
+    colon = index(authority, ":")
+    if (colon) {
+        port = substr(authority, colon + 1)
+        authority = substr(authority, 1, colon - 1)
+        if (port !~ /^[0-9]*$/) path = "/" port path
+    }
+    sub(/\/+$/, "", path)
+    sub(/\.[Gg][Ii][Tt]$/, "", path)
+    sub(/\/+$/, "", path)
+    if (authority == "" || authority ~ /[ \t]/ || path ~ /[ \t]/) return ""
+    return tolower(authority) path
+}
+function json_file_started(name) {
+}
+function json_file_invalid(message) {
+    fail(message)
+}
+function json_child_role(parent, type,   role, key) {
+    role = container_role[parent]
+    key = container_key[parent]
+    if (role == "root" && type == "object" && key == "object") return "object"
+    if ((role == "root" || role == "object") && type == "array" && key == "pins") return "pins"
+    if (role == "pins" && type == "object") return "pin"
+    if (role == "pin" && type == "object" && key == "state") return "state"
+    return "ignored"
+}
+function json_container_opened(role) {
+    if (role != "pin") return
+    pin_count++
+    pin_location[pin_count] = ""
+    pin_kind[pin_count] = ""
+    pin_version[pin_count] = ""
+}
+function json_key_read(role, key) {
+}
+function json_scalar_read(parent, type, value,   role, key) {
+    role = container_role[parent]
+    key = container_key[parent]
+    if (role == "root" && key == "version") resolved_format_version = value
+    else if (role == "pin" && type == "string") {
+        if (key == "repositoryURL" || key == "location") pin_location[pin_count] = value
+        else if (key == "kind") pin_kind[pin_count] = value
+    } else if (role == "state" && key == "version" && type == "string") pin_version[pin_count] = trim(value)
+}
+function json_file_finished(   position, name, version, key, direct) {
+    if (resolved_format_version !~ /^[123]$/) fail("unsupported Package.resolved version " resolved_format_version)
+    for (position = 1; position <= pin_count; position++) {
+        if (pin_kind[position] != "" && pin_kind[position] != "remoteSourceControl") continue
+        name = swift_repository_name(pin_location[position])
+        if (name == "") continue
+        version = pin_version[position]
+        key = name "\037" version
+        if (key in pin_emitted) continue
+        pin_emitted[key] = 1
+        if (tolower(name) in declared_repository) direct = "true"
+        else direct = manifest_declares_every_dependency ? "false" : ""
+        emit_node("package", "SwiftURL", name, version, purl("swift", name, version), direct)
+    }
+}
+function json_input_finished() {
+}
+AWK
+}
+
+swift_scan() {
+    collect_selected_inputs "$(directory_prefix_of "$1")" Package.swift
+    KASPER_PACKAGE_SWIFT_DATA="${SELECTED_INPUT_FILES[0]-}" run_graph_awk "$1" "$SWIFT_RESOLVED_PROGRAM" "$2"
+}
+
+pub_detect() {
+    lockfiles_and_unlocked_manifests '^pubspec\.lock$' '^pubspec\.yaml$' '^pubspec\.lock$'
+}
+
+pub_program() {
+    cat <<'AWK'
+BEGIN {
+    reading_manifest = (ENVIRON["KASPER_PUB_FILE_KIND"] == "manifest")
+    entry_indentation = -1
+    field_indentation = -1
+}
+{
+    read_pub_line($0)
+}
+END {
+    if (failed) exit 1
+    finish_pub_entry()
+    if (!reading_manifest && !packages_found) fail("no packages section")
+}
+function read_pub_line(line,   indentation, content) {
+    line_number++
+    sub(/\r$/, "", line)
+    if (line ~ /^[ \t]*(#.*)?$/ || line ~ /^(---|\.\.\.)([ \t].*)?$/) return
+    match(line, /^ */)
+    indentation = RLENGTH
+    content = substr(line, indentation + 1)
+    if (substr(content, 1, 1) == "\t") fail("line " line_number ": tab indentation")
+    if (substr(content, 1, 1) == "-") return
+    if (indentation == 0) {
+        parse_pub_key_and_value(content)
+        finish_pub_entry()
+        section = parsed_key
+        entry_indentation = -1
+        if (reading_manifest && section ~ /^(dependencies|dev_dependencies|dependency_overrides)$/) read_flow_section(parsed_value)
+        else if (!reading_manifest && section == "packages") packages_found = 1
+        return
+    }
+    if (reading_manifest ? (section !~ /^(dependencies|dev_dependencies|dependency_overrides)$/) : (section != "packages")) return
+    parse_pub_key_and_value(content)
+    if (entry_indentation < 0) entry_indentation = indentation
+    if (indentation < entry_indentation) fail("line " line_number ": unexpected indentation")
+    if (indentation == entry_indentation) {
+        finish_pub_entry()
+        start_pub_entry(parsed_key, parsed_value)
+        field_indentation = -1
+        return
+    }
+    if (field_indentation < 0) field_indentation = indentation
+    if (indentation == field_indentation) {
+        entry_field = parsed_key
+        read_entry_field(parsed_key, parsed_value)
+    } else if (indentation > field_indentation && (entry_field == "description" || entry_field == "hosted") && parsed_key == "url") entry_url = parsed_value
+}
+function quoted_text_end(text,   quote, position, character) {
+    quote = substr(text, 1, 1)
+    for (position = 2; position <= length(text); position++) {
+        character = substr(text, position, 1)
+        if (quote == "\"" && character == "\\") position++
+        else if (character == quote) {
+            if (quote == "\047" && substr(text, position + 1, 1) == "\047") position++
+            else return position
+        }
+    }
+    fail("line " line_number ": unterminated string")
+}
+function unquoted_text(text, quote_end,   inner) {
+    inner = substr(text, 2, quote_end - 2)
+    if (substr(text, 1, 1) == "\"") return json_unescape(inner)
+    gsub(/\047\047/, "\047", inner)
+    return inner
+}
+function yaml_scalar(text,   quote_end) {
+    text = trim(text)
+    if (substr(text, 1, 1) == "\"" || substr(text, 1, 1) == "\047") {
+        quote_end = quoted_text_end(text)
+        return unquoted_text(text, quote_end)
+    }
+    sub(/[ \t]+#.*$/, "", text)
+    if (text == "~" || text == "null" || text == "Null" || text == "NULL") return ""
+    return text
+}
+function parse_pub_key_and_value(content,   key_end, separator, rest) {
+    if (substr(content, 1, 1) == "\"" || substr(content, 1, 1) == "\047") {
+        key_end = quoted_text_end(content)
+        parsed_key = unquoted_text(content, key_end)
+        rest = substr(content, key_end + 1)
+        if (substr(rest, 1, 1) != ":") fail("line " line_number ": expected a colon after the key")
+        rest = substr(rest, 2)
+    } else if (match(content, /:([ \t]|$)/)) {
+        parsed_key = substr(content, 1, RSTART - 1)
+        rest = substr(content, RSTART + 1)
+    } else fail("line " line_number ": expected a key and a colon")
+    rest = trim(rest)
+    if (substr(rest, 1, 1) == "#") rest = ""
+    parsed_value = (substr(rest, 1, 1) == "{") ? rest : yaml_scalar(rest)
+}
+function read_flow_mapping(text,   position, character, nesting, quote, entry, entry_count, separator) {
+    sub(/[ \t]+#[^}]*$/, "", text)
+    text = trim(text)
+    if (substr(text, 1, 1) != "{" || substr(text, length(text)) != "}") fail("line " line_number ": unsupported flow mapping")
+    text = substr(text, 2, length(text) - 2)
+    flow_entry_count = 0
+    entry = ""
+    nesting = 0
+    quote = ""
+    for (position = 1; position <= length(text) + 1; position++) {
+        character = position <= length(text) ? substr(text, position, 1) : ","
+        if (quote != "") {
+            if (character == quote) quote = ""
+        } else if (character == "\"" || character == "\047") quote = character
+        else if (character == "{" || character == "[") nesting++
+        else if (character == "}" || character == "]") nesting--
+        else if (character == "," && nesting == 0) {
+            entry = trim(entry)
+            if (entry != "") {
+                separator = match(entry, /:([ \t]|$)/)
+                if (!separator && substr(entry, 1, 1) != "\"" && substr(entry, 1, 1) != "\047") fail("line " line_number ": expected a key and a colon")
+                parse_pub_key_and_value(entry)
+                flow_key[++flow_entry_count] = parsed_key
+                flow_value[flow_entry_count] = parsed_value
+            }
+            entry = ""
+            continue
+        }
+        entry = entry character
+    }
+    return flow_entry_count
+}
+function read_flow_section(text,   count, position, keys, values) {
+    if (substr(text, 1, 1) != "{") return
+    count = read_flow_mapping(text)
+    for (position = 1; position <= count; position++) {
+        keys[position] = flow_key[position]
+        values[position] = flow_value[position]
+    }
+    for (position = 1; position <= count; position++) {
+        start_pub_entry(keys[position], values[position])
+        finish_pub_entry()
+    }
+}
+function start_pub_entry(name, value,   count, position, keys, values) {
+    entry_active = 1
+    entry_name = name
+    entry_field = ""
+    entry_dependency = ""
+    entry_source = reading_manifest ? "hosted" : ""
+    entry_version = ""
+    entry_url = ""
+    if (substr(value, 1, 1) == "{") {
+        count = read_flow_mapping(value)
+        for (position = 1; position <= count; position++) {
+            keys[position] = flow_key[position]
+            values[position] = flow_value[position]
+        }
+        for (position = 1; position <= count; position++) read_entry_field(keys[position], values[position])
+    } else if (reading_manifest) entry_version = value
+}
+function read_entry_field(key, value) {
+    if (reading_manifest) {
+        if (key == "sdk" || key == "path" || key == "git") entry_source = key
+        else if (key == "version") entry_version = (substr(value, 1, 1) == "{") ? "" : value
+        else if (key == "hosted") read_hosted_url(value)
+        return
+    }
+    if (key == "dependency") entry_dependency = value
+    else if (key == "source") entry_source = value
+    else if (key == "version") entry_version = value
+    else if (key == "description") read_hosted_url(value)
+}
+function read_hosted_url(value,   count, position) {
+    if (substr(value, 1, 1) != "{") {
+        if (reading_manifest) entry_url = value
+        return
+    }
+    count = read_flow_mapping(value)
+    for (position = 1; position <= count; position++) {
+        if (flow_key[position] == "url") entry_url = flow_value[position]
+    }
+}
+function is_pub_dev_url(url) {
+    url = trim(url)
+    sub(/\/+$/, "", url)
+    return url == "" || url == "https://pub.dev" || url == "https://pub.dartlang.org"
+}
+function exact_pub_version(constraint) {
+    constraint = trim(constraint)
+    if (constraint ~ /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/) return constraint
+    return ""
+}
+function finish_pub_entry(   name, version, direct) {
+    if (!entry_active) return
+    entry_active = 0
+    if (entry_source != "hosted" || !is_pub_dev_url(entry_url)) return
+    name = tolower(trim(entry_name))
+    if (name == "") return
+    if (reading_manifest) {
+        version = exact_pub_version(entry_version)
+        direct = "true"
+    } else {
+        version = trim(entry_version)
+        if (version == "") return
+        if (entry_dependency ~ /^direct (main|dev|overridden)$/) direct = "true"
+        else if (entry_dependency == "transitive") direct = "false"
+        else direct = ""
+    }
+    emit_node("package", "Pub", name, version, purl("pub", name, version), direct)
+}
+AWK
+}
+
+pub_scan() {
+    case $1 in
+        pubspec.yaml | */pubspec.yaml) KASPER_PUB_FILE_KIND=manifest run_graph_awk "$1" "$PUB_PROGRAM" "$2" ;;
+        *) run_graph_awk "$1" "$PUB_PROGRAM" "$2" ;;
+    esac
 }
 
 container_detect() {
@@ -7176,7 +7603,7 @@ commit_file_index_program() {
 BEGIN {
     FS = "\t"
     CONTROL_CHARACTER_PATTERN = "[" sprintf("%c", 1) "-" sprintf("%c", 31) sprintf("%c", 127) "]"
-    split("node_modules vendor .git testdata bower_components jspm_packages third_party .venv venv site-packages __pycache__ Pods Carthage .yarn __fixtures__", excluded_names, " ")
+    split("node_modules vendor .git testdata bower_components jspm_packages third_party .venv venv site-packages __pycache__ Pods Carthage .yarn .build .dart_tool .pub-cache __fixtures__", excluded_names, " ")
     for (position in excluded_names) excluded_directory[excluded_names[position]] = 1
     split("test tests spec", fixture_parent_names, " ")
     for (position in fixture_parent_names) fixture_parent_directory[fixture_parent_names[position]] = 1
@@ -7429,6 +7856,9 @@ $(nuget_lockfile_program)"
 $runtime_version_library
 $nuget_package_library
 $(nuget_project_program)"
+    SWIFT_RESOLVED_PROGRAM="$json_reader_library
+$(swift_resolved_program)"
+    PUB_PROGRAM=$(pub_program)
     CONTAINER_SCAN_PROGRAM="$(image_reference_library)
 $(container_scan_program)"
     RUNTIME_SCAN_PROGRAM="$toml_reader_library
@@ -7510,7 +7940,7 @@ function drop_versionless_nodes_with_a_versioned_twin(   position, name_key) {
     }
     for (position = 1; position <= node_count; position++) {
         name_key = node_kind[position] "\037" node_ecosystem[position] "\037" node_name[position]
-        node_dropped[position] = node_ecosystem[position] ~ /^(Maven|PyPI|NuGet|docker|npm|Packagist|crates\.io|RubyGems)$/ && node_version[position] == "" && (name_key in versioned_name)
+        node_dropped[position] = node_ecosystem[position] ~ /^(Maven|PyPI|NuGet|docker|npm|Packagist|crates\.io|RubyGems|SwiftURL|Pub)$/ && node_version[position] == "" && (name_key in versioned_name)
     }
 }
 function merge_direct(first, second) {

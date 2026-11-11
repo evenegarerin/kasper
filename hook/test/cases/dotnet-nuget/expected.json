@@ -1,4 +1,4 @@
-{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"6261197b66af675ddf4254a6b36e63234edb496b"},"technologies":[
+{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"6dace76b0c74486981e52953757c5fecc5e01813"},"technologies":[
 {"id":"pkg:nuget/AutoMapper","kind":"package","ecosystem":"NuGet","name":"AutoMapper","purl":"pkg:nuget/AutoMapper","direct":true,"source":"src/App/App.csproj"},
 {"id":"pkg:nuget/Chosen.Net8@1.0.0","kind":"package","ecosystem":"NuGet","name":"Chosen.Net8","version":"1.0.0","purl":"pkg:nuget/Chosen.Net8@1.0.0","direct":true,"source":"src/App/App.csproj"},
 {"id":"pkg:nuget/Dapper","kind":"package","ecosystem":"NuGet","name":"Dapper","purl":"pkg:nuget/Dapper","direct":true,"source":"src/App/App.csproj"},
@@ -31,5 +31,8 @@
 {"id":"runtime:dotnet@6.0","kind":"runtime","ecosystem":"runtime","name":"dotnet","version":"6.0","source":"src/App/App.csproj"},
 {"id":"runtime:dotnet@8.0","kind":"runtime","ecosystem":"runtime","name":"dotnet","version":"8.0","source":"locked/Locked.csproj"},
 {"id":"runtime:dotnet@8.0.100","kind":"runtime","ecosystem":"runtime","name":"dotnet","version":"8.0.100","source":"global.json"},
-{"id":"runtime:dotnet@9.0","kind":"runtime","ecosystem":"runtime","name":"dotnet","version":"9.0","source":"cpm/Lib/Lib.csproj"}
+{"id":"runtime:dotnet@9.0","kind":"runtime","ecosystem":"runtime","name":"dotnet","version":"9.0","source":"cpm/Lib/Lib.csproj"},
+{"id":"runtime:dotnetfx@4.7.2","kind":"runtime","ecosystem":"runtime","name":"dotnetfx","version":"4.7.2","source":"legacy/Legacy.csproj"},
+{"id":"runtime:dotnetfx@4.8","kind":"runtime","ecosystem":"runtime","name":"dotnetfx","version":"4.8","source":"locked/Locked.csproj"},
+{"id":"runtime:dotnetfx@4.8.1","kind":"runtime","ecosystem":"runtime","name":"dotnetfx","version":"4.8.1","source":"multi/Multi.csproj"}
 ]}
