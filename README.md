@@ -221,6 +221,16 @@ busybox awk and mawk print the same bytes. Deliberate differences are listed wit
 `hook/e2e/allowlist.tsv`; anything else fails. It needs network access (first run) and Docker,
 caches clones under `dist/e2e-cache/` and is not part of `just test`. See `hook/e2e/run.sh` for details.
 
+**Sample test.** `just hook-sample [N] [SEED]` measures how applicable the script is to real-world
+projects, without the e2e corpus's selection bias: it draws `N` (default 50) repositories uniformly
+from GitHub repositories with at least 500 stars pushed within the last year, runs user mode on a
+shallow clone of each and compares the result with Syft and osv-scanner (pinned Docker images, run
+offline). The Markdown report in `hook/sample/reports/` gives applicability, recall per ecosystem,
+the files the scanners parsed that the script doesn't, and the script's runtime. The seed is printed;
+the same seed on the same day picks the same repositories. It is informational (results never fail
+it), needs network access and Docker, and is faster with `GITHUB_TOKEN` set. See
+`hook/sample/README.md`.
+
 ## Pre-push snippet
 
 Add this to `.git/hooks/pre-push` (start a new file with `#!/usr/bin/env bash`, the snippet uses

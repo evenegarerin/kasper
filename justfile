@@ -107,6 +107,10 @@ hook-lint:
 hook-e2e FILTER="":
     hook/e2e/run.sh {{ quote(FILTER) }}
 
+# Sample test: run the hook on N random popular GitHub repos and compare with Syft and osv-scanner; informational, writes hook/sample/reports/; needs network and Docker; GITHUB_TOKEN speeds up sampling
+hook-sample N="50" SEED="":
+    hook/sample/run.sh {{ quote(N) }} {{ quote(SEED) }}
+
 # Copy hook/VERSION/script.sh to dist/hook/VERSION/ and print the snippet hash
 hook-release VERSION="v1":
     hook/release.sh {{ quote(VERSION) }}

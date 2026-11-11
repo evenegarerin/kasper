@@ -14,6 +14,8 @@ out/
 .vite/
 
 # --- Test / coverage outputs ---
+hook/sample/.cache/
+hook/sample/reports/
 coverage/
 *.lcov
 lcov.info
