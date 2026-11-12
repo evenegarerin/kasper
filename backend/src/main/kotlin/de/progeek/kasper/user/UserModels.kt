@@ -15,6 +15,10 @@ data class UserEmailRecord(
     val verified: Boolean get() = verifiedAt != null
 }
 
+data class UserCredentials(val passwordHash: String, val credentialVersion: Int) {
+    override fun toString(): String = "UserCredentials(credentialVersion=$credentialVersion)"
+}
+
 data class UserResponse(
     val id: Long,
     val email: String,

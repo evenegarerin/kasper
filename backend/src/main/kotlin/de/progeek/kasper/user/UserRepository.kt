@@ -12,7 +12,13 @@ import java.time.Instant
 @Repository
 class UserRepository(private val jdbc: JdbcClient) {
 
-    data class UserRow(val id: Long, val passwordHash: String, val createdAt: Instant, val mailLanguage: MailLanguage)
+    data class UserRow(
+        val id: Long,
+        val passwordHash: String,
+        val credentialVersion: Int,
+        val createdAt: Instant,
+        val mailLanguage: MailLanguage,
+    )
 
     private val emailMapper = RowMapper { rs, _ ->
         UserEmailRecord(
@@ -80,12 +86,13 @@ class UserRepository(private val jdbc: JdbcClient) {
             .update()
 
     fun findUser(userId: Long): UserRow? =
-        jdbc.sql("SELECT id, password_hash, created_at, mail_language FROM users WHERE id = :id")
+        jdbc.sql("SELECT id, password_hash, credential_version, created_at, mail_language FROM users WHERE id = :id")
             .param("id", userId)
             .query { rs, _ ->
                 UserRow(
                     id = rs.getLong("id"),
                     passwordHash = rs.getString("password_hash"),
+                    credentialVersion = rs.getInt("credential_version"),
                     createdAt = rs.getInstant("created_at"),
                     mailLanguage = MailLanguage.fromCode(rs.getString("mail_language")) ?: MailLanguage.DEFAULT,
                 )
@@ -115,12 +122,26 @@ class UserRepository(private val jdbc: JdbcClient) {
             .map { MailLanguage.fromCode(it) ?: MailLanguage.DEFAULT }
             .orElse(null)
 
-    fun updatePasswordHash(userId: Long, passwordHash: String) {
-        jdbc.sql("UPDATE users SET password_hash = :hash WHERE id = :id")
+    fun updatePasswordHash(userId: Long, passwordHash: String): Int? =
+        jdbc.sql(
+            """
+            UPDATE users SET password_hash = :hash, credential_version = credential_version + 1
+            WHERE id = :id
+            RETURNING credential_version
+            """,
+        )
             .param("hash", passwordHash)
             .param("id", userId)
-            .update()
-    }
+            .query(Int::class.javaObjectType)
+            .list()
+            .firstOrNull()
+
+    fun findCredentialVersion(userId: Long): Int? =
+        jdbc.sql("SELECT credential_version FROM users WHERE id = :id")
+            .param("id", userId)
+            .query(Int::class.javaObjectType)
+            .list()
+            .firstOrNull()
 
     fun insertEmailIfAbsent(userId: Long, email: String, primary: Boolean, now: Instant): Long? =
         jdbc.sql(

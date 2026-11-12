@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatus
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 
+data class AuthenticatedUser(val userId: Long, val credentialVersion: Int)
+
 @Service
 class AuthService(
     private val userService: UserService,
@@ -31,14 +33,14 @@ class AuthService(
 
     fun verifyEmail(token: String) = emailVerification.verify(token)
 
-    fun authenticate(email: String, password: String, clientIp: String): Long {
+    fun authenticate(email: String, password: String, clientIp: String): AuthenticatedUser {
         val normalized = normalizeEmail(email)
         rateLimiter.checkLogin(normalized, clientIp)
 
         val record = userService.findEmail(normalized)?.takeIf { it.isPrimary || it.verified }
-        val passwordHash = record?.let { userService.findPasswordHash(it.userId) }
-        val matches = passwordEncoder.matches(password, passwordHash ?: dummyHash)
-        if (record == null || passwordHash == null || !matches) {
+        val credentials = record?.let { userService.findCredentials(it.userId) }
+        val matches = passwordEncoder.matches(password, credentials?.passwordHash ?: dummyHash)
+        if (record == null || credentials == null || !matches) {
             rateLimiter.recordLoginFailure(normalized, clientIp)
             throw ApiException(HttpStatus.UNAUTHORIZED, "invalid_credentials", "Invalid email or password")
         }
@@ -47,6 +49,6 @@ class AuthService(
         if (!userService.isPrimaryEmailVerified(record.userId)) {
             throw ApiException(HttpStatus.FORBIDDEN, "email_not_verified", "Please verify your email address first")
         }
-        return record.userId
+        return AuthenticatedUser(record.userId, credentials.credentialVersion)
     }
 }

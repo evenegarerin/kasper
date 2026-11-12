@@ -37,7 +37,7 @@ class MailLanguageMigrationIntegrationTest : IntegrationTest() {
 
         assertEquals("en", mailLanguageOf(upgraded, existingUser))
         assertEquals(1, successfulMigrationsWithVersion(upgraded, "202"))
-        assertEquals("208", latestVersion(upgraded))
+        assertEquals("209", latestVersion(upgraded))
     }
 
     @Test

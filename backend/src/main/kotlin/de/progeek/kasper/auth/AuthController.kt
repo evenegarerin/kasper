@@ -73,10 +73,10 @@ class AuthController(
         httpRequest: HttpServletRequest,
         httpResponse: HttpServletResponse,
     ): UserResponse {
-        val userId = authService.authenticate(request.email, request.password, httpRequest.remoteAddr)
+        val user = authService.authenticate(request.email, request.password, httpRequest.remoteAddr)
 
         val authentication = UsernamePasswordAuthenticationToken.authenticated(
-            KasperPrincipal(userId),
+            KasperPrincipal(user.userId, user.credentialVersion),
             null,
             listOf(SimpleGrantedAuthority("ROLE_USER")),
         )
@@ -85,7 +85,7 @@ class AuthController(
         if (httpRequest.getSession(false) != null) httpRequest.changeSessionId() else httpRequest.getSession(true)
         securityContextRepository.saveContext(context, httpRequest, httpResponse)
 
-        return checkNotNull(userService.findUser(userId)) { "User $userId vanished during login" }
+        return checkNotNull(userService.findUser(user.userId)) { "User ${user.userId} vanished during login" }
     }
 
     @PostMapping("/password-reset/request")

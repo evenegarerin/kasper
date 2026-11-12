@@ -1,5 +1,6 @@
 package de.progeek.kasper.user
 
+import de.progeek.kasper.security.CredentialVersions
 import de.progeek.kasper.web.NotFoundException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -10,7 +11,7 @@ import java.time.Instant
 class UserService(
     private val users: UserRepository,
     private val clock: Clock,
-) {
+) : CredentialVersions {
 
     @Transactional(readOnly = true)
     fun findPrimaryEmail(userId: Long): String =
@@ -77,8 +78,15 @@ class UserService(
     @Transactional(readOnly = true)
     fun findPasswordHash(userId: Long): String? = users.findUser(userId)?.passwordHash
 
+    @Transactional(readOnly = true)
+    fun findCredentials(userId: Long): UserCredentials? =
+        users.findUser(userId)?.let { UserCredentials(it.passwordHash, it.credentialVersion) }
+
+    @Transactional(readOnly = true)
+    override fun currentVersion(userId: Long): Int? = users.findCredentialVersion(userId)
+
     @Transactional
-    fun updatePasswordHash(userId: Long, passwordHash: String) = users.updatePasswordHash(userId, passwordHash)
+    fun updatePasswordHash(userId: Long, passwordHash: String): Int? = users.updatePasswordHash(userId, passwordHash)
 
     @Transactional
     fun registerUnverified(email: String, passwordHash: String): Long? {

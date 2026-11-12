@@ -11,6 +11,7 @@ import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository
+import org.springframework.security.web.context.SecurityContextHolderFilter
 import org.springframework.security.web.context.SecurityContextRepository
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
 
@@ -28,6 +29,7 @@ class SecurityConfig {
         http: HttpSecurity,
         securityContextRepository: SecurityContextRepository,
         errorHandler: JsonSecurityErrorHandler,
+        credentialVersions: CredentialVersions,
     ): SecurityFilterChain {
         val scanIngest = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/v1/scans")
         val unsubscribe = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/unsubscribe")
@@ -46,6 +48,7 @@ class SecurityConfig {
                 it.spa()
                 it.ignoringRequestMatchers(scanIngest, unsubscribe, oneClickUnsubscribe)
             }
+            .addFilterAfter(CredentialVersionFilter(credentialVersions), SecurityContextHolderFilter::class.java)
             .addFilterAfter(CsrfCookieFilter(), BasicAuthenticationFilter::class.java)
             .securityContext { it.securityContextRepository(securityContextRepository) }
             .requestCache { it.disable() }
