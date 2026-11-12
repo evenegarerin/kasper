@@ -45,6 +45,13 @@ spring:
   task:
     scheduling:
       thread-name-prefix: kasper-scheduling-
+  modulith:
+    events:
+      republish-outstanding-events-on-restart: true
+      completion-mode: update
+      jdbc:
+        schema-initialization:
+          enabled: false
 
 server:
   port: 8080
@@ -80,6 +87,11 @@ kasper:
   ingest:
     max-payload-bytes: 5242880
     rate-limit-per-minute: 30
+    max-concurrent: 6
+    bulkhead-wait: 5s
+    bulkhead-retry-after: 10s
+  api-tokens:
+    max-per-user: 50
   osv:
     base-url: https://api.osv.dev
     feed-base-url: https://osv-vulnerabilities.storage.googleapis.com
@@ -93,6 +105,7 @@ kasper:
     unverified-accounts: 7d
     notifications: 90d
     scans: 180d
+    event-publications: 7d
   rate-limit:
     mail-per-address:
       max: 5

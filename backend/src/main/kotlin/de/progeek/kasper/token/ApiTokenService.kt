@@ -1,7 +1,10 @@
 package de.progeek.kasper.token
 
 import de.progeek.kasper.common.SecureTokens
+import de.progeek.kasper.config.KasperProperties
+import de.progeek.kasper.web.ApiException
 import de.progeek.kasper.web.NotFoundException
+import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -15,10 +18,21 @@ data class CreatedApiToken(val id: Long, val name: String, val createdAt: Instan
 class ApiTokenService(
     private val tokens: ApiTokenRepository,
     private val clock: Clock,
+    properties: KasperProperties,
 ) {
+
+    private val maxTokensPerUser = properties.apiTokens.maxPerUser
 
     @Transactional
     fun create(userId: Long, name: String): CreatedApiToken {
+        tokens.lockOwner(userId)
+        if (tokens.countByUser(userId) >= maxTokensPerUser) {
+            throw ApiException(
+                HttpStatus.CONFLICT,
+                "conflict",
+                "You already have the maximum of $maxTokensPerUser API tokens; delete one before creating another",
+            )
+        }
         val raw = PREFIX + SecureTokens.generate(32)
         val now = clock.instant()
         val id = tokens.insert(userId, name.trim(), SecureTokens.sha256Hex(raw), now)

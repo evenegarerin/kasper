@@ -26,6 +26,7 @@ data class KasperProperties(
     @field:Valid val jobs: Jobs,
     @field:Valid val retention: Retention = Retention(),
     @field:Valid val rateLimit: RateLimits = RateLimits(),
+    @field:Valid val apiTokens: ApiTokens = ApiTokens(),
 ) {
     fun link(pathAndQuery: String): String = baseUrl.trimEnd('/') + pathAndQuery
 
@@ -37,6 +38,18 @@ data class KasperProperties(
     data class Ingest(
         @field:Positive val maxPayloadBytes: Long,
         @field:Positive val rateLimitPerMinute: Int,
+        @field:Positive val maxConcurrent: Int = 6,
+        val bulkheadWait: Duration = Duration.ofSeconds(5),
+        val bulkheadRetryAfter: Duration = Duration.ofSeconds(10),
+    ) {
+        init {
+            require(!bulkheadWait.isNegative) { "kasper.ingest.bulkhead-wait must not be negative" }
+            require(!bulkheadRetryAfter.isNegative && !bulkheadRetryAfter.isZero) { "kasper.ingest.bulkhead-retry-after must be positive" }
+        }
+    }
+
+    data class ApiTokens(
+        @field:Positive val maxPerUser: Int = 50,
     )
 
     data class Osv(
@@ -58,11 +71,13 @@ data class KasperProperties(
         val unverifiedAccounts: Duration = Duration.ofDays(7),
         val notifications: Duration = Duration.ofDays(90),
         val scans: Duration = Duration.ofDays(180),
+        val eventPublications: Duration = Duration.ofDays(7),
     ) {
         init {
             require(!unverifiedAccounts.isNegative && !unverifiedAccounts.isZero) { "kasper.retention.unverified-accounts must be positive" }
             require(!notifications.isNegative && !notifications.isZero) { "kasper.retention.notifications must be positive" }
             require(!scans.isNegative && !scans.isZero) { "kasper.retention.scans must be positive" }
+            require(!eventPublications.isNegative && !eventPublications.isZero) { "kasper.retention.event-publications must be positive" }
         }
     }
 

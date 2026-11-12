@@ -17,6 +17,7 @@ class RetentionJob(
     private val passwordResets: PasswordResetService,
     private val outbox: NotificationOutbox,
     private val ingestRetention: IngestRetentionService,
+    private val eventPublications: EventPublicationRepository,
     private val properties: KasperProperties,
     private val clock: Clock,
 ) {
@@ -34,6 +35,7 @@ class RetentionJob(
         runStep("finished notifications") { outbox.deleteFinishedBefore(now.minus(retention.notifications)) }
         runStep("scan history") { ingestRetention.deleteScansReceivedBefore(now.minus(retention.scans)) }
         runStep("orphaned technologies") { ingestRetention.deleteOrphanedTechnologies() }
+        runStep("completed event publications") { eventPublications.deleteCompletedBefore(now.minus(retention.eventPublications)) }
     }
 
     private fun runStep(step: String, block: () -> Int) {

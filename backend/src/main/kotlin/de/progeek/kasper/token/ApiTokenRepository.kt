@@ -37,6 +37,19 @@ class ApiTokenRepository(private val jdbc: JdbcClient) {
             .optional()
             .orElse(null)
 
+    fun lockOwner(userId: Long) {
+        jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended('api_token:' || :userId, 0))")
+            .param("userId", userId)
+            .query()
+            .singleRow()
+    }
+
+    fun countByUser(userId: Long): Int =
+        jdbc.sql("SELECT count(*) FROM api_token WHERE user_id = :userId")
+            .param("userId", userId)
+            .query(Int::class.javaObjectType)
+            .single()
+
     fun findByUser(userId: Long): List<ApiTokenSummary> =
         jdbc.sql(
             """

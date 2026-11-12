@@ -7,6 +7,8 @@ MAIL_FROM: kasper@test.invalid
 APP_BASE_URL: http://localhost:5173
 
 kasper:
+  ingest:
+    bulkhead-wait: 200ms
   jobs:
     daily-cron: "-"
     mail-cron: "-"

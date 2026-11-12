@@ -195,8 +195,8 @@ class IngestRepository(
 
     fun deleteOrphanedTechnologies(ids: Collection<Long>): Int {
         if (ids.isEmpty()) return 0
-        return jdbc.sql("DELETE FROM technology t WHERE t.id IN (:ids) AND $TECHNOLOGY_IS_ORPHANED")
-            .param("ids", ids)
+        return jdbc.sql("DELETE FROM technology t WHERE t.id = ANY(CAST(:ids AS bigint[])) AND $TECHNOLOGY_IS_ORPHANED")
+            .param("ids", ids.toTypedArray())
             .update()
     }
 

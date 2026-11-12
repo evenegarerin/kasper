@@ -20,8 +20,8 @@ class MatchingRepository(private val jdbc: JdbcClient) {
 
     fun findTechnologies(ids: Collection<Long>): List<StoredTechnology> {
         if (ids.isEmpty()) return emptyList()
-        return jdbc.sql("SELECT id, kind, ecosystem, name, version FROM technology WHERE id IN (:ids) ORDER BY id")
-            .param("ids", ids)
+        return jdbc.sql("SELECT id, kind, ecosystem, name, version FROM technology WHERE id = ANY(CAST(:ids AS bigint[])) ORDER BY id")
+            .param("ids", ids.toTypedArray())
             .query { rs, _ ->
                 StoredTechnology(rs.getLong("id"), rs.getString("kind"), rs.getString("ecosystem"), rs.getString("name"), rs.getString("version"))
             }
@@ -30,8 +30,8 @@ class MatchingRepository(private val jdbc: JdbcClient) {
 
     fun findCheckedIds(ids: Collection<Long>): Set<Long> {
         if (ids.isEmpty()) return emptySet()
-        return jdbc.sql("SELECT id FROM technology WHERE id IN (:ids) AND last_checked_at IS NOT NULL")
-            .param("ids", ids)
+        return jdbc.sql("SELECT id FROM technology WHERE id = ANY(CAST(:ids AS bigint[])) AND last_checked_at IS NOT NULL")
+            .param("ids", ids.toTypedArray())
             .query(Long::class.javaObjectType)
             .list()
             .filterNotNull()
@@ -83,8 +83,8 @@ class MatchingRepository(private val jdbc: JdbcClient) {
 
     fun findAdvisoryModifiedAt(ids: Collection<String>): Map<String, Instant> {
         if (ids.isEmpty()) return emptyMap()
-        return jdbc.sql("SELECT id, modified_at FROM advisory WHERE id IN (:ids)")
-            .param("ids", ids)
+        return jdbc.sql("SELECT id, modified_at FROM advisory WHERE id = ANY(CAST(:ids AS text[]))")
+            .param("ids", ids.toTypedArray())
             .query { rs, _ -> rs.getString("id") to rs.getInstant("modified_at") }
             .list()
             .toMap()
@@ -92,8 +92,8 @@ class MatchingRepository(private val jdbc: JdbcClient) {
 
     fun findAdvisoryRaw(ids: Collection<String>): Map<String, String> {
         if (ids.isEmpty()) return emptyMap()
-        return jdbc.sql("SELECT id, raw::text AS raw FROM advisory WHERE id IN (:ids)")
-            .param("ids", ids)
+        return jdbc.sql("SELECT id, raw::text AS raw FROM advisory WHERE id = ANY(CAST(:ids AS text[]))")
+            .param("ids", ids.toTypedArray())
             .query { rs, _ -> rs.getString("id") to rs.getString("raw") }
             .list()
             .toMap()
@@ -144,17 +144,17 @@ class MatchingRepository(private val jdbc: JdbcClient) {
                 .param("technologyId", technologyId)
                 .update()
         } else {
-            jdbc.sql("DELETE FROM technology_advisory WHERE technology_id = :technologyId AND advisory_id NOT IN (:kept)")
+            jdbc.sql("DELETE FROM technology_advisory WHERE technology_id = :technologyId AND advisory_id <> ALL(CAST(:kept AS text[]))")
                 .param("technologyId", technologyId)
-                .param("kept", keptAdvisoryIds)
+                .param("kept", keptAdvisoryIds.toTypedArray())
                 .update()
         }
 
     fun markChecked(ids: Collection<Long>, now: Instant) {
         if (ids.isEmpty()) return
-        jdbc.sql("UPDATE technology SET last_checked_at = :now WHERE id IN (:ids)")
+        jdbc.sql("UPDATE technology SET last_checked_at = :now WHERE id = ANY(CAST(:ids AS bigint[]))")
             .param("now", now.toDb())
-            .param("ids", ids)
+            .param("ids", ids.toTypedArray())
             .update()
     }
 
@@ -191,8 +191,8 @@ class MatchingRepository(private val jdbc: JdbcClient) {
 
     fun deleteEol(technologyIds: Collection<Long>) {
         if (technologyIds.isEmpty()) return
-        jdbc.sql("DELETE FROM technology_eol WHERE technology_id IN (:ids)")
-            .param("ids", technologyIds)
+        jdbc.sql("DELETE FROM technology_eol WHERE technology_id = ANY(CAST(:ids AS bigint[]))")
+            .param("ids", technologyIds.toTypedArray())
             .update()
     }
 

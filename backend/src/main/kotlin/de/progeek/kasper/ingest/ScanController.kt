@@ -24,6 +24,7 @@ class ScanController(
     private val rateLimiter: RateLimiter,
     private val parser: ScanPayloadParser,
     private val scanIngestService: ScanIngestService,
+    private val bulkhead: IngestBulkhead,
     properties: KasperProperties,
 ) {
 
@@ -40,6 +41,11 @@ class ScanController(
         rateLimiter.tryAcquire("ingest:token:" + SecureTokens.sha256Hex(token), scansPerMinute, SCAN_WINDOW)
             ?.let { throw RateLimitedException(it, "Too many scans; try again later") }
 
+        bulkhead.run { ingestBody(request, userId) }
+        return ResponseEntity.accepted().build()
+    }
+
+    private fun ingestBody(request: HttpServletRequest, userId: Long) {
         val body = readCapped(request.inputStream, maxPayloadBytes) ?: throw payloadTooLarge()
         val payload = parser.parse(body)
         if (!userEmailService.isVerifiedEmailOf(userId, payload.author.email)) {
@@ -50,7 +56,6 @@ class ScanController(
             )
         }
         scanIngestService.ingest(userId, payload)
-        return ResponseEntity.accepted().build()
     }
 
     private fun bearerToken(request: HttpServletRequest): String? {
