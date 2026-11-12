@@ -27,7 +27,7 @@ class UserEmailService(
         val claim = users.findEmailOfUser(userId, normalized) ?: insertClaim(userId, normalized)
         if (claim.verified) return UserEmailResponse(claim.email, verified = true)
         if (withinAddressLimit && !users.isEmailVerified(normalized)) {
-            verification.sendVerification(claim.id, claim.email)
+            verification.requestVerification(claim.id)
         }
         return UserEmailResponse(claim.email, verified = false)
     }

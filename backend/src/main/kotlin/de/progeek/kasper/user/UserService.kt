@@ -68,6 +68,9 @@ class UserService(
     fun findEmail(email: String): UserEmailRecord? = users.findEmail(normalizeEmail(email))
 
     @Transactional(readOnly = true)
+    fun findEmailById(userEmailId: Long): UserEmailRecord? = users.findEmailById(userEmailId)
+
+    @Transactional(readOnly = true)
     fun isPrimaryEmailVerified(userId: Long): Boolean =
         users.findEmailsOfUser(userId).any { it.isPrimary && it.verified }
 

@@ -1,9 +1,11 @@
 package de.progeek.kasper.notification
 
+import de.progeek.kasper.common.getInstant
 import de.progeek.kasper.common.toDb
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import java.sql.ResultSet
+import java.sql.Types
 import java.time.Instant
 
 data class OutboxRow(
@@ -12,16 +14,17 @@ data class OutboxRow(
     val kind: String,
     val payload: String,
     val attempts: Int,
+    val createdAt: Instant,
 )
 
 @Repository
 class NotificationRepository(private val jdbc: JdbcClient) {
 
-    fun insert(userId: Long, kind: String, payloadJson: String, now: Instant): Long =
+    fun insert(userId: Long, kind: String, payloadJson: String, now: Instant, nextAttemptAt: Instant? = null): Long =
         jdbc.sql(
             """
-            INSERT INTO notification (user_id, kind, payload, created_at)
-            VALUES (:userId, :kind, CAST(:payload AS jsonb), :now)
+            INSERT INTO notification (user_id, kind, payload, created_at, next_attempt_at)
+            VALUES (:userId, :kind, CAST(:payload AS jsonb), :now, :nextAttemptAt)
             RETURNING id
             """,
         )
@@ -29,13 +32,26 @@ class NotificationRepository(private val jdbc: JdbcClient) {
             .param("kind", kind)
             .param("payload", payloadJson)
             .param("now", now.toDb())
+            .param("nextAttemptAt", nextAttemptAt?.toDb(), Types.TIMESTAMP_WITH_TIMEZONE)
             .query(Long::class.javaObjectType)
             .single()
+
+    fun findPending(id: Long): OutboxRow? =
+        jdbc.sql(
+            """
+            SELECT id, user_id, kind, payload::text AS payload, attempts, created_at FROM notification
+            WHERE id = :id AND sent_at IS NULL AND failed_at IS NULL
+            """,
+        )
+            .param("id", id)
+            .query { rs, _ -> rs.toOutboxRow() }
+            .list()
+            .firstOrNull()
 
     fun findUnsent(kinds: Collection<String>, now: Instant, limit: Int): List<OutboxRow> =
         jdbc.sql(
             """
-            SELECT id, user_id, kind, payload::text AS payload, attempts FROM notification
+            SELECT id, user_id, kind, payload::text AS payload, attempts, created_at FROM notification
             WHERE sent_at IS NULL AND failed_at IS NULL AND kind IN (:kinds)
               AND (next_attempt_at IS NULL OR next_attempt_at <= :now)
             ORDER BY created_at, id
@@ -51,7 +67,7 @@ class NotificationRepository(private val jdbc: JdbcClient) {
     fun findDueRetries(kind: String, now: Instant, limit: Int): List<OutboxRow> =
         jdbc.sql(
             """
-            SELECT id, user_id, kind, payload::text AS payload, attempts FROM notification
+            SELECT id, user_id, kind, payload::text AS payload, attempts, created_at FROM notification
             WHERE sent_at IS NULL AND failed_at IS NULL AND kind = :kind AND attempts > 0
               AND (next_attempt_at IS NULL OR next_attempt_at <= :now)
             ORDER BY created_at, id
@@ -74,7 +90,7 @@ class NotificationRepository(private val jdbc: JdbcClient) {
     fun findFirstAttemptPending(userId: Long, kind: String): List<OutboxRow> =
         jdbc.sql(
             """
-            SELECT id, user_id, kind, payload::text AS payload, attempts FROM notification
+            SELECT id, user_id, kind, payload::text AS payload, attempts, created_at FROM notification
             WHERE sent_at IS NULL AND failed_at IS NULL AND kind = :kind AND attempts = 0 AND user_id = :userId
             ORDER BY created_at, id
             """,
@@ -140,5 +156,6 @@ class NotificationRepository(private val jdbc: JdbcClient) {
         kind = getString("kind"),
         payload = getString("payload"),
         attempts = getInt("attempts"),
+        createdAt = getInstant("created_at"),
     )
 }

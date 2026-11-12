@@ -7,6 +7,9 @@ import de.progeek.kasper.matching.TechnologyGraphTest
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import de.progeek.kasper.mail.MailService
+import de.progeek.kasper.SmtpFailures
+import de.progeek.kasper.auth.PasswordResetService
+import de.progeek.kasper.user.EmailVerificationService
 import de.progeek.kasper.user.UserService
 import java.time.Clock
 import java.time.Duration
@@ -75,8 +78,14 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
         override fun withZone(zone: ZoneId): Clock = this
     }
 
+    @Autowired
+    lateinit var emailVerification: EmailVerificationService
+
+    @Autowired
+    lateinit var passwordReset: PasswordResetService
+
     private fun mailerWith(testClock: Clock) =
-        OutboxMailer(notifications, mailService, userService, jsonMapper, properties, testClock)
+        OutboxMailer(notifications, mailService, userService, emailVerification, passwordReset, jsonMapper, properties, testClock)
 
     private val baseUrl = "http://localhost:5173"
 
@@ -138,10 +147,11 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
     }
 
     @Test
-    fun `failed warnings are retried by the outbox job with backoff and given up after five attempts`() {
+    fun `transiently failing warnings keep their backoff and are given up only after five attempts and the retry period`() {
         val testClock = MutableClock(clock.instant())
         val mailer = mailerWith(testClock)
-        val user = createUser("unterminated <${unique("bad")}@example.com")
+        val user = createUser()
+        mailSender.failFor(user.email) { SmtpFailures.recipientRejected(user.email, 452) }
         outbox.enqueue(user.id, NotificationKind.ALERT, AlertPayload(listOf(vulnerabilityItem(1, 2, "acme/x", "GHSA-r"))))
 
         mailer.sendDailyWarnings()
@@ -155,18 +165,88 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
             mailer.sendPending()
             val row = notificationsOf(user.id).single()
             assertEquals(index + 2, row.attempts, "retried once its backoff of $delay has passed")
-            assertEquals(row.attempts >= OutboxMailer.MAX_ATTEMPTS, row.failed)
+            assertFalse(row.failed, "a transient failure within the retry period is retried")
             assertFalse(row.sent)
         }
+        assertEquals(OutboxMailer.MAX_ATTEMPTS, notificationsOf(user.id).single().attempts)
+
+        testClock.advance(OutboxMailer.RETRY_PERIOD)
+        mailer.sendPending()
         val row = notificationsOf(user.id).single()
-        assertEquals(OutboxMailer.MAX_ATTEMPTS, row.attempts)
-        assertTrue(row.failed, "given up after the fifth failed attempt")
+        assertEquals(OutboxMailer.MAX_ATTEMPTS + 1, row.attempts)
+        assertTrue(row.failed, "given up once five attempts failed and the retry period has passed")
         assertFalse(row.sent, "a given-up notification is failed, not sent")
 
         testClock.advance(Duration.ofDays(1))
         mailer.sendPending()
         mailer.sendDailyWarnings()
-        assertEquals(OutboxMailer.MAX_ATTEMPTS, notificationsOf(user.id).single().attempts, "failed rows are never picked up again")
+        assertEquals(OutboxMailer.MAX_ATTEMPTS + 1, notificationsOf(user.id).single().attempts, "failed rows are never picked up again")
+        mailSender.stopFailingFor(user.email)
+    }
+
+    @Test
+    fun `an SMTP outage of several hours does not lose mail`() {
+        val testClock = MutableClock(clock.instant())
+        val mailer = mailerWith(testClock)
+        val user = createUser()
+        mailSender.failFor(user.email) { SmtpFailures.connectionRefused() }
+        val id = outbox.enqueue(user.id, NotificationKind.HOOK_UPDATE, HookUpdatePayload(4))
+
+        repeat(10) {
+            mailer.sendPending()
+            assertFalse(notificationsOf(user.id).single().failed, "attempt ${it + 1} during the outage")
+            testClock.advance(OutboxMailer.retryDelay(it + 1))
+        }
+        assertEquals(10, notificationsOf(user.id).single().attempts)
+
+        mailSender.stopFailingFor(user.email)
+        mailer.sendPending()
+        assertTrue(notificationsOf(user.id).single { it.id == id }.sent)
+        assertEquals("Kasper: pre-push hook v4 is available", mailSender.messagesTo(user.email).single().subject)
+    }
+
+    @Test
+    fun `permanently rejected mails are marked failed after the first attempt`() {
+        val rejectedRecipient = createUser()
+        val rejectedMessage = createUser()
+        val malformed = createUser("unterminated <${unique("bad")}@example.com")
+        mailSender.failFor(rejectedRecipient.email) { SmtpFailures.recipientRejected(rejectedRecipient.email, 550) }
+        mailSender.failFor(rejectedMessage.email) { SmtpFailures.messageRejected(554) }
+        val users = listOf(rejectedRecipient, rejectedMessage, malformed)
+        users.forEach { outbox.enqueue(it.id, NotificationKind.ALERT, AlertPayload(listOf(vulnerabilityItem(1, 2, "acme/p", "GHSA-x")))) }
+
+        mailer.sendDailyWarnings()
+
+        users.forEach { user ->
+            val row = notificationsOf(user.id).single()
+            assertTrue(row.failed && !row.sent, "${user.email}: $row")
+            assertEquals(1, row.attempts)
+        }
+        mailer.sendPending()
+        mailer.sendDailyWarnings()
+        assertEquals(1, mailSender.attemptsTo(rejectedRecipient.email), "never retried")
+        assertEquals(1, mailSender.attemptsTo(rejectedMessage.email), "never retried")
+        users.forEach { mailSender.stopFailingFor(it.email) }
+    }
+
+    @Test
+    fun `once the mail server is unavailable the rest of the run is postponed without contacting it`() {
+        val first = createUser()
+        val second = createUser()
+        mailSender.failFor(first.email) { SmtpFailures.readTimeout() }
+        outbox.enqueue(first.id, NotificationKind.ALERT, AlertPayload(listOf(vulnerabilityItem(1, 2, "acme/a", "GHSA-1"))))
+        outbox.enqueue(second.id, NotificationKind.ALERT, AlertPayload(listOf(vulnerabilityItem(1, 2, "acme/b", "GHSA-2"))))
+
+        mailer.sendDailyWarnings()
+
+        assertEquals(1, mailSender.attemptsTo(first.email))
+        assertEquals(0, mailSender.attemptsTo(second.email), "not contacted after the server was found unavailable")
+        listOf(first, second).forEach { user ->
+            val row = notificationsOf(user.id).single()
+            assertEquals(1, row.attempts)
+            assertFalse(row.failed || row.sent)
+        }
+        mailSender.stopFailingFor(first.email)
     }
 
     @Test
@@ -195,14 +275,12 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
         val mailer = mailerWith(testClock)
         val user = createUser()
         val id = outbox.enqueue(user.id, NotificationKind.HOOK_UPDATE, HookUpdatePayload(9))
-        jdbc.sql("UPDATE user_email SET email = :email WHERE user_id = :userId")
-            .param("email", "unterminated <${unique("bad")}@example.com").param("userId", user.id).update()
+        mailSender.failFor(user.email) { SmtpFailures.authenticationFailed() }
 
         mailer.sendPending()
         assertEquals(1, notificationsOf(user.id).single().attempts)
 
-        jdbc.sql("UPDATE user_email SET email = :email WHERE user_id = :userId")
-            .param("email", user.email).param("userId", user.id).update()
+        mailSender.stopFailingFor(user.email)
         testClock.advance(OutboxMailer.retryDelay(1).minusSeconds(1))
         mailer.sendPending()
         assertTrue(mailSender.messagesTo(user.email).isEmpty(), "not retried before the backoff")

@@ -2,9 +2,10 @@ package de.progeek.kasper.user
 
 import de.progeek.kasper.common.SecureTokens
 import de.progeek.kasper.config.KasperProperties
-import de.progeek.kasper.mail.MailDeliveryException
 import de.progeek.kasper.mail.MailService
 import de.progeek.kasper.web.InvalidTokenException
+import de.progeek.kasper.web.NotFoundException
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
@@ -12,16 +13,27 @@ import java.net.URLEncoder
 import java.time.Clock
 import java.time.Duration
 
+data class EmailVerificationRequested(val userId: Long, val userEmailId: Long)
+
 @Service
 class EmailVerificationService(
     private val users: UserRepository,
     private val mailService: MailService,
     private val properties: KasperProperties,
     private val transactions: TransactionTemplate,
+    private val events: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
 
-    fun sendVerification(userEmailId: Long, email: String) {
+    fun requestVerification(userEmailId: Long) {
+        val claim = users.findEmailById(userEmailId) ?: return
+        events.publishEvent(EmailVerificationRequested(claim.userId, claim.id))
+    }
+
+    fun sendVerification(userEmailId: Long) {
+        val claim = users.findEmailById(userEmailId)
+            ?.takeUnless { it.verified || users.isEmailVerified(it.email) }
+            ?: throw NotFoundException("Email no longer awaits verification")
         val rawToken = SecureTokens.generate()
         users.insertVerificationToken(
             tokenHash = SecureTokens.sha256Hex(rawToken),
@@ -30,10 +42,7 @@ class EmailVerificationService(
         )
         val link = properties.link("/verify?token=" + URLEncoder.encode(rawToken, Charsets.UTF_8))
         val language = users.findMailLanguageOfEmail(userEmailId) ?: MailLanguage.DEFAULT
-        try {
-            mailService.send(email, language.locale, "mail.verify.subject", emptyList(), "verify-email", mapOf("link" to link))
-        } catch (_: MailDeliveryException) {
-        }
+        mailService.send(claim.email, language.locale, "mail.verify.subject", emptyList(), "verify-email", mapOf("link" to link))
     }
 
     fun verify(rawToken: String) {

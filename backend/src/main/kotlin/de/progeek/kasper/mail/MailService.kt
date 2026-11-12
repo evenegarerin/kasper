@@ -18,7 +18,11 @@ enum class MailCategory {
     NOTIFICATION,
 }
 
-class MailDeliveryException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+class MailDeliveryException(
+    message: String,
+    cause: Throwable? = null,
+    val failure: MailFailure = MailFailure.TRANSIENT,
+) : RuntimeException(message, cause)
 
 @Service
 class MailService(
@@ -69,8 +73,9 @@ class MailService(
             mailSender.send(message)
             log.debug("Sent mail using template '{}'", template)
         } catch (ex: Exception) {
-            log.warn("Failed to send mail using template '{}': {}", template, ex.javaClass.simpleName)
-            throw MailDeliveryException("Failed to send mail using template '$template'", ex.takeIf { it !is MailException })
+            val failure = MailFailure.classify(ex)
+            log.warn("Failed to send mail using template '{}' ({}): {}", template, failure, ex.javaClass.simpleName)
+            throw MailDeliveryException("Failed to send mail using template '$template'", ex.takeIf { it !is MailException }, failure)
         }
     }
 

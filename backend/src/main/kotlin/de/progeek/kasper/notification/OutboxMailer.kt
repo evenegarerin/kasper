@@ -1,8 +1,12 @@
 package de.progeek.kasper.notification
 
+import de.progeek.kasper.auth.PasswordResetService
 import de.progeek.kasper.config.KasperProperties
 import de.progeek.kasper.mail.MailCategory
+import de.progeek.kasper.mail.MailDeliveryException
+import de.progeek.kasper.mail.MailFailure
 import de.progeek.kasper.mail.MailService
+import de.progeek.kasper.user.EmailVerificationService
 import de.progeek.kasper.user.MailRecipient
 import de.progeek.kasper.user.UserService
 import de.progeek.kasper.web.NotFoundException
@@ -13,6 +17,7 @@ import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 
 data class AlertGroup(val repoName: String, val branchName: String, val link: String, val items: List<AlertItem>)
 
@@ -21,6 +26,8 @@ class OutboxMailer(
     private val notifications: NotificationRepository,
     private val mailService: MailService,
     private val userService: UserService,
+    private val emailVerification: EmailVerificationService,
+    private val passwordReset: PasswordResetService,
     private val jsonMapper: JsonMapper,
     private val properties: KasperProperties,
     private val clock: Clock,
@@ -31,23 +38,86 @@ class OutboxMailer(
     @SchedulerLock(name = "mail-outbox")
     fun sendPending() {
         val now = clock.instant()
-        notifications.findUnsent(listOf(NotificationKind.HOOK_UPDATE), now, BATCH_SIZE).forEach { row ->
-            deliver(row.userId, listOf(row)) { recipient -> sendHookUpdate(recipient, row) }
+        val singles = notifications.findUnsent(SINGLE_ROW_KINDS, now, BATCH_SIZE).map { listOf(it) }
+        val alertGroups = notifications.findDueRetries(NotificationKind.ALERT, now, BATCH_SIZE).groupBy { it.userId }.values
+        DeliveryRun().run {
+            singles.forEach { rows -> deliverOrPostpone(rows) }
+            alertGroups.forEach { rows -> deliverOrPostpone(rows) }
         }
-        notifications.findDueRetries(NotificationKind.ALERT, now, BATCH_SIZE).groupBy { it.userId }.forEach { (userId, userRows) ->
-            deliver(userId, userRows) { recipient -> sendWarning(recipient, userRows) }
-        }
+    }
+
+    fun deliverQueued(id: Long) {
+        val row = notifications.findPending(id) ?: return
+        DeliveryRun().deliverOrPostpone(listOf(row))
     }
 
     fun sendDailyWarnings(): Int {
         val userIds = notifications.findUsersWithFirstAttemptPending(NotificationKind.ALERT)
+        val run = DeliveryRun()
         userIds.forEach { userId ->
             val rows = notifications.findFirstAttemptPending(userId, NotificationKind.ALERT)
-            if (rows.isNotEmpty()) deliver(userId, rows) { recipient -> sendWarning(recipient, rows) }
+            if (rows.isNotEmpty()) run.deliverOrPostpone(rows)
         }
         if (userIds.isNotEmpty()) log.info("Sent daily warning mails to {} users", userIds.size)
         return userIds.size
     }
+
+    private inner class DeliveryRun {
+        private var serverUnavailable = false
+
+        fun deliverOrPostpone(rows: List<OutboxRow>) {
+            if (serverUnavailable) {
+                recordFailure(rows, MailFailure.SERVER_UNAVAILABLE)
+                return
+            }
+            if (deliver(rows) == MailFailure.SERVER_UNAVAILABLE) serverUnavailable = true
+        }
+    }
+
+    private fun deliver(rows: List<OutboxRow>): MailFailure? {
+        val ids = rows.map { it.id }
+        return try {
+            send(rows)
+            notifications.markSent(ids, clock.instant())
+            null
+        } catch (ex: NotFoundException) {
+            rows.forEach { log.warn("Giving up on notification {} ({}): no recipient", it.id, it.kind) }
+            notifications.markFailed(ids, clock.instant())
+            null
+        } catch (ex: Exception) {
+            val failure = (ex as? MailDeliveryException)?.failure ?: MailFailure.TRANSIENT
+            log.warn("Delivery of notifications {} failed ({}): {}", ids, failure, ex.javaClass.simpleName)
+            recordFailure(rows, failure)
+            failure
+        }
+    }
+
+    private fun send(rows: List<OutboxRow>) {
+        val first = rows.first()
+        when (first.kind) {
+            NotificationKind.ALERT -> sendWarning(userService.findNotificationRecipient(first.userId), rows)
+            NotificationKind.HOOK_UPDATE -> sendHookUpdate(userService.findNotificationRecipient(first.userId), first)
+            NotificationKind.EMAIL_VERIFICATION -> emailVerification.sendVerification(accountMailPayload(first).userEmailId)
+            NotificationKind.PASSWORD_RESET -> passwordReset.sendResetMail(accountMailPayload(first).userEmailId)
+            else -> error("Unknown notification kind ${first.kind}")
+        }
+    }
+
+    private fun recordFailure(rows: List<OutboxRow>, failure: MailFailure) {
+        val ids = rows.map { it.id }
+        val attempts = notifications.recordFailedAttempt(ids)
+        val now = clock.instant()
+        val (givenUp, retried) = rows.partition { failure == MailFailure.PERMANENT || retriesExhausted(it, now) }
+        givenUp.forEach { log.warn("Giving up on notification {} ({}) after {} failed attempts ({})", it.id, it.kind, it.attempts + 1, failure) }
+        notifications.markFailed(givenUp.map { it.id }, now)
+        notifications.scheduleRetry(retried.map { it.id }, now.plus(retryDelay(attempts)))
+    }
+
+    private fun retriesExhausted(row: OutboxRow, now: Instant): Boolean =
+        row.attempts + 1 >= MAX_ATTEMPTS && !row.createdAt.plus(RETRY_PERIOD).isAfter(now)
+
+    private fun accountMailPayload(row: OutboxRow): AccountMailPayload =
+        jsonMapper.readValue(row.payload, AccountMailPayload::class.java)
 
     private fun sendWarning(recipient: MailRecipient, rows: List<OutboxRow>) {
         val items = rows.flatMap { jsonMapper.readValue(it.payload, AlertPayload::class.java).items }
@@ -85,32 +155,10 @@ class OutboxMailer(
 
     private fun repoLink(repositoryId: Long, branchId: Long) = properties.link("/app/repos/$repositoryId?branch=$branchId")
 
-    private fun deliver(userId: Long, rows: List<OutboxRow>, send: (MailRecipient) -> Unit) {
-        val ids = rows.map { it.id }
-        try {
-            send(userService.findNotificationRecipient(userId))
-            notifications.markSent(ids, clock.instant())
-        } catch (ex: NotFoundException) {
-            rows.forEach { log.warn("Giving up on notification {} ({}): no primary email", it.id, it.kind) }
-            notifications.markFailed(ids, clock.instant())
-        } catch (ex: Exception) {
-            val attempts = notifications.recordFailedAttempt(ids)
-            if (attempts >= MAX_ATTEMPTS) {
-                rows.forEach { log.warn("Giving up on notification {} ({}) after {} failed attempts", it.id, it.kind, attempts) }
-                notifications.markFailed(ids, clock.instant())
-            } else {
-                val nextAttemptAt = clock.instant().plus(retryDelay(attempts))
-                notifications.scheduleRetry(ids, nextAttemptAt)
-                log.warn(
-                    "Delivery of notifications {} for user {} failed (attempt {}, next attempt at {}): {}",
-                    ids, userId, attempts, nextAttemptAt, ex.javaClass.simpleName,
-                )
-            }
-        }
-    }
-
     companion object {
         const val MAX_ATTEMPTS = 5
+        val RETRY_PERIOD: Duration = Duration.ofDays(2)
+        private val SINGLE_ROW_KINDS = listOf(NotificationKind.HOOK_UPDATE) + NotificationKind.ACCOUNT_MAILS
         private const val BATCH_SIZE = 500
         val RETRY_DELAYS: List<Duration> = listOf(
             Duration.ofMinutes(1),

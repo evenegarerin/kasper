@@ -1,5 +1,7 @@
 package de.progeek.kasper
 
+import de.progeek.kasper.notification.OutboxDeliveryExecutor
+import org.junit.jupiter.api.AfterEach
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -7,6 +9,7 @@ import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.bean.override.convention.TestBean
 import jakarta.servlet.http.Cookie
 import org.springframework.test.web.servlet.MockHttpServletRequestDsl
 import org.springframework.test.web.servlet.MockMvc
@@ -25,6 +28,17 @@ abstract class IntegrationTest {
 
     @Autowired
     protected lateinit var mailSender: CapturingMailSender
+
+    @TestBean
+    protected lateinit var outboxDeliveryExecutor: OutboxDeliveryExecutor
+
+    protected val deliveryExecutor: ControllableDeliveryExecutor
+        get() = outboxDeliveryExecutor as ControllableDeliveryExecutor
+
+    @AfterEach
+    fun resetDeliveryExecutor() {
+        deliveryExecutor.reset()
+    }
 
     protected fun MockHttpServletRequestDsl.withCsrf() {
         val cookie = fetchCsrfCookie()
@@ -71,5 +85,8 @@ abstract class IntegrationTest {
 
     companion object {
         const val PASSWORD = "correct horse battery"
+
+        @JvmStatic
+        fun outboxDeliveryExecutor(): OutboxDeliveryExecutor = ControllableDeliveryExecutor()
     }
 }

@@ -1,6 +1,8 @@
 package de.progeek.kasper.user
 
 import de.progeek.kasper.IntegrationTest
+import de.progeek.kasper.common.SecureTokens
+import de.progeek.kasper.web.NotFoundException
 import org.hamcrest.Matchers.hasItem
 import org.hamcrest.Matchers.not
 import org.junit.jupiter.api.Test
@@ -16,6 +18,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -34,6 +37,9 @@ class EmailSquattingIntegrationTest : IntegrationTest() {
 
     @Autowired
     lateinit var jdbc: JdbcClient
+
+    @Autowired
+    lateinit var users: UserRepository
 
     @Autowired
     lateinit var jsonMapper: JsonMapper
@@ -163,8 +169,11 @@ class EmailSquattingIntegrationTest : IntegrationTest() {
         }
         assertEquals(mailsBefore, mailSender.messagesTo(owned).size, "no mail for an address verified elsewhere")
 
-        emailVerification.sendVerification(claimIdOf(otherUserId, owned), owned)
-        verify(mailSender.lastTokenSentTo(owned)).andExpect {
+        assertFailsWith<NotFoundException> { emailVerification.sendVerification(claimIdOf(otherUserId, owned)) }
+        assertEquals(mailsBefore, mailSender.messagesTo(owned).size, "a queued verification is dropped once the address is verified elsewhere")
+        val rawToken = SecureTokens.generate()
+        users.insertVerificationToken(SecureTokens.sha256Hex(rawToken), claimIdOf(otherUserId, owned), Instant.now().plus(Duration.ofHours(1)))
+        verify(rawToken).andExpect {
             status { isBadRequest() }
             jsonPath("$.error") { value("invalid_token") }
         }

@@ -26,7 +26,7 @@ class AuthService(
         val normalized = normalizeEmail(email)
         if (!mailRateLimiter.tryAcquireForAddress(normalized)) return
         val emailIdToVerify = userService.registerUnverified(normalized, passwordHash) ?: return
-        emailVerification.sendVerification(emailIdToVerify, normalized)
+        emailVerification.requestVerification(emailIdToVerify)
     }
 
     fun verifyEmail(token: String) = emailVerification.verify(token)

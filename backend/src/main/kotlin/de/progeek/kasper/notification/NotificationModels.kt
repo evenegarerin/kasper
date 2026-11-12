@@ -13,6 +13,10 @@ enum class NotificationMode {
 object NotificationKind {
     const val ALERT = "alert"
     const val HOOK_UPDATE = "hook_update"
+    const val EMAIL_VERIFICATION = "email_verification"
+    const val PASSWORD_RESET = "password_reset"
+
+    val ACCOUNT_MAILS = listOf(EMAIL_VERIFICATION, PASSWORD_RESET)
 }
 
 data class TechnologyRef(
@@ -55,6 +59,8 @@ data class AlertItem(
 data class AlertPayload(val items: List<AlertItem>)
 
 data class HookUpdatePayload(val version: Int)
+
+data class AccountMailPayload(val userEmailId: Long)
 
 data class NewAdvisoryMatch(val technologyId: Long, val advisoryId: String)
 
