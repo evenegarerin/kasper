@@ -95,8 +95,8 @@ export const repos = {
   table: {
     search: 'Search',
     searchPlaceholder: 'Name, version, ecosystem or purl',
-    kind: 'Kind',
-    allKinds: 'All kinds',
+    kind: 'Type',
+    allKinds: 'All types',
     onlyFindings: 'Only with findings',
     count_one: '{{count}} technology',
     count_other: '{{count}} technologies',
@@ -129,6 +129,7 @@ export const repos = {
     transitiveDependency: 'Transitive dependency',
     packageUrl: 'Package URL',
     copyPackageUrl: 'Copy package URL',
+    location: 'Found in',
     advisories: 'Advisories',
     noAdvisories: 'No known advisories for this version.',
     opensInNewTab: '(opens in a new tab)',

@@ -8,7 +8,7 @@ import UnfoldLessIcon from '@mui/icons-material/UnfoldLess';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
 import { SimpleTreeView } from '@mui/x-tree-view/SimpleTreeView';
 import { TreeItem } from '@mui/x-tree-view/TreeItem';
-import type { TechnologyGraph, TechnologyNode } from '../../api/types';
+import type { ComponentGraph, Component } from '../../api/types';
 import { BreakableText } from '../../components/BreakableText';
 import { EmptyState } from '../../components/EmptyState';
 import { KindIcon } from '../../components/KindIcon';
@@ -19,7 +19,7 @@ import { highestSeverity, isEol, isVulnerable } from './technology';
 import { useTranslation } from 'react-i18next';
 
 interface DependencyTreeProps {
-  graph: TechnologyGraph;
+  graph: ComponentGraph;
   selectedNodeId: number | null;
   onSelect: (nodeId: number) => void;
 }
@@ -32,17 +32,17 @@ function RefNote({ children }: { children: string }) {
   );
 }
 
-function NodeLabel({ node, refType }: { node: TechnologyNode; refType: DependencyTreeItem['ref'] }) {
+function NodeLabel({ node, refType }: { node: Component; refType: DependencyTreeItem['ref'] }) {
   const { t } = useTranslation();
   const vulnerable = isVulnerable(node);
   const eol = isEol(node);
   return (
     <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', py: 0.5, minWidth: 0 }}>
       <Box sx={{ display: 'inline-flex', color: vulnerable || eol ? 'text.primary' : 'text.secondary', '& svg': { fontSize: 17 } }}>
-        <KindIcon kind={node.kind} labelled />
+        <KindIcon kind={node.type} labelled />
       </Box>
       <Typography component="span" sx={{ fontWeight: node.direct ? 650 : 500, fontSize: 14, overflowWrap: 'break-word', minWidth: 0 }}>
-        <BreakableText text={node.name} />
+        <BreakableText text={node.fullName} />
       </Typography>
       <Typography component="span" sx={{ fontFamily: fonts.mono, fontSize: 12.5, color: 'text.secondary' }}>
         {node.version}
@@ -55,7 +55,7 @@ function NodeLabel({ node, refType }: { node: TechnologyNode; refType: Dependenc
   );
 }
 
-function renderItems(items: readonly DependencyTreeItem[], byId: Map<number, TechnologyNode>) {
+function renderItems(items: readonly DependencyTreeItem[], byId: Map<number, Component>) {
   return items.map((item) => {
     const node = byId.get(item.nodeId);
     if (!node) return null;
@@ -77,8 +77,8 @@ function findKeyMap(items: readonly DependencyTreeItem[], map = new Map<string, 
 
 export function DependencyTree({ graph, selectedNodeId, onSelect }: DependencyTreeProps) {
   const { t } = useTranslation();
-  const roots = useMemo(() => buildDependencyTree(graph.nodes, graph.edges), [graph]);
-  const byId = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph]);
+  const roots = useMemo(() => buildDependencyTree(graph.components, graph.dependencies), [graph]);
+  const byId = useMemo(() => new Map(graph.components.map((n) => [n.id, n])), [graph]);
   const keyToNode = useMemo(() => findKeyMap(roots), [roots]);
   const [expanded, setExpanded] = useState<string[]>(() => collectKeys(roots, 1));
   const [selectedKey, setSelectedKey] = useState<string | null>(null);

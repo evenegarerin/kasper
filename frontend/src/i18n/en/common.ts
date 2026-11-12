@@ -91,9 +91,12 @@ export const common = {
     advisory_other: '{{count}} advisories',
   },
   kinds: {
-    package: 'Package',
-    containerImage: 'Container image',
-    runtime: 'Runtime',
+    library: 'Library',
+    container: 'Container image',
+    platform: 'Runtime',
+    framework: 'Framework',
+    application: 'Application',
+    operatingSystem: 'Operating system',
   },
   notificationModes: {
     ON: 'On',

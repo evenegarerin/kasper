@@ -25,8 +25,8 @@ import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
 import TableRowsOutlinedIcon from '@mui/icons-material/TableRowsOutlined';
 import { isApiError } from '../../api/client';
-import { useDeleteBranch, useDeleteRepo, useRepo, useTechnologies } from '../../api/queries';
-import type { Branch, RepoDetail, TechnologyGraph } from '../../api/types';
+import { useDeleteBranch, useDeleteRepo, useRepo, useComponents } from '../../api/queries';
+import type { Branch, RepoDetail, ComponentGraph } from '../../api/types';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { CopyButton } from '../../components/CopyButton';
 import { errorMessage } from '../../components/errors';
@@ -267,10 +267,10 @@ function DefaultTag() {
   );
 }
 
-function BranchStats({ branch, graph }: { branch: Branch; graph: TechnologyGraph | undefined }) {
+function BranchStats({ branch, graph }: { branch: Branch; graph: ComponentGraph | undefined }) {
   const { t } = useTranslation();
   const loading = graph === undefined;
-  const nodes = graph?.nodes ?? [];
+  const nodes = graph?.components ?? [];
   const advisories = nodes.flatMap((n) => n.advisories);
   const highest = highestSeverity(advisories);
   const highestTone = severityTone(highest);
@@ -325,11 +325,11 @@ function BranchStats({ branch, graph }: { branch: Branch; graph: TechnologyGraph
 function BranchContent({ repo, branch }: { repo: RepoDetail; branch: Branch }) {
   const { t } = useTranslation();
   const { view, nodeId, filters, patch } = useDetailParams();
-  const technologies = useTechnologies(repo.id, branch.id);
+  const components = useComponents(repo.id, branch.id);
 
   return (
     <Stack spacing={3}>
-      <BranchStats branch={branch} graph={technologies.data} />
+      <BranchStats branch={branch} graph={components.data} />
 
       <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
         <Box sx={{ borderBottom: 1, borderColor: 'divider', px: { xs: 2, sm: 2.5 } }}>
@@ -356,15 +356,15 @@ function BranchContent({ repo, branch }: { repo: RepoDetail; branch: Branch }) {
         </Box>
 
         <Box role="tabpanel" id={`panel-${view}`} aria-labelledby={`tab-${view}`}>
-          {technologies.isPending ? (
+          {components.isPending ? (
             <TableSkeleton rows={6} columns={4} label={t('repos.detail.loadingTechnologies')} bare />
-          ) : technologies.isError ? (
+          ) : components.isError ? (
             <Box sx={{ p: 2 }}>
-              <QueryError error={technologies.error} what={t('repos.detail.whatTechnologies')} onRetry={() => void technologies.refetch()} />
+              <QueryError error={components.error} what={t('repos.detail.whatTechnologies')} onRetry={() => void components.refetch()} />
             </Box>
           ) : view === 'table' ? (
             <TechnologyTable
-              nodes={technologies.data.nodes}
+              nodes={components.data.components}
               filters={filters}
               onFiltersChange={(next) =>
                 patch({
@@ -378,7 +378,7 @@ function BranchContent({ repo, branch }: { repo: RepoDetail; branch: Branch }) {
           ) : (
             <DependencyTree
               key={String(branch.id)}
-              graph={technologies.data}
+              graph={components.data}
               selectedNodeId={nodeId}
               onSelect={(id) => patch({ node: String(id) }, false)}
             />
@@ -387,7 +387,7 @@ function BranchContent({ repo, branch }: { repo: RepoDetail; branch: Branch }) {
       </Paper>
 
       <NodeDetailsDrawer
-        graph={technologies.data}
+        graph={components.data}
         nodeId={nodeId}
         onClose={() => patch({ node: null })}
         onSelect={(id) => patch({ node: String(id) })}

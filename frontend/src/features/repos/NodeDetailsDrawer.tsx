@@ -8,7 +8,7 @@ import Typography from '@mui/material/Typography';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import CloseIcon from '@mui/icons-material/Close';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import type { Advisory, TechnologyGraph, TechnologyNode } from '../../api/types';
+import type { Advisory, ComponentGraph, Component } from '../../api/types';
 import { visuallyHidden } from '../../components/a11y';
 import { BreakableText } from '../../components/BreakableText';
 import { CopyButton } from '../../components/CopyButton';
@@ -26,7 +26,7 @@ import { highestSeverity, isEol, isVulnerable, kindLabel } from './technology';
 import { useTranslation } from 'react-i18next';
 
 interface NodeDetailsDrawerProps {
-  graph: TechnologyGraph | undefined;
+  graph: ComponentGraph | undefined;
   nodeId: number | null;
   onClose: () => void;
   onSelect: (nodeId: number) => void;
@@ -111,7 +111,7 @@ function AdvisoryCard({ advisory, index }: { advisory: Advisory; index: number }
   );
 }
 
-function RelatedList({ title, nodes, onSelect }: { title: string; nodes: TechnologyNode[]; onSelect: (id: number) => void }) {
+function RelatedList({ title, nodes, onSelect }: { title: string; nodes: Component[]; onSelect: (id: number) => void }) {
   const { t } = useTranslation();
   if (nodes.length === 0) return null;
   return (
@@ -159,7 +159,7 @@ function RelatedList({ title, nodes, onSelect }: { title: string; nodes: Technol
                   )}
                 </Box>
                 <Typography component="span" variant="body2" sx={{ fontWeight: 600, minWidth: 0, flex: '0 1 auto', overflowWrap: 'break-word' }}>
-                  <BreakableText text={n.name} />
+                  <BreakableText text={n.fullName} />
                 </Typography>
                 <Typography component="span" sx={{ fontFamily: fonts.mono, fontSize: 12.5, color: 'text.secondary', flexShrink: 0 }}>
                   {n.version}
@@ -186,22 +186,22 @@ function Details({
   onSelect,
   titleId,
 }: {
-  node: TechnologyNode;
-  graph: TechnologyGraph;
+  node: Component;
+  graph: ComponentGraph;
   onClose: () => void;
   onSelect: (id: number) => void;
   titleId: string;
 }) {
   const { t } = useTranslation();
-  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
-  const parents = graph.edges
-    .filter((e) => e.child === node.id && e.parent !== node.id)
-    .map((e) => byId.get(e.parent))
-    .filter((n): n is TechnologyNode => n !== undefined);
-  const children = graph.edges
-    .filter((e) => e.parent === node.id && e.child !== node.id)
-    .map((e) => byId.get(e.child))
-    .filter((n): n is TechnologyNode => n !== undefined);
+  const byId = new Map(graph.components.map((n) => [n.id, n]));
+  const parents = graph.dependencies
+    .filter((d) => d.ref !== node.id && d.dependsOn.includes(node.id))
+    .map((d) => byId.get(d.ref))
+    .filter((n): n is Component => n !== undefined);
+  const children = (graph.dependencies.find((d) => d.ref === node.id)?.dependsOn ?? [])
+    .filter((id) => id !== node.id)
+    .map((id) => byId.get(id))
+    .filter((n): n is Component => n !== undefined);
   const advisories = [...node.advisories].sort((a, b) => compareSeverity(a.severity, b.severity));
   const highestTone = severityTone(highestSeverity(advisories));
   const eol = node.eol;
@@ -223,12 +223,12 @@ function Details({
       >
         <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
           <IconTile size={40} iconSize={22} decorative={false}>
-            <KindIcon kind={node.kind} labelled />
+            <KindIcon kind={node.type} labelled />
           </IconTile>
           <Box sx={{ flexGrow: 1, minWidth: 0 }}>
             <Stack direction="row" useFlexGap sx={{ gap: 1, alignItems: 'center', flexWrap: 'wrap', mb: 0.5 }}>
               <Typography variant="body2" component="span" color="text.secondary" sx={{ fontWeight: 600 }}>
-                {kindLabel(node.kind)}
+                {kindLabel(node.type)}
               </Typography>
               <Box component="span" aria-hidden sx={{ color: 'text.secondary' }}>
                 ·
@@ -236,7 +236,7 @@ function Details({
               <EcosystemBadge ecosystem={node.ecosystem} />
             </Stack>
             <Typography id={titleId} variant="h5" component="h2" sx={{ overflowWrap: 'break-word', lineHeight: 1.25 }}>
-              <BreakableText text={node.name} />
+              <BreakableText text={node.fullName} />
             </Typography>
             <Typography sx={{ fontFamily: fonts.mono, fontSize: 14, color: 'text.secondary', mt: 0.25, wordBreak: 'break-all' }}>
               {node.version}
@@ -275,6 +275,17 @@ function Details({
               </Box>
               <CopyButton text={node.purl} label={t('repos.drawer.copyPackageUrl')} />
             </Stack>
+          </Box>
+        ) : null}
+
+        {node.location ? (
+          <Box>
+            <Typography variant="eyebrow" color="text.secondary" component="p" sx={{ mb: 0.75 }}>
+              {t('repos.drawer.location')}
+            </Typography>
+            <Box component="code" sx={{ fontFamily: fonts.mono, fontSize: 12.5, overflowWrap: 'anywhere' }}>
+              <BreakableText text={node.location} />
+            </Box>
           </Box>
         ) : null}
 
@@ -350,7 +361,7 @@ function Details({
 
 export function NodeDetailsDrawer({ graph, nodeId, onClose, onSelect }: NodeDetailsDrawerProps) {
   const titleId = useId();
-  const node = nodeId === null ? undefined : graph?.nodes.find((n) => n.id === nodeId);
+  const node = nodeId === null ? undefined : graph?.components.find((n) => n.id === nodeId);
   return (
     <Drawer
       anchor="right"

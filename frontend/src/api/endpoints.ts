@@ -1,6 +1,7 @@
 import { ApiError, request, requestBlob } from './client';
 import type {
   ApiToken,
+  ComponentGraph,
   CreatedApiToken,
   HookInfo,
   Id,
@@ -8,7 +9,6 @@ import type {
   NotificationSettings,
   RepoDetail,
   RepoSummary,
-  TechnologyGraph,
   User,
 } from './types';
 
@@ -56,8 +56,8 @@ export const reposApi = {
   get: (id: Id, signal?: AbortSignal) => request<RepoDetail>('GET', `/api/repos/${enc(id)}`, { signal }),
   remove: (id: Id) => request<void>('DELETE', `/api/repos/${enc(id)}`),
   removeBranch: (id: Id, branchId: Id) => request<void>('DELETE', `/api/repos/${enc(id)}/branches/${enc(branchId)}`),
-  technologies: (id: Id, branchId: Id, signal?: AbortSignal) =>
-    request<TechnologyGraph>('GET', `/api/repos/${enc(id)}/branches/${enc(branchId)}/technologies`, { signal }),
+  components: (id: Id, branchId: Id, signal?: AbortSignal) =>
+    request<ComponentGraph>('GET', `/api/repos/${enc(id)}/branches/${enc(branchId)}/components`, { signal }),
 };
 
 export const notificationsApi = {

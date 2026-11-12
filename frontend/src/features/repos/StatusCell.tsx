@@ -1,12 +1,12 @@
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import CheckIcon from '@mui/icons-material/Check';
-import type { TechnologyNode } from '../../api/types';
+import type { Component } from '../../api/types';
 import { EolBadge, SeverityBadge } from '../../components/SeverityBadge';
 import { highestSeverity, isEol, isVulnerable } from './technology';
 import { useTranslation } from 'react-i18next';
 
-export function TechnologyStatus({ node }: { node: TechnologyNode }) {
+export function TechnologyStatus({ node }: { node: Component }) {
   const { t } = useTranslation();
   const vulnerable = isVulnerable(node);
   const eol = isEol(node);

@@ -93,9 +93,12 @@ export const common: Translations['common'] = {
     advisory_other: '{{count}} Sicherheitshinweise',
   },
   kinds: {
-    package: 'Paket',
-    containerImage: 'Container-Image',
-    runtime: 'Runtime',
+    library: 'Bibliothek',
+    container: 'Container-Image',
+    platform: 'Laufzeitumgebung',
+    framework: 'Framework',
+    application: 'Anwendung',
+    operatingSystem: 'Betriebssystem',
   },
   notificationModes: {
     ON: 'An',

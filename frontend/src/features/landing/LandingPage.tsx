@@ -289,15 +289,16 @@ function HowSection() {
 }
 
 const SENT_EXAMPLE = `{
-  "remote": "git@github.com:acme/storefront-web.git",
-  "branch": "main",
-  "commit": "9be4410",
-  "nodes": [
-    { "purl": "pkg:npm/next@13.4.19", "direct": true },
-    { "purl": "pkg:npm/postcss@8.4.14" },
-    { "purl": "pkg:npm/react@18.2.0", "direct": true }
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "components": [
+    { "type": "library", "name": "next", "version": "13.4.19",
+      "purl": "pkg:npm/next@13.4.19" },
+    { "type": "library", "name": "postcss", "version": "8.4.14",
+      "purl": "pkg:npm/postcss@8.4.14" },
+    { "type": "platform", "name": "nodejs", "version": "18" }
   ],
-  "edges": [ ["next", "postcss"] ]
+  "dependencies": [ { "ref": "next", "dependsOn": ["postcss"] } ]
 }`;
 
 const PRIVACY_POINTS: Array<{ icon: ReactNode; key: 'local' | 'pinned' }> = [
@@ -403,18 +404,18 @@ function PrivacySection() {
 }
 
 const WATCHED: Array<{
-  kind: 'package' | 'runtime' | 'container-image';
+  kind: 'library' | 'platform' | 'container';
   key: 'packages' | 'runtime' | 'images';
   ecosystems: string[];
   hasExample?: boolean;
 }> = [
   {
-    kind: 'package',
+    kind: 'library',
     key: 'packages',
     ecosystems: ['npm', 'pypi', 'maven', 'gradle', 'go', 'crates', 'composer', 'rubygems', 'nuget', 'swift', 'pub'],
   },
-  { kind: 'runtime', key: 'runtime', ecosystems: ['nodejs', 'python', 'java', 'go', 'dotnet'], hasExample: true },
-  { kind: 'container-image', key: 'images', ecosystems: ['docker', 'github'] },
+  { kind: 'platform', key: 'runtime', ecosystems: ['nodejs', 'python', 'java', 'go', 'dotnet'], hasExample: true },
+  { kind: 'container', key: 'images', ecosystems: ['docker', 'github'] },
 ];
 
 const WATCHED_FILES = { npmLock: 'package-lock.json', cargoLock: 'Cargo.lock' };

@@ -57,7 +57,7 @@ export const landing: Translations['landing'] = {
     title: 'Kasper liest deine Dependency-Liste. Nicht deinen Code.',
     local: {
       title: 'Das Skript läuft bei dir',
-      body: 'Es liest die Dependency-Dateien in dem Commit, den du pushst ({{files}}), und sendet nur, was dort steht: Namen und Versionen von Paketen, Images und Runtimes und welches Paket von welchem abhängt. Dein Quellcode bleibt auf deinem Rechner.',
+      body: 'Es liest die Dependency-Dateien in dem Commit, den du pushst ({{files}}), und sendet nur, was dort steht: Namen und Versionen von Bibliotheken, Container-Images und Laufzeitumgebungen und was wovon abhängt. Dein Quellcode bleibt auf deinem Rechner.',
     },
     pinned: {
       title: 'Per SHA-256-Hash gepinnt',
@@ -69,18 +69,18 @@ export const landing: Translations['landing'] = {
   watched: {
     eyebrow: 'Was überwacht wird',
     title: 'Worauf dein Build baut',
-    lead: 'Kasper merkt sich die Technologieliste jedes Branches und gleicht sie jeden Tag mit neuen Sicherheitshinweisen und End-of-Life-Terminen ab: deine Pakete, die Runtimes darunter, deine Container-Base-Images und die GitHub Actions in deinen Pipelines. Keine Mail pro Push: Kasper meldet sich nur, wenn etwas Neues auftaucht, gebündelt in einer Warnung am Tag. Pro Repository lässt sich das abschalten.',
+    lead: 'Kasper merkt sich die Technologieliste jedes Branches und gleicht sie jeden Tag mit neuen Sicherheitshinweisen und End-of-Life-Terminen ab: deine Bibliotheken, die Laufzeitumgebungen darunter, deine Container-Base-Images und die GitHub Actions in deinen Pipelines. Keine Mail pro Push: Kasper meldet sich nur, wenn etwas Neues auftaucht, gebündelt in einer Warnung am Tag. Pro Repository lässt sich das abschalten.',
     packages: {
-      label: 'Pakete',
+      label: 'Bibliotheken',
       note: 'Jedes Lockfile im Commit, von {{npmLock}} bis {{cargoLock}}, als kompletter Baum: Die Dependency, die du nie ausgesucht hast, ist meist die mit dem Sicherheitshinweis. Kein Lockfile? Dann zählt das Manifest.',
     },
     runtime: {
-      label: 'Runtimes',
+      label: 'Laufzeitumgebungen',
       example: '{{directive}} in {{file}}',
       note: 'Node, Python, Java, Go, .NET und mehr, direkt aus den Versionsdateien und Build-Configs im Commit. End-of-Life-Termine zählen so viel wie Sicherheitshinweise: Danach gibt es keine Security-Fixes mehr.',
     },
     images: {
-      label: 'Images und Actions',
+      label: 'Container-Images und Actions',
       note: 'Base-Images aus deinen Dockerfiles und Compose-Dateien, dazu jede GitHub Action, die deine Workflows einbinden. Beides läuft in deinem Build, also behält Kasper beides im Blick.',
     },
     findingsTitle: 'Befunde, klar benannt',

@@ -8,7 +8,7 @@ export const queryKeys = {
   tokens: ['tokens'] as const,
   repos: ['repos'] as const,
   repo: (id: Id) => ['repos', String(id)] as const,
-  technologies: (id: Id, branchId: Id) => ['repos', String(id), 'branches', String(branchId), 'technologies'] as const,
+  components: (id: Id, branchId: Id) => ['repos', String(id), 'branches', String(branchId), 'components'] as const,
   notificationSettings: ['notification-settings'] as const,
   hook: ['hook'] as const,
 };
@@ -38,10 +38,10 @@ export function useRepo(id: Id) {
   return useQuery({ queryKey: queryKeys.repo(id), queryFn: ({ signal }) => reposApi.get(id, signal) });
 }
 
-export function useTechnologies(id: Id, branchId: Id | undefined) {
+export function useComponents(id: Id, branchId: Id | undefined) {
   return useQuery({
-    queryKey: queryKeys.technologies(id, branchId ?? ''),
-    queryFn: ({ signal }) => reposApi.technologies(id, branchId as Id, signal),
+    queryKey: queryKeys.components(id, branchId ?? ''),
+    queryFn: ({ signal }) => reposApi.components(id, branchId as Id, signal),
     enabled: branchId !== undefined,
   });
 }
@@ -103,7 +103,7 @@ export function useDeleteBranch(repoId: Id) {
   return useMutation({
     mutationFn: (branchId: Id) => reposApi.removeBranch(repoId, branchId),
     onSuccess: (_data, branchId) => {
-      qc.removeQueries({ queryKey: queryKeys.technologies(repoId, branchId) });
+      qc.removeQueries({ queryKey: queryKeys.components(repoId, branchId) });
       return Promise.all([
         qc.invalidateQueries({ queryKey: queryKeys.repo(repoId), exact: true }),
         qc.invalidateQueries({ queryKey: queryKeys.repos, exact: true }),

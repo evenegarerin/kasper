@@ -22,7 +22,7 @@ import Typography from '@mui/material/Typography';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import SearchIcon from '@mui/icons-material/Search';
 import SearchOffIcon from '@mui/icons-material/SearchOff';
-import type { TechnologyNode } from '../../api/types';
+import type { Component } from '../../api/types';
 import { BreakableText } from '../../components/BreakableText';
 import { EcosystemBadge } from '../../components/EcosystemBadge';
 import { EmptyState } from '../../components/EmptyState';
@@ -30,11 +30,11 @@ import { IconTile } from '../../components/IconTile';
 import { KindIcon } from '../../components/KindIcon';
 import { fonts } from '../../theme/theme';
 import { TechnologyStatus } from './StatusCell';
-import { filterTechnologies, hasFindings, kindLabel, type TableFilters } from './technology';
+import { filterComponents, hasFindings, kindLabel, type TableFilters } from './technology';
 import { useTranslation } from 'react-i18next';
 
 interface TechnologyTableProps {
-  nodes: readonly TechnologyNode[];
+  nodes: readonly Component[];
   filters: TableFilters;
   onFiltersChange: (next: Partial<TableFilters>) => void;
   onSelect: (nodeId: number) => void;
@@ -66,8 +66,8 @@ export function TechnologyTable({ nodes, filters, onFiltersChange, onSelect }: T
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(ROWS_PER_PAGE[0]);
 
-  const kinds = [...new Set(nodes.map((n) => n.kind))].sort();
-  const rows = filterTechnologies(nodes, filters);
+  const kinds = [...new Set(nodes.map((n) => n.type))].sort();
+  const rows = filterComponents(nodes, filters);
   const lastPage = Math.max(0, Math.ceil(rows.length / rowsPerPage) - 1);
   const currentPage = Math.min(page, lastPage);
   const visible = rows.slice(currentPage * rowsPerPage, currentPage * rowsPerPage + rowsPerPage);
@@ -177,7 +177,7 @@ export function TechnologyTable({ nodes, filters, onFiltersChange, onSelect }: T
                     <TableCell sx={{ pl: { xs: 2, sm: 2.5 }, py: 1.5 }}>
                       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
                         <IconTile size={32} iconSize={18} decorative={false} sx={{ display: { xs: 'none', sm: 'inline-grid' } }}>
-                          <KindIcon kind={node.kind} labelled />
+                          <KindIcon kind={node.type} labelled />
                         </IconTile>
                         <Box sx={{ minWidth: 0 }}>
                           <Link
@@ -188,11 +188,11 @@ export function TechnologyTable({ nodes, filters, onFiltersChange, onSelect }: T
                             underline="hover"
                             sx={{ fontWeight: flagged ? 650 : 560, textAlign: 'left', fontSize: 14.5, overflowWrap: 'break-word', display: 'block' }}
                           >
-                            <BreakableText text={node.name} />
+                            <BreakableText text={node.fullName} />
                           </Link>
                           <Stack direction="row" useFlexGap sx={{ mt: 0.5, gap: 1, alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
                             <Box sx={{ display: { xs: 'inline-flex', sm: 'none' }, color: 'text.secondary', '& svg': { fontSize: 16 } }}>
-                              <KindIcon kind={node.kind} labelled />
+                              <KindIcon kind={node.type} labelled />
                             </Box>
                             <EcosystemBadge ecosystem={node.ecosystem} />
                             <Box

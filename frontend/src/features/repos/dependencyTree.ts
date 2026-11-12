@@ -1,4 +1,5 @@
-import type { TechnologyEdge, TechnologyNode } from '../../api/types';
+import type { Component, ComponentDependency } from '../../api/types';
+import { compareVersions } from './technology';
 
 export interface DependencyTreeItem {
   key: string;
@@ -7,30 +8,32 @@ export interface DependencyTreeItem {
   ref: 'cycle' | 'repeat' | null;
 }
 
-const KIND_ORDER: Record<string, number> = { runtime: 0, 'container-image': 1, package: 2 };
+const TYPE_ORDER: Record<string, number> = { platform: 0, container: 1 };
 
-function compareNodes(a: TechnologyNode, b: TechnologyNode): number {
-  const kind = (KIND_ORDER[a.kind] ?? 3) - (KIND_ORDER[b.kind] ?? 3);
-  if (kind !== 0) return kind;
-  return a.name.localeCompare(b.name) || a.version.localeCompare(b.version) || a.id - b.id;
+function compareNodes(a: Component, b: Component): number {
+  const type = (TYPE_ORDER[a.type] ?? 2) - (TYPE_ORDER[b.type] ?? 2);
+  if (type !== 0) return type;
+  return a.fullName.localeCompare(b.fullName) || compareVersions(a.version, b.version) || a.id - b.id;
 }
 
-export function buildDependencyTree(nodes: readonly TechnologyNode[], edges: readonly TechnologyEdge[]): DependencyTreeItem[] {
-  const byId = new Map<number, TechnologyNode>();
+export function buildDependencyTree(nodes: readonly Component[], dependencies: readonly ComponentDependency[]): DependencyTreeItem[] {
+  const byId = new Map<number, Component>();
   for (const node of nodes) byId.set(node.id, node);
 
   const children = new Map<number, number[]>();
   const hasParent = new Set<number>();
   const seenEdges = new Set<string>();
-  for (const { parent, child } of edges) {
-    if (!byId.has(parent) || !byId.has(child)) continue;
-    const edgeKey = `${parent}>${child}`;
-    if (seenEdges.has(edgeKey)) continue;
-    seenEdges.add(edgeKey);
-    const list = children.get(parent);
-    if (list) list.push(child);
-    else children.set(parent, [child]);
-    if (parent !== child) hasParent.add(child);
+  for (const { ref: parent, dependsOn } of dependencies) {
+    for (const child of dependsOn) {
+      if (!byId.has(parent) || !byId.has(child)) continue;
+      const edgeKey = `${parent}>${child}`;
+      if (seenEdges.has(edgeKey)) continue;
+      seenEdges.add(edgeKey);
+      const list = children.get(parent);
+      if (list) list.push(child);
+      else children.set(parent, [child]);
+      if (parent !== child) hasParent.add(child);
+    }
   }
   for (const list of children.values()) {
     list.sort((a, b) => compareNodes(byId.get(a)!, byId.get(b)!));

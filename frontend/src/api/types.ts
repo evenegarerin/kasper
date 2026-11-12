@@ -74,8 +74,8 @@ export interface RepoDetail {
   branches: Branch[];
 }
 
-export type KnownTechnologyKind = 'package' | 'container-image' | 'runtime';
-export type TechnologyKind = KnownTechnologyKind | (string & {});
+export type KnownComponentType = 'library' | 'container' | 'platform' | 'framework' | 'application' | 'operating-system';
+export type ComponentType = KnownComponentType | (string & {});
 
 export type KnownSeverity = 'CRITICAL' | 'HIGH' | 'MODERATE' | 'LOW';
 
@@ -94,26 +94,29 @@ export interface EolInfo {
   cycle: string;
 }
 
-export interface TechnologyNode {
+export interface Component {
   id: number;
-  kind: TechnologyKind;
-  ecosystem: string;
+  type: ComponentType;
+  group: string | null;
   name: string;
-  version: string;
+  fullName: string;
+  version: string | null;
   purl: string | null;
+  ecosystem: string;
   direct: boolean;
+  location: string | null;
   advisories: Advisory[];
   eol: EolInfo | null;
 }
 
-export interface TechnologyEdge {
-  parent: number;
-  child: number;
+export interface ComponentDependency {
+  ref: number;
+  dependsOn: number[];
 }
 
-export interface TechnologyGraph {
-  nodes: TechnologyNode[];
-  edges: TechnologyEdge[];
+export interface ComponentGraph {
+  components: Component[];
+  dependencies: ComponentDependency[];
 }
 
 export type NotificationMode = 'ON' | 'OFF';

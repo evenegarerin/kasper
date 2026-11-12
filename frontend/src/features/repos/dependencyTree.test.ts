@@ -1,18 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import type { TechnologyNode } from '../../api/types';
+import type { Component, ComponentDependency } from '../../api/types';
 import { buildDependencyTree, collectKeys, type DependencyTreeItem } from './dependencyTree';
 
-const node = (id: number, name: string, direct = false, kind = 'package'): TechnologyNode => ({
+const node = (id: number, name: string, direct = false, type = 'library', version: string | null = '1.0.0'): Component => ({
   id,
-  kind,
-  ecosystem: 'npm',
+  type,
+  group: null,
   name,
-  version: '1.0.0',
+  fullName: name,
+  version,
   purl: null,
+  ecosystem: 'npm',
   direct,
+  location: null,
   advisories: [],
   eol: null,
 });
+
+function toDependencies(edges: Array<[number, number]>): ComponentDependency[] {
+  const byRef = new Map<number, number[]>();
+  for (const [parent, child] of edges) byRef.set(parent, [...(byRef.get(parent) ?? []), child]);
+  return [...byRef.entries()].map(([ref, dependsOn]) => ({ ref, dependsOn }));
+}
 
 function shape(items: DependencyTreeItem[], names: Map<number, string>): string[] {
   return items.map((i) => {
@@ -21,8 +30,8 @@ function shape(items: DependencyTreeItem[], names: Map<number, string>): string[
   });
 }
 
-function build(nodes: TechnologyNode[], edges: Array<[number, number]>) {
-  const tree = buildDependencyTree(nodes, edges.map(([parent, child]) => ({ parent, child })));
+function build(nodes: Component[], edges: Array<[number, number]>) {
+  const tree = buildDependencyTree(nodes, toDependencies(edges));
   return { tree, shape: shape(tree, new Map(nodes.map((n) => [n.id, n.name]))) };
 }
 
@@ -107,12 +116,20 @@ describe('buildDependencyTree', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('orders runtimes and images before packages', () => {
+  it('orders platforms and containers before other types', () => {
     const { shape: s } = build(
-      [node(1, 'zlib', true), node(2, 'node', true, 'runtime'), node(3, 'alpine', true, 'container-image')],
+      [node(1, 'zlib', true), node(2, 'nodejs', true, 'platform'), node(3, 'alpine', true, 'container'), node(4, 'app', true, 'application')],
       [],
     );
-    expect(s).toEqual(['node', 'alpine', 'zlib']);
+    expect(s).toEqual(['nodejs', 'alpine', 'app', 'zlib']);
+  });
+
+  it('sorts components without a version after versioned ones of the same name', () => {
+    const { tree } = build(
+      [node(1, 'actions/checkout', true, 'library', null), node(2, 'actions/checkout', true, 'library', '4.1.2'), node(3, 'actions/cache', true, 'library', null)],
+      [],
+    );
+    expect(tree.map((i) => i.nodeId)).toEqual([3, 2, 1]);
   });
 
   it('collects expandable keys up to a depth', () => {

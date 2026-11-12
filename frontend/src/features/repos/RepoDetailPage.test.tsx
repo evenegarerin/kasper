@@ -53,6 +53,28 @@ describe('repo detail', () => {
     expect(within(dialog).getByText('Critical')).toBeInTheDocument();
   });
 
+  it('shows the file a component was found in', async () => {
+    const user = userEvent.setup();
+    renderApp('/app/repos/2');
+    await screen.findByRole('table', { name: 'Technologies' });
+    await user.click(screen.getByRole('button', { name: 'nodejs' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Found in')).toBeInTheDocument();
+    expect(within(dialog).getByText('.nvmrc')).toBeInTheDocument();
+    expect(within(dialog).getAllByText('Runtime').length).toBeGreaterThan(0);
+  });
+
+  it('lists and searches components without a version', async () => {
+    const user = userEvent.setup();
+    renderApp('/app/repos/3');
+    await screen.findByRole('table', { name: 'Technologies' });
+    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'checkout');
+    await user.click(screen.getByRole('button', { name: 'actions/checkout' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Found in')).toBeInTheDocument();
+    expect(within(dialog).getByText('.github/workflows/ci.yml')).toBeInTheDocument();
+  });
+
   it('renders the dependency tree with a cycle marker', async () => {
     const user = userEvent.setup();
     renderApp('/app/repos/2?view=tree');

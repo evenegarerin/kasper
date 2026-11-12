@@ -236,7 +236,10 @@ export function createHandlers(holder: MockServerState = { state: createSeedStat
             notificationSettings: db().notificationSettings,
             repos: db().repos.map((repo) => ({
               ...repo,
-              branches: repo.branches.map((branch) => ({ ...branch, technologies: db().graphs[String(branch.id)] ?? null })),
+              branches: repo.branches.map((branch) => {
+                const graph = db().graphs[String(branch.id)];
+                return { ...branch, components: graph?.components ?? [], dependencies: graph?.dependencies ?? [] };
+              }),
             })),
           },
           { headers: { 'Content-Disposition': 'attachment; filename="kasper-export.json"' } },
@@ -372,7 +375,7 @@ export function createHandlers(holder: MockServerState = { state: createSeedStat
     ),
 
     http.get(
-      '/api/repos/:id/branches/:branchId/technologies',
+      '/api/repos/:id/branches/:branchId/components',
       route(({ params }) => {
         const repo = findRepo(String(params.id));
         const branch = repo?.branches.find((b) => String(b.id) === params.branchId);

@@ -55,7 +55,7 @@ export const landing = {
     title: 'Kasper reads your dependency list, not your code.',
     local: {
       title: 'The script runs on your machine',
-      body: 'It reads the dependency files in the commit you push ({{files}}) and sends only what they list: the names and versions of packages, images and runtimes, and how packages depend on each other. Your source code never leaves the machine.',
+      body: 'It reads the dependency files in the commit you push ({{files}}) and sends only what they list: the names and versions of libraries, container images and runtimes, and how they depend on each other. Your source code never leaves the machine.',
     },
     pinned: {
       title: 'Pinned by its SHA-256 hash',
@@ -67,9 +67,9 @@ export const landing = {
   watched: {
     eyebrow: 'What’s watched',
     title: 'What your build stands on',
-    lead: 'Kasper keeps each branch’s technology list and checks it every day for new advisories and end-of-life dates: your packages, the runtimes beneath them, your container base images and the GitHub Actions in your pipelines. No email per push: you hear from Kasper only when something new hits, bundled into one warning a day, and you can switch it off per repository.',
+    lead: 'Kasper keeps each branch’s technology list and checks it every day for new advisories and end-of-life dates: your libraries, the runtimes beneath them, your container base images and the GitHub Actions in your pipelines. No email per push: you hear from Kasper only when something new hits, bundled into one warning a day, and you can switch it off per repository.',
     packages: {
-      label: 'Packages',
+      label: 'Libraries',
       note: 'Every lockfile in the commit, from {{npmLock}} to {{cargoLock}}, as a full tree: the dependency you never chose is usually the one with the advisory. No lockfile? The manifest counts too.',
     },
     runtime: {
@@ -78,7 +78,7 @@ export const landing = {
       note: 'Node, Python, Java, Go, .NET and more, read from the version files and build configs in the commit. End-of-life dates matter as much as advisories: no more security fixes after them.',
     },
     images: {
-      label: 'Images and Actions',
+      label: 'Container images and Actions',
       note: 'Base images from your Dockerfiles and compose files, plus every GitHub Action your workflows pull in. Both run in your build, so both get watched.',
     },
     findingsTitle: 'Findings, labelled plainly',

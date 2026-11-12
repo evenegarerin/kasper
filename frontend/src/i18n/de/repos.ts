@@ -97,8 +97,8 @@ export const repos: Translations['repos'] = {
   table: {
     search: 'Suche',
     searchPlaceholder: 'Name, Version, Ökosystem oder purl',
-    kind: 'Art',
-    allKinds: 'Alle Arten',
+    kind: 'Typ',
+    allKinds: 'Alle Typen',
     onlyFindings: 'Nur mit Befunden',
     count_one: '{{count}} Technologie',
     count_other: '{{count}} Technologien',
@@ -131,6 +131,7 @@ export const repos: Translations['repos'] = {
     transitiveDependency: 'Transitive Dependency',
     packageUrl: 'Package-URL',
     copyPackageUrl: 'Package-URL kopieren',
+    location: 'Gefunden in',
     advisories: 'Sicherheitshinweise',
     noAdvisories: 'Keine bekannten Sicherheitshinweise für diese Version.',
     opensInNewTab: '(öffnet in einem neuen Tab)',
