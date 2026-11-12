@@ -51,13 +51,14 @@ describe('email language setting', () => {
     expect(demoUser().mailLanguage).toBe('en');
   });
 
-  it('shows the server message for other errors', async () => {
+  it('shows a translated message instead of the server text for other errors', async () => {
     server.use(
       http.put('/api/me/mail-language', () => HttpResponse.json({ error: 'conflict', message: 'Try again later.' }, { status: 409 })),
     );
     renderApp('/app/settings');
     await chooseMailLanguage('Email language', 'Deutsch');
-    expect(await screen.findByText('Try again later.')).toBeInTheDocument();
+    expect(await screen.findByText(i18n.t('settings.mailLanguage.saveFailed'))).toBeInTheDocument();
+    expect(screen.queryByText('Try again later.')).not.toBeInTheDocument();
   });
 
   it('is independent of the display language', async () => {

@@ -22,7 +22,7 @@ describe('api client', () => {
     server.use(
       http.post('/api/flaky', () => {
         calls++;
-        return calls === 1 ? HttpResponse.json({ error: 'csrf_invalid' }, { status: 403 }) : new HttpResponse(null, { status: 204 });
+        return calls === 1 ? HttpResponse.json({ error: 'invalid_csrf_token' }, { status: 403 }) : new HttpResponse(null, { status: 204 });
       }),
     );
     await expect(request('POST', '/api/flaky')).resolves.toBeUndefined();
@@ -41,6 +41,25 @@ describe('api client', () => {
     expect(err).toBeInstanceOf(ApiError);
     expect(err).toMatchObject({ status: 403, code: 'email_not_verified', message: 'Verify first' });
     expect(calls).toBe(1);
+  });
+
+  it('does not retry a write on a 403 that is not a CSRF rejection', async () => {
+    let calls = 0;
+    server.use(
+      http.delete('/api/repos/1', () => {
+        calls++;
+        return HttpResponse.json({ error: 'forbidden', message: 'Access denied' }, { status: 403 });
+      }),
+    );
+    const err = await request('DELETE', '/api/repos/1').catch((e: unknown) => e);
+    expect(err).toMatchObject({ status: 403, code: 'forbidden' });
+    expect(calls).toBe(1);
+  });
+
+  it('reads the error code from a code field as well', async () => {
+    server.use(http.post('/api/upload', () => HttpResponse.json({ code: 'payload_too_large' }, { status: 413 })));
+    const err = await request('POST', '/api/upload', { body: {} }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ status: 413, code: 'payload_too_large' });
   });
 
   it('does not send the CSRF header on GET', async () => {

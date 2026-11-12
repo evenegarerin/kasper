@@ -1,8 +1,9 @@
-import { screen, waitForElementToBeRemoved, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, waitForElementToBeRemoved, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { renderApp } from '../../test/render';
-import { mockBackend, resetMockBackend } from '../../test/server';
+import { mockBackend, resetMockBackend, server } from '../../test/server';
 
 beforeEach(() => resetMockBackend({ loggedIn: true }));
 
@@ -44,5 +45,65 @@ describe('API tokens', () => {
     await user.click(within(table).getByRole('button', { name: 'Delete token Old desktop' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete token' }));
     await waitForElementToBeRemoved(() => within(table).queryByText('Old desktop'));
+  });
+
+  it('keeps the dialog open while the token is being created so the secret is not lost', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.post('/api/tokens', async () => {
+        await gate;
+        return HttpResponse.json({ id: 99, name: 'Slow', createdAt: new Date().toISOString(), token: 'ksp_slowsecret' }, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/app/settings');
+    await screen.findByRole('table', { name: 'API tokens' });
+
+    await user.click(screen.getByRole('button', { name: 'Create token' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Create an API token' });
+    await user.type(within(dialog).getByLabelText(/name/i), 'Slow');
+    await user.click(within(dialog).getByRole('button', { name: 'Create token' }));
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled());
+
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await user.click(document.querySelector<HTMLElement>('.MuiBackdrop-root')!);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    release();
+    const created = await screen.findByRole('dialog', { name: /token “Slow” created/i });
+    expect(within(created).getByLabelText('New token')).toHaveTextContent('ksp_slowsecret');
+  });
+
+  it('starts empty again after the dialog was closed', async () => {
+    const user = userEvent.setup();
+    renderApp('/app/settings');
+    await screen.findByRole('table', { name: 'API tokens' });
+
+    await user.click(screen.getByRole('button', { name: 'Create token' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Create an API token' });
+    await user.type(within(dialog).getByLabelText(/name/i), 'Draft');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitForElementToBeRemoved(() => screen.queryByRole('dialog'));
+
+    await user.click(screen.getByRole('button', { name: 'Create token' }));
+    dialog = await screen.findByRole('dialog', { name: 'Create an API token' });
+    expect(within(dialog).getByLabelText(/name/i)).toHaveValue('');
+  });
+
+  it('sends the user to the login page when a write fails because the session ended', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/app/settings');
+    await screen.findByRole('table', { name: 'API tokens' });
+    mockBackend.state.sessionUserId = null;
+
+    await user.click(screen.getByRole('button', { name: 'Create token' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Create an API token' });
+    await user.type(within(dialog).getByLabelText(/name/i), 'Expired');
+    await user.click(within(dialog).getByRole('button', { name: 'Create token' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
   });
 });

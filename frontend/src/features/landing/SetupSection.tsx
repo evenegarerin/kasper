@@ -11,6 +11,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import FingerprintRoundedIcon from '@mui/icons-material/FingerprintRounded';
 import { CodeBlock, CodeLineMarker } from '../../components/CodeBlock';
+import { safeHref } from '../../components/safeUrl';
 import { hookSnippet } from '../../config';
 import { isApiError } from '../../api/client';
 import { useHookInfo } from '../../api/queries';
@@ -117,8 +118,10 @@ function snippetMarkers(code: string, t: TFunction): Record<number, ReactNode> {
 
 function HookScriptLink({ url, children }: { url: string; children?: ReactNode }) {
   const { t } = useTranslation();
+  const href = safeHref(url);
+  if (!href) return <Box component="span">{children}</Box>;
   return (
-    <Link href={url} target="_blank" rel="noopener noreferrer">
+    <Link href={href} target="_blank" rel="noopener noreferrer">
       {children}
       <Box component="span" sx={visuallyHidden}>
         {' '}

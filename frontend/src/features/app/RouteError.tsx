@@ -5,11 +5,13 @@ import Container from '@mui/material/Container';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useTranslation } from 'react-i18next';
+import { isApiError } from '../../api/client';
+import { errorMessage } from '../../components/errors';
 
 export function RouteError() {
   const { t } = useTranslation();
   const error = useRouteError();
-  const detail = error instanceof Error ? error.message : null;
+  const detail = isApiError(error) ? errorMessage(error) : null;
   return (
     <Container maxWidth="sm" sx={{ py: 12 }}>
       <Stack spacing={3}>

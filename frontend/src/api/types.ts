@@ -2,6 +2,7 @@ export type Id = number | string;
 
 export interface ApiErrorBody {
   error: string;
+  code?: string;
   message?: string;
 }
 

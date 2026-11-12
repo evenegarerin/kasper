@@ -47,7 +47,11 @@ export function CreateTokenDialog({ open, onClose }: { open: boolean; onClose: (
   const create = useCreateToken();
 
   const handleClose = () => {
+    if (create.isPending) return;
     onClose();
+  };
+
+  const resetDialog = () => {
     setName('');
     setCreated(null);
     create.reset();
@@ -63,6 +67,7 @@ export function CreateTokenDialog({ open, onClose }: { open: boolean; onClose: (
     <Dialog
       open={open}
       onClose={created ? undefined : handleClose}
+      slotProps={{ transition: { onExited: resetDialog } }}
       aria-labelledby={titleId}
     >
       {created ? (

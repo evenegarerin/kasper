@@ -12,7 +12,7 @@ async function bootstrap() {
     const { startMockWorker } = await import('./mocks/browser');
     await startMockWorker();
   }
-  await refreshCsrf().catch(() => undefined);
+  void refreshCsrf().catch(() => undefined);
 
   const queryClient = createQueryClient();
   const router = createBrowserRouter(routes);

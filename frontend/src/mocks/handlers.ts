@@ -42,11 +42,11 @@ export function createHandlers(holder: MockServerState = { state: createSeedStat
       if (request.method !== 'GET') {
         const cookie = readCookie(CSRF_COOKIE);
         if (!cookie || request.headers.get(CSRF_HEADER) !== cookie) {
-          return error(403, 'csrf_invalid', 'Missing or invalid CSRF token');
+          return error(403, 'invalid_csrf_token', 'Missing or invalid CSRF token');
         }
       }
       const user = currentUser();
-      if (needsAuth && !user) return error(401, 'unauthenticated', 'Log in to continue');
+      if (needsAuth && !user) return error(401, 'unauthorized', 'Log in to continue');
       return resolver(args, user as MockUser);
     };
 
@@ -264,7 +264,7 @@ export function createHandlers(holder: MockServerState = { state: createSeedStat
         if (!isEmail(email)) return invalidEmail();
         const normalized = email.toLowerCase();
         if (user.emails.some((e) => e.email === normalized)) {
-          return error(409, 'email_exists', 'This address is already in your account.');
+          return error(409, 'conflict', 'This address is already in your account.');
         }
         user.emails.push({ email: normalized, verified: false });
         const token = randomToken('verify-');
@@ -279,7 +279,7 @@ export function createHandlers(holder: MockServerState = { state: createSeedStat
       '/api/me/emails/:email',
       route(({ params }, user) => {
         const email = decodeURIComponent(String(params.email));
-        if (email === user.email) return error(400, 'primary_email', 'The primary address cannot be removed.');
+        if (email === user.email) return error(400, 'cannot_delete_primary', 'The primary address cannot be removed.');
         user.emails = user.emails.filter((e) => e.email !== email);
         changed();
         return noContent();

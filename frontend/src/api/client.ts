@@ -3,7 +3,7 @@ import type { ApiErrorBody } from './types';
 export const CSRF_COOKIE = 'XSRF-TOKEN';
 export const CSRF_HEADER = 'X-XSRF-TOKEN';
 
-const NON_CSRF_FORBIDDEN_CODES = new Set(['email_not_verified', 'invalid_password']);
+export const CSRF_ERROR_CODE = 'invalid_csrf_token';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -52,7 +52,7 @@ interface RequestOptions {
 
 async function parseError(res: Response): Promise<ApiError> {
   const body = (await res.json().catch(() => null)) as Partial<ApiErrorBody> | null;
-  const code = typeof body?.error === 'string' ? body.error : `http_${res.status}`;
+  const code = typeof body?.error === 'string' ? body.error : typeof body?.code === 'string' ? body.code : `http_${res.status}`;
   const message = typeof body?.message === 'string' ? body.message : undefined;
   return new ApiError(res.status, code, message);
 }
@@ -80,7 +80,7 @@ async function sendWithCsrfRetry(method: Method, path: string, options: RequestO
   let res = await send(method, path, options);
   if (res.status === 403 && method !== 'GET') {
     const err = await parseError(res.clone());
-    if (!NON_CSRF_FORBIDDEN_CODES.has(err.code)) {
+    if (err.code === CSRF_ERROR_CODE) {
       await refreshCsrf().catch(() => undefined);
       res = await send(method, path, options);
     }

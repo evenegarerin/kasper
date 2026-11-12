@@ -14,6 +14,7 @@ import { BreakableText } from '../../components/BreakableText';
 import { CopyButton } from '../../components/CopyButton';
 import { EcosystemBadge } from '../../components/EcosystemBadge';
 import { formatDate } from '../../components/format';
+import { safeHref } from '../../components/safeUrl';
 import { IconTile } from '../../components/IconTile';
 import { KindIcon } from '../../components/KindIcon';
 import { compareSeverity, severityTone } from '../../components/severity';
@@ -65,6 +66,7 @@ function SectionTitle({ id, children, count }: { id: string; children: string; c
 
 function AdvisoryCard({ advisory, index }: { advisory: Advisory; index: number }) {
   const { t } = useTranslation();
+  const advisoryHref = safeHref(advisory.url);
   const tone = severityTone(advisory.severity);
   return (
     <Box
@@ -85,9 +87,9 @@ function AdvisoryCard({ advisory, index }: { advisory: Advisory; index: number }
     >
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', mb: 1 }}>
         <SeverityBadge severity={advisory.severity} />
-        {advisory.url ? (
+        {advisoryHref ? (
           <Link
-            href={advisory.url}
+            href={advisoryHref}
             target="_blank"
             rel="noopener noreferrer"
             sx={{ fontFamily: fonts.mono, fontSize: 13, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 0.5, wordBreak: 'break-all' }}

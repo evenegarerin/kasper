@@ -1,12 +1,24 @@
 import { isApiError } from '../api/client';
 import { i18n } from '../i18n';
+import { common } from '../i18n/en/common';
+
+type ErrorCode = keyof typeof common.errors.codes;
+
+const KNOWN_CODES = new Set<string>(Object.keys(common.errors.codes));
+const CONTEXT_FIRST_CODES = new Set<string>(['bad_request', 'conflict', 'forbidden']);
+
+function isKnownCode(code: string): code is ErrorCode {
+  return KNOWN_CODES.has(code);
+}
 
 export function errorMessage(err: unknown, fallback?: string): string {
   const otherwise = fallback ?? i18n.t('common.errors.generic');
   if (isApiError(err)) {
+    if (isKnownCode(err.code) && !(fallback && CONTEXT_FIRST_CODES.has(err.code))) {
+      return i18n.t(`common.errors.codes.${err.code}`);
+    }
     if (err.status === 429) return i18n.t('common.errors.tooManyAttempts');
     if (err.status >= 500) return i18n.t('common.errors.server');
-    if (err.message && err.message !== err.code) return err.message;
     return otherwise;
   }
   if (err instanceof TypeError) return i18n.t('common.errors.network');
