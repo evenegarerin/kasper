@@ -3,7 +3,6 @@ package de.progeek.kasper.matching
 import de.progeek.kasper.IntegrationTest
 import de.progeek.kasper.ingest.ComponentIdentity
 import de.progeek.kasper.ingest.ScanIngestedEvent
-import de.progeek.kasper.ingest.ScanV1Components
 import de.progeek.kasper.notification.NotificationMode
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
@@ -75,7 +74,7 @@ abstract class TechnologyGraphTest : IntegrationTest() {
             RETURNING id
             """,
         )
-            .param("type", ScanV1Components.typeOf(kind)).param("group", split.group).param("name", split.name)
+            .param("type", TYPE_BY_KIND[kind] ?: "library").param("group", split.group).param("name", split.name)
             .param("version", version).param("ecosystem", ecosystem).param("fullName", name)
             .query(Long::class.javaObjectType).single()
     }
@@ -100,7 +99,7 @@ abstract class TechnologyGraphTest : IntegrationTest() {
         jdbc.sql(
             """
             INSERT INTO scan (branch_id, commit, spec_version, scanner_version, received_at)
-            VALUES (:branchId, 'abcdef0123456789', 'scan-v1', :scannerVersion, :receivedAt) RETURNING id
+            VALUES (:branchId, 'abcdef0123456789', '1.6', :scannerVersion, :receivedAt) RETURNING id
             """,
         )
             .param("branchId", branchId).param("scannerVersion", scannerVersion)
@@ -227,4 +226,8 @@ abstract class TechnologyGraphTest : IntegrationTest() {
     }
 
     protected fun requestsTo(method: String, path: String) = stub.requests.filter { it.method == method && it.path == path }
+
+    private companion object {
+        val TYPE_BY_KIND = mapOf("package" to "library", "container-image" to "container", "runtime" to "platform")
+    }
 }

@@ -21,6 +21,7 @@ repositories {
 
 val shedlockVersion = "7.10.1"
 val jsonSchemaValidatorVersion = "3.0.9"
+val cycloneDxCoreVersion = "13.4.0"
 val bouncyCastleVersion = "1.86"
 val springModulithVersion = "2.1.2"
 val archunitVersion = "1.5.1"
@@ -50,6 +51,9 @@ dependencies {
     implementation("net.javacrumbs.shedlock:shedlock-spring:$shedlockVersion")
     implementation("net.javacrumbs.shedlock:shedlock-provider-jdbc-template:$shedlockVersion")
     implementation("com.networknt:json-schema-validator:$jsonSchemaValidatorVersion")
+    implementation("org.cyclonedx:cyclonedx-core-java:$cycloneDxCoreVersion") {
+        exclude(group = "com.networknt", module = "json-schema-validator")
+    }
     implementation("org.bouncycastle:bcprov-jdk18on:$bouncyCastleVersion")
 
     runtimeOnly("org.postgresql:postgresql")
@@ -74,13 +78,6 @@ kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_21)
         freeCompilerArgs.addAll("-Xjsr305=strict", "-Xannotation-default-target=param-property")
-    }
-}
-
-tasks.processResources {
-    from(layout.projectDirectory.dir("../schema")) {
-        include("scan-v1.json")
-        into("schema")
     }
 }
 

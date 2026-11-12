@@ -18,5 +18,5 @@ annotation class UploadableEmail(
 
 class UploadableEmailValidator : ConstraintValidator<UploadableEmail, String> {
     override fun isValid(value: String?, context: ConstraintValidatorContext): Boolean =
-        value.isNullOrEmpty() || ScanSchema.isValidAuthorEmail(value)
+        value.isNullOrEmpty() || EmailAddressRule.isValid(value)
 }

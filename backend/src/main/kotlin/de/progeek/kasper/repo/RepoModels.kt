@@ -1,5 +1,6 @@
 package de.progeek.kasper.repo
 
+import tools.jackson.databind.JsonNode
 import java.time.Instant
 import java.time.LocalDate
 
@@ -72,8 +73,14 @@ data class BranchExport(
     val name: String,
     val lastCommit: String?,
     val lastScanAt: Instant?,
-    val components: List<ComponentExport>,
-    val dependencies: List<DependencyView>,
+    val bom: JsonNode,
+)
+
+data class BranchExportRow(
+    val id: Long,
+    val name: String,
+    val lastCommit: String?,
+    val lastScanAt: Instant?,
 )
 
 data class ComponentExport(

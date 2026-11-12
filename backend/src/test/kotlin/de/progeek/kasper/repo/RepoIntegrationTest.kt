@@ -143,7 +143,7 @@ class RepoIntegrationTest : ScanTestSupport() {
             jsonPath("$.components[?(@.id == $transitiveId)].fullName") { value(contains(transitive)) }
             jsonPath("$.components[?(@.id == $transitiveId)].version") { value(containsInAnyOrder(nullValue())) }
             jsonPath("$.components[?(@.id == $transitiveId)].direct") { value(false) }
-            jsonPath("$.components[?(@.id == $transitiveId)].purl") { value(containsInAnyOrder(nullValue())) }
+            jsonPath("$.components[?(@.id == $transitiveId)].purl") { value(contains("pkg:npm/$transitive")) }
 
             jsonPath("$.components[?(@.id == $runtimeId)].type") { value(contains("platform")) }
             jsonPath("$.components[?(@.id == $runtimeId)].ecosystem") { value(contains("runtime")) }

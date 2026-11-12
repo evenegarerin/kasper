@@ -6,7 +6,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 @Service
-class RepoService(private val repos: RepoRepository) {
+class RepoService(private val repos: RepoRepository, private val bomWriter: BranchBomWriter) {
 
     @Transactional(readOnly = true)
     fun list(userId: Long): List<RepoSummary> = repos.findSummaries(userId)
@@ -45,7 +45,18 @@ class RepoService(private val repos: RepoRepository) {
                 remoteUrl = remoteUrl,
                 createdAt = createdAt,
                 branches = branches[id].orEmpty().map { branch ->
-                    branch.copy(components = components[branch.id].orEmpty(), dependencies = dependencies[branch.id].orEmpty())
+                    BranchExport(
+                        id = branch.id,
+                        name = branch.name,
+                        lastCommit = branch.lastCommit,
+                        lastScanAt = branch.lastScanAt,
+                        bom = bomWriter.write(
+                            remoteUrl,
+                            branch,
+                            components[branch.id].orEmpty(),
+                            dependencies[branch.id].orEmpty(),
+                        ),
+                    )
                 },
             )
         }

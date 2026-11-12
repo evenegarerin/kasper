@@ -1,5 +1,6 @@
 package de.progeek.kasper.account
 
+import de.progeek.kasper.ingest.CycloneDxSchemas
 import de.progeek.kasper.matching.TechnologyGraphTest
 import de.progeek.kasper.notification.HookUpdatePayload
 import de.progeek.kasper.notification.NotificationKind
@@ -201,7 +202,8 @@ class AccountIntegrationTest : TechnologyGraphTest() {
             content = """{"email":"$secondEmail"}"""
         }.andExpect { status { isCreated() } }
         val rawToken = createApiToken(session, "ci-runner")
-        val repositoryId = createRepository(userId, "github.com/acme/${unique("export")}")
+        val repositoryUrl = "github.com/acme/${unique("export")}"
+        val repositoryId = createRepository(userId, repositoryUrl)
         val branchId = createBranch(repositoryId, "main")
         jdbc.sql("UPDATE branch SET last_commit = 'cafebabe', last_scan_at = now() WHERE id = :b").param("b", branchId).update()
         val parentShortName = unique("export-parent")
@@ -209,6 +211,8 @@ class AccountIntegrationTest : TechnologyGraphTest() {
         val parent = npm(parentName, "1.2.3")
         val child = npm(unique("export-child"), "4.5.6")
         use(branchId, parent, child)
+        jdbc.sql("UPDATE branch_component SET location = 'package.json' WHERE branch_id = :b AND component_id = :c")
+            .param("b", branchId).param("c", child).update()
         jdbc.sql("INSERT INTO branch_dependency (branch_id, parent_component_id, child_component_id) VALUES (:b, :p, :c)")
             .param("b", branchId).param("p", parent).param("c", child).update()
         val scannedAt = Instant.parse("2026-10-01T12:00:00Z")
@@ -255,25 +259,39 @@ class AccountIntegrationTest : TechnologyGraphTest() {
         assertEquals("main", branch["name"].asString())
         assertEquals("cafebabe", branch["lastCommit"].asString())
         assertTrue(branch["lastScanAt"].isString)
-        val components = branch["components"].values().associateBy { n: JsonNode -> n["id"].asLong() }
-        assertEquals(setOf(parent, child), components.keys)
-        val parentNode = components.getValue(parent)
+        assertEquals(setOf("id", "name", "lastCommit", "lastScanAt", "bom"), branch.propertyNames().toSet())
+        val bom = branch["bom"]
+        assertEquals(emptyList(), CycloneDxSchemas.validate(bom, "1.6").map { it.toString() })
+        assertEquals("CycloneDX", bom["bomFormat"].asString())
+        assertEquals("1.6", bom["specVersion"].asString())
+        val root = bom["metadata"]["component"]
+        assertEquals("kasper:repository", root["bom-ref"].asString())
+        assertEquals("application", root["type"].asString())
+        assertEquals(repositoryUrl.substringAfterLast('/'), root["name"].asString())
+        assertEquals(listOf("vcs" to repositoryUrl), root["externalReferences"].values().map { n: JsonNode -> n["type"].asString() to n["url"].asString() })
         assertEquals(
-            setOf("id", "type", "group", "name", "fullName", "version", "purl", "ecosystem", "direct", "location"),
-            parentNode.propertyNames().toSet(),
+            listOf("kasper:git:branch" to "main", "kasper:git:commit" to "cafebabe"),
+            bom["metadata"]["properties"].values().map { n: JsonNode -> n["name"].asString() to n["value"].asString() },
         )
+        assertTrue(bom["metadata"]["authors"] == null)
+
+        val components = bom["components"].values().associateBy { n: JsonNode -> n["bom-ref"].asString() }
+        val parentRef = "kasper:component:$parent"
+        val childRef = "kasper:component:$child"
+        assertEquals(setOf(parentRef, childRef), components.keys)
+        val parentNode = components.getValue(parentRef)
         assertEquals("library", parentNode["type"].asString())
         assertEquals("@acme", parentNode["group"].asString())
         assertEquals(parentShortName, parentNode["name"].asString())
-        assertEquals(parentName, parentNode["fullName"].asString())
-        assertEquals("npm", parentNode["ecosystem"].asString())
         assertEquals("1.2.3", parentNode["version"].asString())
-        assertTrue(parentNode["purl"].isNull)
-        assertTrue(parentNode["location"].isNull)
-        assertTrue(parentNode["direct"].asBoolean())
-        val dependency = branch["dependencies"].values().single()
-        assertEquals(parent, dependency["ref"].asLong())
-        assertEquals(listOf(child), dependency["dependsOn"].values().map { n: JsonNode -> n.asLong() })
+        assertTrue(parentNode["purl"] == null)
+        assertTrue(parentNode["evidence"] == null)
+        assertEquals("package.json", components.getValue(childRef)["evidence"]["occurrences"][0]["location"].asString())
+
+        val dependencies = bom["dependencies"].values().associate { n: JsonNode ->
+            n["ref"].asString() to n.path("dependsOn").values().map { d: JsonNode -> d.asString() }
+        }
+        assertEquals(mapOf("kasper:repository" to listOf(parentRef, childRef), parentRef to listOf(childRef)), dependencies)
 
         val scan = export["scans"].values().single()
         assertEquals("abcdef0123456789", scan["commit"].asString())

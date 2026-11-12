@@ -12,7 +12,7 @@ import kotlin.test.assertEquals
 class AuthorEmailRuleTest : IntegrationTest() {
 
     @Autowired
-    private lateinit var parser: ScanPayloadParser
+    private lateinit var parser: CycloneDxBomParser
 
     @Autowired
     private lateinit var jsonMapper: JsonMapper
@@ -27,15 +27,15 @@ class AuthorEmailRuleTest : IntegrationTest() {
     private fun acceptedByUploads(email: String): Boolean {
         val body = jsonMapper.writeValueAsBytes(
             mapOf(
-                "schemaVersion" to 1,
-                "scanner" to mapOf("version" to "hook-v1"),
-                "author" to mapOf("email" to email),
-                "repository" to mapOf("remoteUrl" to "https://git.example.com/a/b.git", "branch" to "main", "commit" to "3f2c1a9e8b7d6c5f4e3a2b1c0d9e8f7a6b5c4d3e"),
-                "technologies" to emptyList<Any>(),
+                "bomFormat" to "CycloneDX",
+                "specVersion" to "1.6",
+                "version" to 1,
+                "metadata" to mapOf("authors" to listOf(mapOf("email" to email))),
+                "components" to emptyList<Any>(),
             ),
         )
         return try {
-            parser.parse(body)
+            parser.parse(body, RepositoryHints("https://git.example.com/a/b.git", "main", "3f2c1a9e8b7d6c5f4e3a2b1c0d9e8f7a6b5c4d3e"))
             true
         } catch (_: ApiException) {
             false

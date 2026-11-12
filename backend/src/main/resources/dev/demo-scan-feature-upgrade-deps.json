@@ -1,202 +1,27 @@
-{
-  "schemaVersion": 1,
-  "scanner": {
-    "version": "hook-v1",
-    "os": "linux",
-    "arch": "amd64"
-  },
-  "author": {
-    "email": "demo@kasper.dev"
-  },
-  "repository": {
-    "remoteUrl": "https://github.com/kasper-demo/shop.git",
-    "branch": "feature/upgrade-deps",
-    "commit": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d"
-  },
-  "technologies": [
-    {
-      "id": "web-express",
-      "kind": "package",
-      "ecosystem": "npm",
-      "name": "express",
-      "version": "4.17.1",
-      "purl": "pkg:npm/express@4.17.1",
-      "direct": true,
-      "source": "web/package-lock.json",
-      "dependsOn": [
-        "web-body-parser",
-        "web-qs"
-      ]
-    },
-    {
-      "id": "web-body-parser",
-      "kind": "package",
-      "ecosystem": "npm",
-      "name": "body-parser",
-      "version": "1.19.0",
-      "purl": "pkg:npm/body-parser@1.19.0",
-      "direct": false,
-      "source": "web/package-lock.json",
-      "dependsOn": [
-        "web-qs"
-      ]
-    },
-    {
-      "id": "web-qs",
-      "kind": "package",
-      "ecosystem": "npm",
-      "name": "qs",
-      "version": "6.7.0",
-      "purl": "pkg:npm/qs@6.7.0",
-      "direct": false,
-      "source": "web/package-lock.json"
-    },
-    {
-      "id": "web-lodash",
-      "kind": "package",
-      "ecosystem": "npm",
-      "name": "lodash",
-      "version": "4.17.21",
-      "purl": "pkg:npm/lodash@4.17.21",
-      "direct": true,
-      "source": "web/package-lock.json"
-    },
-    {
-      "id": "api-log4j-core",
-      "kind": "package",
-      "ecosystem": "Maven",
-      "name": "org.apache.logging.log4j:log4j-core",
-      "version": "2.17.1",
-      "purl": "pkg:maven/org.apache.logging.log4j/log4j-core@2.17.1",
-      "direct": true,
-      "source": "api/pom.xml",
-      "dependsOn": [
-        "api-log4j-api"
-      ]
-    },
-    {
-      "id": "api-log4j-api",
-      "kind": "package",
-      "ecosystem": "Maven",
-      "name": "org.apache.logging.log4j:log4j-api",
-      "version": "2.17.1",
-      "purl": "pkg:maven/org.apache.logging.log4j/log4j-api@2.17.1",
-      "direct": false,
-      "source": "api/pom.xml"
-    },
-    {
-      "id": "api-jackson-databind",
-      "kind": "package",
-      "ecosystem": "Maven",
-      "name": "com.fasterxml.jackson.core:jackson-databind",
-      "version": "2.9.10",
-      "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.9.10",
-      "direct": true,
-      "source": "api/pom.xml",
-      "dependsOn": [
-        "api-jackson-core"
-      ]
-    },
-    {
-      "id": "api-jackson-core",
-      "kind": "package",
-      "ecosystem": "Maven",
-      "name": "com.fasterxml.jackson.core:jackson-core",
-      "version": "2.9.10",
-      "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-core@2.9.10",
-      "direct": false,
-      "source": "api/pom.xml"
-    },
-    {
-      "id": "tools-requests",
-      "kind": "package",
-      "ecosystem": "PyPI",
-      "name": "requests",
-      "version": "2.31.0",
-      "purl": "pkg:pypi/requests@2.31.0",
-      "direct": true,
-      "source": "tools/requirements.txt",
-      "dependsOn": [
-        "tools-urllib3"
-      ]
-    },
-    {
-      "id": "tools-urllib3",
-      "kind": "package",
-      "ecosystem": "PyPI",
-      "name": "urllib3",
-      "version": "1.26.18",
-      "purl": "pkg:pypi/urllib3@1.26.18",
-      "direct": false,
-      "source": "tools/requirements.txt"
-    },
-    {
-      "id": "worker-x-net",
-      "kind": "package",
-      "ecosystem": "Go",
-      "name": "golang.org/x/net",
-      "version": "v0.7.0",
-      "purl": "pkg:golang/golang.org/x/net@v0.7.0",
-      "direct": false,
-      "source": "worker/go.mod"
-    },
-    {
-      "id": "native-serde",
-      "kind": "package",
-      "ecosystem": "crates.io",
-      "name": "serde",
-      "version": "1.0.197",
-      "purl": "pkg:cargo/serde@1.0.197",
-      "direct": true,
-      "source": "native/Cargo.lock"
-    },
-    {
-      "id": "img-web",
-      "kind": "container-image",
-      "ecosystem": "docker",
-      "name": "node",
-      "version": "22",
-      "source": "web/Dockerfile"
-    },
-    {
-      "id": "img-tools",
-      "kind": "container-image",
-      "ecosystem": "docker",
-      "name": "python",
-      "version": "3.12-slim",
-      "source": "tools/Dockerfile"
-    },
-    {
-      "id": "rt-nodejs",
-      "kind": "runtime",
-      "ecosystem": "runtime",
-      "name": "nodejs",
-      "version": "22.11.0",
-      "source": "web/.nvmrc"
-    },
-    {
-      "id": "rt-python",
-      "kind": "runtime",
-      "ecosystem": "runtime",
-      "name": "python",
-      "version": "3.12",
-      "source": "tools/.python-version"
-    },
-    {
-      "id": "rt-go",
-      "kind": "runtime",
-      "ecosystem": "runtime",
-      "name": "go",
-      "version": "1.19",
-      "source": "worker/go.mod"
-    },
-    {
-      "id": "rt-java",
-      "kind": "runtime",
-      "ecosystem": "runtime",
-      "name": "java",
-      "version": "17",
-      "source": "api/pom.xml"
-    }
-  ]
-}
+{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,"metadata":{"tools":{"components":[{"type":"application","name":"kasper-hook","version":"v1"}]},"authors":[{"email":"demo@kasper.dev"}],"component":{"type":"application","bom-ref":"kasper:repository","name":"shop","externalReferences":[{"type":"vcs","url":"https://github.com/kasper-demo/shop.git"}]},"properties":[{"name":"kasper:git:branch","value":"feature/upgrade-deps"},{"name":"kasper:git:commit","value":"9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d"},{"name":"kasper:scanner:os","value":"linux"},{"name":"kasper:scanner:arch","value":"amd64"}]},"components":[
+{"bom-ref":"container-image:docker:node@22","type":"container","name":"node","version":"22","evidence":{"occurrences":[{"location":"web/Dockerfile"}]}},
+{"bom-ref":"container-image:docker:python@3.12-slim","type":"container","name":"python","version":"3.12-slim","evidence":{"occurrences":[{"location":"tools/Dockerfile"}]}},
+{"bom-ref":"pkg:cargo/serde@1.0.197","type":"library","name":"serde","version":"1.0.197","purl":"pkg:cargo/serde@1.0.197","evidence":{"occurrences":[{"location":"native/Cargo.lock"}]}},
+{"bom-ref":"pkg:golang/golang.org/x/net@v0.7.0","type":"library","group":"golang.org/x","name":"net","version":"v0.7.0","purl":"pkg:golang/golang.org/x/net@v0.7.0","evidence":{"occurrences":[{"location":"worker/go.mod"}]}},
+{"bom-ref":"pkg:maven/com.fasterxml.jackson.core/jackson-core@2.9.10","type":"library","group":"com.fasterxml.jackson.core","name":"jackson-core","version":"2.9.10","purl":"pkg:maven/com.fasterxml.jackson.core/jackson-core@2.9.10","evidence":{"occurrences":[{"location":"api/pom.xml"}]}},
+{"bom-ref":"pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.9.10","type":"library","group":"com.fasterxml.jackson.core","name":"jackson-databind","version":"2.9.10","purl":"pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.9.10","evidence":{"occurrences":[{"location":"api/pom.xml"}]}},
+{"bom-ref":"pkg:maven/org.apache.logging.log4j/log4j-api@2.17.1","type":"library","group":"org.apache.logging.log4j","name":"log4j-api","version":"2.17.1","purl":"pkg:maven/org.apache.logging.log4j/log4j-api@2.17.1","evidence":{"occurrences":[{"location":"api/pom.xml"}]}},
+{"bom-ref":"pkg:maven/org.apache.logging.log4j/log4j-core@2.17.1","type":"library","group":"org.apache.logging.log4j","name":"log4j-core","version":"2.17.1","purl":"pkg:maven/org.apache.logging.log4j/log4j-core@2.17.1","evidence":{"occurrences":[{"location":"api/pom.xml"}]}},
+{"bom-ref":"pkg:npm/body-parser@1.19.0","type":"library","name":"body-parser","version":"1.19.0","purl":"pkg:npm/body-parser@1.19.0","evidence":{"occurrences":[{"location":"web/package-lock.json"}]}},
+{"bom-ref":"pkg:npm/express@4.17.1","type":"library","name":"express","version":"4.17.1","purl":"pkg:npm/express@4.17.1","evidence":{"occurrences":[{"location":"web/package-lock.json"}]}},
+{"bom-ref":"pkg:npm/lodash@4.17.21","type":"library","name":"lodash","version":"4.17.21","purl":"pkg:npm/lodash@4.17.21","evidence":{"occurrences":[{"location":"web/package-lock.json"}]}},
+{"bom-ref":"pkg:npm/qs@6.7.0","type":"library","name":"qs","version":"6.7.0","purl":"pkg:npm/qs@6.7.0","evidence":{"occurrences":[{"location":"web/package-lock.json"}]}},
+{"bom-ref":"pkg:pypi/requests@2.31.0","type":"library","name":"requests","version":"2.31.0","purl":"pkg:pypi/requests@2.31.0","evidence":{"occurrences":[{"location":"tools/requirements.txt"}]}},
+{"bom-ref":"pkg:pypi/urllib3@1.26.18","type":"library","name":"urllib3","version":"1.26.18","purl":"pkg:pypi/urllib3@1.26.18","evidence":{"occurrences":[{"location":"tools/requirements.txt"}]}},
+{"bom-ref":"runtime:go@1.19","type":"platform","name":"go","version":"1.19","evidence":{"occurrences":[{"location":"worker/go.mod"}]}},
+{"bom-ref":"runtime:java@17","type":"platform","name":"java","version":"17","evidence":{"occurrences":[{"location":"api/pom.xml"}]}},
+{"bom-ref":"runtime:nodejs@22.11.0","type":"platform","name":"nodejs","version":"22.11.0","evidence":{"occurrences":[{"location":"web/.nvmrc"}]}},
+{"bom-ref":"runtime:python@3.12","type":"platform","name":"python","version":"3.12","evidence":{"occurrences":[{"location":"tools/.python-version"}]}}
+],"dependencies":[
+{"ref":"kasper:repository","dependsOn":["pkg:cargo/serde@1.0.197","pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.9.10","pkg:maven/org.apache.logging.log4j/log4j-core@2.17.1","pkg:npm/express@4.17.1","pkg:npm/lodash@4.17.21","pkg:pypi/requests@2.31.0"]},
+{"ref":"pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.9.10","dependsOn":["pkg:maven/com.fasterxml.jackson.core/jackson-core@2.9.10"]},
+{"ref":"pkg:maven/org.apache.logging.log4j/log4j-core@2.17.1","dependsOn":["pkg:maven/org.apache.logging.log4j/log4j-api@2.17.1"]},
+{"ref":"pkg:npm/body-parser@1.19.0","dependsOn":["pkg:npm/qs@6.7.0"]},
+{"ref":"pkg:npm/express@4.17.1","dependsOn":["pkg:npm/body-parser@1.19.0","pkg:npm/qs@6.7.0"]},
+{"ref":"pkg:pypi/requests@2.31.0","dependsOn":["pkg:pypi/urllib3@1.26.18"]}
+]}

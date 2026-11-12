@@ -1,0 +1,17 @@
+{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,"metadata":{"tools":{"components":[{"type":"application","name":"kasper-hook","version":"v1"}]},"authors":[{"email":"dev@example.com"}],"component":{"type":"application","bom-ref":"kasper:repository","name":"shop","externalReferences":[{"type":"vcs","url":"git@github.com:acme/shop.git"}]},"properties":[{"name":"kasper:git:branch","value":"main"},{"name":"kasper:git:commit","value":"3f2c1a9e8b7d6c5f4e3a2b1c0d9e8f7a6b5c4d3e"},{"name":"kasper:scanner:os","value":"linux"},{"name":"kasper:scanner:arch","value":"amd64"}]},"components":[
+{"bom-ref":"container-image:docker:ghcr.io%2Facme%2Fbase@latest","type":"container","name":"ghcr.io/acme/base","version":"latest","evidence":{"occurrences":[{"location":"worker/Dockerfile"}]}},
+{"bom-ref":"container-image:docker:node@18-alpine","type":"container","name":"node","version":"18-alpine","evidence":{"occurrences":[{"location":"Dockerfile"}]}},
+{"bom-ref":"pkg:cargo/serde@1.0.197","type":"library","name":"serde","version":"1.0.197","purl":"pkg:cargo/serde@1.0.197","evidence":{"occurrences":[{"location":"native/Cargo.lock"}]}},
+{"bom-ref":"pkg:golang/golang.org/x/net@v0.23.0","type":"library","group":"golang.org/x","name":"net","version":"v0.23.0","purl":"pkg:golang/golang.org/x/net@v0.23.0","evidence":{"occurrences":[{"location":"worker/go.mod"}]}},
+{"bom-ref":"pkg:maven/org.springframework/spring-core@6.1.5","type":"library","group":"org.springframework","name":"spring-core","version":"6.1.5","purl":"pkg:maven/org.springframework/spring-core@6.1.5","evidence":{"occurrences":[{"location":"api/pom.xml"}]}},
+{"bom-ref":"pkg:npm/express@4.18.2","type":"library","name":"express","version":"4.18.2","purl":"pkg:npm/express@4.18.2","evidence":{"occurrences":[{"location":"package-lock.json"}]}},
+{"bom-ref":"pkg:npm/qs@6.11.0","type":"library","name":"qs","version":"6.11.0","purl":"pkg:npm/qs@6.11.0","evidence":{"occurrences":[{"location":"package-lock.json"}]}},
+{"bom-ref":"pkg:pypi/requests@2.31.0","type":"library","name":"requests","version":"2.31.0","purl":"pkg:pypi/requests@2.31.0","evidence":{"occurrences":[{"location":"tools/requirements.txt"}]}},
+{"bom-ref":"runtime:go@1.22","type":"platform","name":"go","version":"1.22","evidence":{"occurrences":[{"location":"worker/go.mod"}]}},
+{"bom-ref":"runtime:java@21","type":"platform","name":"java","version":"21","evidence":{"occurrences":[{"location":"api/pom.xml"}]}},
+{"bom-ref":"runtime:nodejs@18.19.0","type":"platform","name":"nodejs","version":"18.19.0","evidence":{"occurrences":[{"location":".nvmrc"}]}},
+{"bom-ref":"runtime:python@3.12","type":"platform","name":"python","version":"3.12","evidence":{"occurrences":[{"location":"tools/.python-version"}]}}
+],"dependencies":[
+{"ref":"kasper:repository","dependsOn":["pkg:cargo/serde@1.0.197","pkg:maven/org.springframework/spring-core@6.1.5","pkg:npm/express@4.18.2","pkg:pypi/requests@2.31.0"]},
+{"ref":"pkg:npm/express@4.18.2","dependsOn":["pkg:npm/qs@6.11.0"]}
+]}

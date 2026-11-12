@@ -2,7 +2,7 @@ package de.progeek.kasper.dev
 
 import de.progeek.kasper.IntegrationTest
 import de.progeek.kasper.ingest.ScanIngestService
-import de.progeek.kasper.ingest.ScanPayloadParser
+import de.progeek.kasper.ingest.CycloneDxBomParser
 import de.progeek.kasper.repo.RepoService
 import de.progeek.kasper.token.ApiTokenService
 import de.progeek.kasper.user.UserService
@@ -45,7 +45,7 @@ class DemoDataSeederIntegrationTest : IntegrationTest() {
 
     @Autowired lateinit var scanIngestService: ScanIngestService
 
-    @Autowired lateinit var scanPayloadParser: ScanPayloadParser
+    @Autowired lateinit var bomParser: CycloneDxBomParser
 
     @Autowired lateinit var jdbc: JdbcClient
 
@@ -126,7 +126,7 @@ class DemoDataSeederIntegrationTest : IntegrationTest() {
     }
 
     private fun seederWith(properties: DemoProperties, env: Environment = environment) = DemoDataSeeder(
-        properties, env, userService, passwordEncoder, apiTokenService, repoService, scanIngestService, scanPayloadParser,
+        properties, env, userService, passwordEncoder, apiTokenService, repoService, scanIngestService, bomParser,
     )
 
     private data class Counts(val users: Int, val tokens: Int, val repositories: Int, val branches: Int, val scans: Int)

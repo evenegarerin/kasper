@@ -7,9 +7,6 @@ import org.springframework.http.MediaType
 import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.test.web.servlet.post
-import tools.jackson.databind.node.ObjectNode
-import java.nio.file.Files
-import java.nio.file.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -41,7 +38,7 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
             .single()
 
     @Test
-    fun `valid-basic example is stored as the branch's technology graph`() {
+    fun `a hook BOM is stored as the branch's component graph`() {
         val user = newUser()
 
         postScan(user.token, validBasicPayload(user.email)).andExpect {
@@ -74,7 +71,7 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
             .param("branchId", branchId)
             .query { rs, _ -> listOf(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4)) }
             .single()
-        assertEquals(listOf("3f2c1a9e8b7d6c5f4e3a2b1c0d9e8f7a6b5c4d3e", "scan-v1", "hook-v1"), scan.drop(1))
+        assertEquals(listOf("3f2c1a9e8b7d6c5f4e3a2b1c0d9e8f7a6b5c4d3e", "1.6", "hook-v1"), scan.drop(1))
 
         val event = ingestedEvents().single()
         assertEquals(scan[0], event.scanId)
@@ -134,13 +131,8 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
             Pair(Node("gem", "acme-gem-$suffix", version = "7.1.3", ecosystem = "RubyGems"), "pkg:gem/acme-gem-$suffix@7.1.3"),
             Pair(Node("nuget", "Acme.Json.$suffix", version = "13.0.1", ecosystem = "NuGet"), "pkg:nuget/Acme.Json.$suffix@13.0.1"),
         )
-        val tree = jsonMapper.readTree(payload(user.email, nodes.map { it.first }))
-        tree.path("technologies").values().forEach { node ->
-            val purl = nodes.single { it.first.id == node.path("id").asString() }.second
-            (node as ObjectNode).put("purl", purl)
-        }
 
-        ingest(user, jsonMapper.writeValueAsString(tree))
+        ingest(user, payload(user.email, nodes.map { (node, purl) -> node.copy(purl = purl) }))
 
         val stored = jdbc.sql("SELECT ecosystem, full_name, version, purl, type, group_name, name FROM component WHERE full_name LIKE :pattern")
             .param("pattern", "%$suffix")
@@ -282,26 +274,34 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
     fun `invalid payloads are rejected with 400`() {
         val user = newUser()
 
-        postScan(user.token, Files.readString(Path.of("../schema/examples/invalid-missing-email.json"))).andExpect {
+        val wrongType = validBasicPayload(user.email).replace("\"type\":\"library\"", "\"type\":\"librarian\"")
+        postScan(user.token, wrongType).andExpect {
             status { isBadRequest() }
             jsonPath("$.error") { value("invalid_payload") }
-            jsonPath("$.message") { value(containsString("email")) }
-        }
-        postScan(user.token, payload(user.email, listOf(Node("1", "a", dependsOn = listOf("missing"))))).andExpect {
-            status { isBadRequest() }
-            jsonPath("$.error") { value("invalid_payload") }
-            jsonPath("$.message") { value(containsString("missing")) }
+            jsonPath("$.message") { value(containsString("components")) }
         }
         postScan(user.token, payload(user.email, listOf(Node("1", "a"), Node("1", "b")))).andExpect {
             status { isBadRequest() }
-            jsonPath("$.message") { value(containsString("Duplicate")) }
+            jsonPath("$.message") { value(containsString("Duplicate bom-ref")) }
         }
-        postScan(user.token, validBasicPayload(user.email).replace("\"schemaVersion\":1", "\"schemaVersion\":2"))
+        listOf("1.3", "1.7").forEach { specVersion ->
+            postScan(user.token, validBasicPayload(user.email).replace("\"specVersion\":\"1.6\"", "\"specVersion\":\"$specVersion\""))
+                .andExpect {
+                    status { isBadRequest() }
+                    jsonPath("$.error") { value("invalid_payload") }
+                    jsonPath("$.message") { value(containsString("specVersion")) }
+                }
+        }
+        postScan(user.token, validBasicPayload(user.email).replace("\"bomFormat\":\"CycloneDX\"", "\"bomFormat\":\"SPDX\""))
             .andExpect {
                 status { isBadRequest() }
-                jsonPath("$.error") { value("invalid_payload") }
+                jsonPath("$.message") { value(containsString("bomFormat")) }
             }
-        postScan(user.token, """{"schemaVersion":""").andExpect {
+        postScan(user.token, payload(user.email, listOf(Node("1", uniqueName())), remoteUrl = "https://")).andExpect {
+            status { isBadRequest() }
+            jsonPath("$.error") { value("invalid_payload") }
+        }
+        postScan(user.token, """{"bomFormat":""").andExpect {
             status { isBadRequest() }
             jsonPath("$.error") { value("invalid_payload") }
         }

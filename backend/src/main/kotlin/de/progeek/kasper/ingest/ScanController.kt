@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.io.InputStream
 import java.time.Duration
@@ -22,7 +23,7 @@ class ScanController(
     private val apiTokenService: ApiTokenService,
     private val userEmailService: UserEmailService,
     private val rateLimiter: RateLimiter,
-    private val parser: ScanPayloadParser,
+    private val parser: CycloneDxBomParser,
     private val scanIngestService: ScanIngestService,
     private val bulkhead: IngestBulkhead,
     properties: KasperProperties,
@@ -31,8 +32,13 @@ class ScanController(
     private val maxPayloadBytes = properties.ingest.maxPayloadBytes
     private val scansPerMinute = properties.ingest.rateLimitPerMinute
 
-    @PostMapping("/api/v1/scans", consumes = [MediaType.APPLICATION_JSON_VALUE])
-    fun ingest(request: HttpServletRequest): ResponseEntity<Any> {
+    @PostMapping("/api/v1/scans", consumes = [CYCLONEDX_JSON_VALUE, MediaType.APPLICATION_JSON_VALUE])
+    fun ingest(
+        request: HttpServletRequest,
+        @RequestParam("repository", required = false) repository: String?,
+        @RequestParam("branch", required = false) branch: String?,
+        @RequestParam("commit", required = false) commit: String?,
+    ): ResponseEntity<Any> {
         if (request.contentLengthLong > maxPayloadBytes) throw payloadTooLarge()
 
         val token = bearerToken(request) ?: throw invalidToken()
@@ -41,21 +47,22 @@ class ScanController(
         rateLimiter.tryAcquire("ingest:token:" + SecureTokens.sha256Hex(token), scansPerMinute, SCAN_WINDOW)
             ?.let { throw RateLimitedException(it, "Too many scans; try again later") }
 
-        bulkhead.run { ingestBody(request, userId) }
+        bulkhead.run { ingestBody(request, userId, RepositoryHints(repository, branch, commit)) }
         return ResponseEntity.accepted().build()
     }
 
-    private fun ingestBody(request: HttpServletRequest, userId: Long) {
+    private fun ingestBody(request: HttpServletRequest, userId: Long, hints: RepositoryHints) {
         val body = readCapped(request.inputStream, maxPayloadBytes) ?: throw payloadTooLarge()
-        val payload = parser.parse(body)
-        if (!userEmailService.isVerifiedEmailOf(userId, payload.author.email)) {
+        val parsed = parser.parse(body, hints)
+        val authorEmail = parsed.authorEmail
+        if (authorEmail != null && !userEmailService.isVerifiedEmailOf(userId, authorEmail)) {
             throw ApiException(
                 HttpStatus.FORBIDDEN,
                 "email_not_verified",
-                "author.email is not a verified email address of this account",
+                "metadata.authors email is not a verified email address of this account",
             )
         }
-        scanIngestService.ingest(userId, payload)
+        scanIngestService.ingest(userId, parsed.scan)
     }
 
     private fun bearerToken(request: HttpServletRequest): String? {
@@ -70,6 +77,7 @@ class ScanController(
         ApiException(HttpStatus.CONTENT_TOO_LARGE, "payload_too_large", "Payload exceeds $maxPayloadBytes bytes")
 
     companion object {
+        const val CYCLONEDX_JSON_VALUE = "application/vnd.cyclonedx+json"
         private const val BEARER_PREFIX = "Bearer "
         private val SCAN_WINDOW: Duration = Duration.ofMinutes(1)
 

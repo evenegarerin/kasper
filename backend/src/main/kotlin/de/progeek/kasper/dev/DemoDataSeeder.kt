@@ -2,7 +2,7 @@ package de.progeek.kasper.dev
 
 import de.progeek.kasper.config.RequiredEnvironmentPostProcessor
 import de.progeek.kasper.ingest.ScanIngestService
-import de.progeek.kasper.ingest.ScanPayloadParser
+import de.progeek.kasper.ingest.CycloneDxBomParser
 import de.progeek.kasper.repo.RepoService
 import de.progeek.kasper.token.ApiTokenService
 import de.progeek.kasper.user.UserService
@@ -26,7 +26,7 @@ class DemoDataSeeder(
     private val apiTokenService: ApiTokenService,
     private val repoService: RepoService,
     private val scanIngestService: ScanIngestService,
-    private val scanPayloadParser: ScanPayloadParser,
+    private val bomParser: CycloneDxBomParser,
 ) : ApplicationRunner {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -59,7 +59,7 @@ class DemoDataSeeder(
 
         val (userId, userCreated) = findOrCreateUser(email, password)
         val tokenCreated = apiTokenService.createWithValueIfAbsent(userId, TOKEN_NAME, apiToken)
-        val scansIngested = if (repoService.list(userId).isEmpty()) ingestDemoScans(userId, email) else 0
+        val scansIngested = if (repoService.list(userId).isEmpty()) ingestDemoScans(userId) else 0
 
         val result = Result(userCreated, tokenCreated, scansIngested)
         if (result.createdAnything) {
@@ -91,10 +91,10 @@ class DemoDataSeeder(
         }
     }
 
-    private fun ingestDemoScans(userId: Long, email: String): Int {
+    private fun ingestDemoScans(userId: Long): Int {
         DEMO_SCANS.forEach { path ->
-            val payload = scanPayloadParser.parse(ClassPathResource(path).inputStream.use { it.readAllBytes() })
-            scanIngestService.ingest(userId, payload.copy(author = payload.author.copy(email = email)))
+            val parsed = bomParser.parse(ClassPathResource(path).inputStream.use { it.readAllBytes() })
+            scanIngestService.ingest(userId, parsed.scan)
         }
         return DEMO_SCANS.size
     }

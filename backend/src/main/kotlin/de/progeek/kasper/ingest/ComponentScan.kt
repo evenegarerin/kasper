@@ -10,7 +10,7 @@ data class ComponentScan(
     data class ScannedRepository(val remoteUrl: String, val branch: String, val commit: String)
 
     data class ScannedComponent(
-        val ref: String,
+        val ref: String?,
         val type: String,
         val group: String?,
         val name: String,

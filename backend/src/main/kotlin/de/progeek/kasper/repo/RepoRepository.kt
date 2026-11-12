@@ -206,7 +206,7 @@ class RepoRepository(private val jdbc: JdbcClient) {
             .query { rs, _ -> Triple(rs.getLong("id"), rs.getString("remote_url"), rs.getInstant("created_at")) }
             .list()
 
-    fun findBranchesForExport(userId: Long): Map<Long, List<BranchExport>> =
+    fun findBranchesForExport(userId: Long): Map<Long, List<BranchExportRow>> =
         jdbc.sql(
             """
             SELECT b.id, b.repository_id, b.name, b.last_commit, b.last_scan_at
@@ -217,13 +217,11 @@ class RepoRepository(private val jdbc: JdbcClient) {
         )
             .param("userId", userId)
             .query { rs, _ ->
-                rs.getLong("repository_id") to BranchExport(
+                rs.getLong("repository_id") to BranchExportRow(
                     id = rs.getLong("id"),
                     name = rs.getString("name"),
                     lastCommit = rs.getString("last_commit"),
                     lastScanAt = rs.getInstantOrNull("last_scan_at"),
-                    components = emptyList(),
-                    dependencies = emptyList(),
                 )
             }
             .list()

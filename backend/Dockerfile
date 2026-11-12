@@ -12,7 +12,6 @@ COPY backend/gradle ./gradle
 RUN --mount=type=cache,id=kasper-gradle,target=/root/.gradle,sharing=locked \
     ./gradlew --quiet dependencies --configuration runtimeClasspath > /dev/null
 
-COPY schema/scan-v1.json /workspace/schema/scan-v1.json
 COPY backend/src/main ./src/main
 RUN --mount=type=cache,id=kasper-gradle,target=/root/.gradle,sharing=locked \
     ./gradlew --quiet bootJar -Pkotlin.compiler.execution.strategy=in-process \
