@@ -17,7 +17,12 @@ object ExternalApiStub {
 
     data class Request(val method: String, val path: String, val body: String)
 
-    class Response(val status: Int, val body: String, val contentType: String = "application/json")
+    class Response(
+        val status: Int,
+        val body: String,
+        val contentType: String = "application/json",
+        val headers: Map<String, String> = emptyMap(),
+    )
 
     private val routes = ConcurrentHashMap<String, (Request) -> Response>()
     private val recorded = CopyOnWriteArrayList<Request>()
@@ -62,6 +67,7 @@ object ExternalApiStub {
             }
             val bytes = response.body.toByteArray(Charsets.UTF_8)
             it.responseHeaders.add("Content-Type", response.contentType)
+            response.headers.forEach { (name, value) -> it.responseHeaders.add(name, value) }
             it.sendResponseHeaders(response.status, if (bytes.isEmpty()) -1 else bytes.size.toLong())
             if (bytes.isNotEmpty()) it.responseBody.write(bytes)
         }

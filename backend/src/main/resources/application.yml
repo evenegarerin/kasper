@@ -97,6 +97,16 @@ kasper:
     feed-base-url: https://osv-vulnerabilities.storage.googleapis.com
   eol:
     base-url: https://endoflife.date/api
+  feed-retry:
+    max-retries: 3
+    initial-delay: 2s
+    multiplier: 3.0
+    max-delay: 30s
+    jitter: 500ms
+    max-retry-after: 60s
+    timeout: 2m
+    circuit-open-after: 3
+    circuit-open-for: 1h
   jobs:
     daily-cron: "0 30 3 * * *"
     mail-cron: "0 * * * * *"

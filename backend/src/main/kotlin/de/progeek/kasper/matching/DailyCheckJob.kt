@@ -11,12 +11,14 @@ class DailyCheckJob(
     private val osvJobs: OsvJobs,
     private val eol: EolService,
     private val mailer: OutboxMailer,
+    private val feedCircuits: FeedCircuits,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Scheduled(cron = "\${kasper.jobs.daily-cron}")
     @SchedulerLock(name = "daily-check", lockAtMostFor = "PT6H")
     fun run() {
+        feedCircuits.closeAll()
         runStep("OSV feed") { osvJobs.processFeeds() }
         runStep("OSV recheck") { osvJobs.recheckStale() }
         runStep("EOL refresh") { eol.refreshAll() }

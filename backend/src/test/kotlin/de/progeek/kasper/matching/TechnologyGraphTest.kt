@@ -30,11 +30,15 @@ abstract class TechnologyGraphTest : IntegrationTest() {
     @Autowired
     protected lateinit var events: ApplicationEventPublisher
 
+    @Autowired
+    protected lateinit var feedCircuits: FeedCircuits
+
     protected val stub = ExternalApiStub
 
     @BeforeEach
     fun resetStub() {
         ExternalApiStub.reset()
+        feedCircuits.closeAll()
     }
 
     protected data class TestUser(val id: Long, val email: String)

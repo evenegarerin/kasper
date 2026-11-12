@@ -102,17 +102,17 @@ class NotificationRepository(private val jdbc: JdbcClient) {
 
     fun markSent(ids: Collection<Long>, now: Instant) {
         if (ids.isEmpty()) return
-        jdbc.sql("UPDATE notification SET sent_at = :now WHERE id IN (:ids) AND sent_at IS NULL")
+        jdbc.sql("UPDATE notification SET sent_at = :now WHERE id = ANY(CAST(:ids AS bigint[])) AND sent_at IS NULL")
             .param("now", now.toDb())
-            .param("ids", ids)
+            .param("ids", ids.toTypedArray())
             .update()
     }
 
     fun markFailed(ids: Collection<Long>, now: Instant) {
         if (ids.isEmpty()) return
-        jdbc.sql("UPDATE notification SET failed_at = :now WHERE id IN (:ids) AND sent_at IS NULL AND failed_at IS NULL")
+        jdbc.sql("UPDATE notification SET failed_at = :now WHERE id = ANY(CAST(:ids AS bigint[])) AND sent_at IS NULL AND failed_at IS NULL")
             .param("now", now.toDb())
-            .param("ids", ids)
+            .param("ids", ids.toTypedArray())
             .update()
     }
 
@@ -134,8 +134,8 @@ class NotificationRepository(private val jdbc: JdbcClient) {
 
     fun recordFailedAttempt(ids: Collection<Long>): Int {
         if (ids.isEmpty()) return 0
-        return jdbc.sql("UPDATE notification SET attempts = attempts + 1 WHERE id IN (:ids) RETURNING attempts")
-            .param("ids", ids)
+        return jdbc.sql("UPDATE notification SET attempts = attempts + 1 WHERE id = ANY(CAST(:ids AS bigint[])) RETURNING attempts")
+            .param("ids", ids.toTypedArray())
             .query(Int::class.javaObjectType)
             .list()
             .filterNotNull()
@@ -144,9 +144,9 @@ class NotificationRepository(private val jdbc: JdbcClient) {
 
     fun scheduleRetry(ids: Collection<Long>, nextAttemptAt: Instant) {
         if (ids.isEmpty()) return
-        jdbc.sql("UPDATE notification SET next_attempt_at = :nextAttemptAt WHERE id IN (:ids) AND sent_at IS NULL")
+        jdbc.sql("UPDATE notification SET next_attempt_at = :nextAttemptAt WHERE id = ANY(CAST(:ids AS bigint[])) AND sent_at IS NULL")
             .param("nextAttemptAt", nextAttemptAt.toDb())
-            .param("ids", ids)
+            .param("ids", ids.toTypedArray())
             .update()
     }
 

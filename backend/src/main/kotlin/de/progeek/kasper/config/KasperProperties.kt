@@ -27,6 +27,7 @@ data class KasperProperties(
     @field:Valid val retention: Retention = Retention(),
     @field:Valid val rateLimit: RateLimits = RateLimits(),
     @field:Valid val apiTokens: ApiTokens = ApiTokens(),
+    @field:Valid val feedRetry: FeedRetry = FeedRetry(),
 ) {
     fun link(pathAndQuery: String): String = baseUrl.trimEnd('/') + pathAndQuery
 
@@ -60,6 +61,29 @@ data class KasperProperties(
     data class Eol(
         @field:NotBlank val baseUrl: String,
     )
+
+    data class FeedRetry(
+        val maxRetries: Int = 3,
+        val initialDelay: Duration = Duration.ofSeconds(2),
+        val multiplier: Double = 3.0,
+        val maxDelay: Duration = Duration.ofSeconds(30),
+        val jitter: Duration = Duration.ofMillis(500),
+        val maxRetryAfter: Duration = Duration.ofSeconds(60),
+        val timeout: Duration = Duration.ofMinutes(2),
+        @field:Positive val circuitOpenAfter: Int = 3,
+        val circuitOpenFor: Duration = Duration.ofHours(1),
+    ) {
+        init {
+            require(maxRetries in 0..10) { "kasper.feed-retry.max-retries must be between 0 and 10" }
+            require(!initialDelay.isNegative && !initialDelay.isZero) { "kasper.feed-retry.initial-delay must be positive" }
+            require(multiplier >= 1.0) { "kasper.feed-retry.multiplier must be at least 1" }
+            require(maxDelay >= initialDelay) { "kasper.feed-retry.max-delay must not be shorter than initial-delay" }
+            require(!jitter.isNegative && jitter <= initialDelay) { "kasper.feed-retry.jitter must be between 0 and initial-delay" }
+            require(!maxRetryAfter.isNegative) { "kasper.feed-retry.max-retry-after must not be negative" }
+            require(!timeout.isNegative && !timeout.isZero) { "kasper.feed-retry.timeout must be positive" }
+            require(!circuitOpenFor.isNegative) { "kasper.feed-retry.circuit-open-for must not be negative" }
+        }
+    }
 
     data class Jobs(
         @field:NotBlank val dailyCron: String,

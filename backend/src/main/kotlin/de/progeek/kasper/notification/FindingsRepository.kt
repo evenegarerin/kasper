@@ -26,11 +26,11 @@ class FindingsRepository(private val jdbc: JdbcClient) {
             JOIN branch_technology bt ON bt.technology_id = t.id
             JOIN branch b ON b.id = bt.branch_id
             JOIN repository r ON r.id = b.repository_id
-            WHERE t.id IN (:ids)
+            WHERE t.id = ANY(CAST(:ids AS bigint[]))
             ORDER BY r.user_id, r.id, b.name, bt.technology_id
             """,
         )
-            .param("ids", technologyIds)
+            .param("ids", technologyIds.toTypedArray())
             .query { rs, _ ->
                 AffectedBranch(
                     technologyId = rs.getLong("technology_id"),
@@ -46,8 +46,8 @@ class FindingsRepository(private val jdbc: JdbcClient) {
 
     fun findTechnologies(ids: Collection<Long>): Map<Long, TechnologyRef> {
         if (ids.isEmpty()) return emptyMap()
-        return jdbc.sql("SELECT id, kind, ecosystem, name, version FROM technology WHERE id IN (:ids)")
-            .param("ids", ids)
+        return jdbc.sql("SELECT id, kind, ecosystem, name, version FROM technology WHERE id = ANY(CAST(:ids AS bigint[]))")
+            .param("ids", ids.toTypedArray())
             .query { rs, _ -> rs.technologyRef() }
             .list()
             .associateBy { it.id }
@@ -55,8 +55,8 @@ class FindingsRepository(private val jdbc: JdbcClient) {
 
     fun findAdvisories(ids: Collection<String>): Map<String, AdvisoryRef> {
         if (ids.isEmpty()) return emptyMap()
-        return jdbc.sql("SELECT id AS advisory_id, severity, summary, url FROM advisory WHERE id IN (:ids)")
-            .param("ids", ids)
+        return jdbc.sql("SELECT id AS advisory_id, severity, summary, url FROM advisory WHERE id = ANY(CAST(:ids AS text[]))")
+            .param("ids", ids.toTypedArray())
             .query { rs, _ -> checkNotNull(rs.advisoryRefOrNull()) }
             .list()
             .associateBy { it.id }
@@ -64,8 +64,8 @@ class FindingsRepository(private val jdbc: JdbcClient) {
 
     fun findEol(technologyIds: Collection<Long>): Map<Long, EolRef> {
         if (technologyIds.isEmpty()) return emptyMap()
-        return jdbc.sql("SELECT technology_id, product, cycle, eol_date FROM technology_eol WHERE technology_id IN (:ids)")
-            .param("ids", technologyIds)
+        return jdbc.sql("SELECT technology_id, product, cycle, eol_date FROM technology_eol WHERE technology_id = ANY(CAST(:ids AS bigint[]))")
+            .param("ids", technologyIds.toTypedArray())
             .query { rs, _ -> rs.getLong("technology_id") to checkNotNull(rs.eolRefOrNull()) }
             .list()
             .toMap()

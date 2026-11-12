@@ -9,6 +9,16 @@ APP_BASE_URL: http://localhost:5173
 kasper:
   ingest:
     bulkhead-wait: 200ms
+  feed-retry:
+    max-retries: 3
+    initial-delay: 20ms
+    multiplier: 2.0
+    max-delay: 100ms
+    jitter: 5ms
+    max-retry-after: 2s
+    timeout: 30s
+    circuit-open-after: 3
+    circuit-open-for: 1h
   jobs:
     daily-cron: "-"
     mail-cron: "-"

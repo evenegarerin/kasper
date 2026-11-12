@@ -89,9 +89,12 @@ class OsvClient(
     builder: RestClient.Builder,
     properties: KasperProperties,
     private val jsonMapper: JsonMapper,
+    circuits: FeedCircuits,
 ) {
     private val api = builder.clone().baseUrl(properties.osv.baseUrl.trimEnd('/')).build()
     private val feed = builder.clone().baseUrl(properties.osv.feedBaseUrl.trimEnd('/')).build()
+    private val apiCircuit = circuits.circuit("OSV API")
+    private val feedCircuit = circuits.circuit("OSV feed")
 
     fun queryBatch(queries: List<OsvQuery>): List<List<OsvVulnRef>> {
         val results = List(queries.size) { mutableListOf<OsvVulnRef>() }
@@ -110,13 +113,16 @@ class OsvClient(
                         }
                     },
                 )
-                val response = api.post()
-                    .uri("/v1/querybatch")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .accept(MediaType.APPLICATION_JSON)
-                    .body(jsonMapper.writeValueAsString(body))
-                    .retrieve()
-                    .body(String::class.java)
+                val requestBody = jsonMapper.writeValueAsString(body)
+                val response = apiCircuit.call {
+                    api.post()
+                        .uri("/v1/querybatch")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.APPLICATION_JSON)
+                        .body(requestBody)
+                        .retrieve()
+                        .body(String::class.java)
+                }
                     ?: throw RestClientException("Empty OSV querybatch response")
                 val resultNodes = jsonMapper.readTree(response).path("results")
                 val next = mutableListOf<Pair<Int, String?>>()
@@ -136,18 +142,18 @@ class OsvClient(
 
     fun fetchVulnerability(id: String): JsonNode? {
         val body = try {
-            api.get().uri("/v1/vulns/{id}", id).accept(MediaType.APPLICATION_JSON).retrieve().body(String::class.java)
+            apiCircuit.call { api.get().uri("/v1/vulns/{id}", id).accept(MediaType.APPLICATION_JSON).retrieve().body(String::class.java) }
         } catch (ex: HttpClientErrorException.NotFound) {
             null
         } ?: return null
         return jsonMapper.readTree(body)
     }
 
-    fun modifiedSince(ecosystem: String, after: Instant?): OsvFeedChanges =
+    fun modifiedSince(ecosystem: String, after: Instant?): OsvFeedChanges = feedCircuit.call { readFeed(ecosystem, after) }
+
+    private fun readFeed(ecosystem: String, after: Instant?): OsvFeedChanges =
         feed.get().uri("/{ecosystem}/modified_id.csv", ecosystem).exchange { _, response ->
-            if (!response.statusCode.is2xxSuccessful) {
-                throw RestClientException("OSV feed for $ecosystem returned ${response.statusCode.value()}")
-            }
+            if (!response.statusCode.is2xxSuccessful) throw response.createException()
             val entries = mutableListOf<OsvFeedEntry>()
             var newest: Instant? = null
             var previous: Instant? = null

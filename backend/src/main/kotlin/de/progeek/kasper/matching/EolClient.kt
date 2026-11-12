@@ -24,12 +24,14 @@ class EolClient(
     builder: RestClient.Builder,
     properties: KasperProperties,
     private val jsonMapper: JsonMapper,
+    circuits: FeedCircuits,
 ) {
     private val api = builder.clone().baseUrl(properties.eol.baseUrl.trimEnd('/')).build()
+    private val circuit = circuits.circuit("endoflife.date")
 
     fun cycles(product: String): List<EolCycle> {
         val body = try {
-            api.get().uri("/{product}.json", product).accept(MediaType.APPLICATION_JSON).retrieve().body(String::class.java)
+            circuit.call { api.get().uri("/{product}.json", product).accept(MediaType.APPLICATION_JSON).retrieve().body(String::class.java) }
         } catch (ex: HttpClientErrorException.NotFound) {
             null
         } ?: return emptyList()
