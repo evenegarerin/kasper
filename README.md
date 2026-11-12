@@ -433,6 +433,33 @@ added to the backend's `environment` in `docker-compose.prod.yml`. The client IP
 Spring resolves from the trusted proxy (`TRUSTED_PROXY_CIDR`). The counters live in the backend's
 memory: they reset on restart and are per instance, which is fine for the single-instance setup.
 
+### Scan ingest, API tokens and retention
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `kasper.ingest.max-concurrent` | 6 | Scan uploads processed at the same time (bulkhead) |
+| `kasper.ingest.bulkhead-wait` | 5s | How long an upload waits for a free slot before it gets `429 rate_limited` |
+| `kasper.ingest.bulkhead-retry-after` | 10s | `Retry-After` sent with that 429 |
+| `kasper.api-tokens.max-per-user` | 50 | API tokens per account; creating one more answers `409 conflict` |
+| `kasper.retention.event-publications` | 7d | How long completed post-ingest event publications are kept before the retention job deletes them |
+
+### Feed retries
+
+Calls to OSV and endoflife.date retry timeouts, connection errors and HTTP 429/502/503/504 with
+exponential backoff and jitter. A feed that keeps failing is skipped for a while (circuit):
+
+| Setting (`kasper.feed-retry.*`) | Default | Meaning |
+|---|---|---|
+| `max-retries` | 3 | Retries per call after the first attempt (0 to 10) |
+| `initial-delay` | 2s | Delay before the first retry |
+| `multiplier` | 3.0 | Factor applied to the delay after each retry |
+| `max-delay` | 30s | Upper bound for one delay |
+| `jitter` | 500ms | Random spread added to each delay (at most `initial-delay`) |
+| `max-retry-after` | 60s | Longest `Retry-After` the client waits for; a longer one is not retried |
+| `timeout` | 2m | Total time one call may spend retrying |
+| `circuit-open-after` | 3 | Consecutive calls that failed after all retries before the feed is skipped |
+| `circuit-open-for` | 1h | How long the feed is skipped |
+
 ### Deliverability checklist
 
 - Send from a dedicated subdomain (e.g. `MAIL_FROM=kasper@mail.example.com`), so Kasper's

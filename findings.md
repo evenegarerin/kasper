@@ -4,6 +4,8 @@ Review date: 2026-11-10, at commit `59e1bff`. No code was changed for this revie
 
 Updated 2026-11-11: status notes added for findings fixed or made obsolete since the review (outbox backoff, the single daily job, Flyway ordering, comment removal, email squatting, rate limits). Backend line numbers were replaced by function names because the comment removal shifted every line.
 
+Updated 2026-11-12: status notes added for the frontend hardening (`a16fdb3`), mail failure classification and account mails through the outbox (`8db65d4`), scan payload limits, ingest bulkhead, token cap and the event publication registry (`c865bfc`), ending sessions on password reset (`4af2755`), and feed retries with array-bound id lists (`476678d`).
+
 Paths are relative to the repo root. Backend paths below `backend/src/main/kotlin/de/progeek/kasper/` are shortened to `kasper/...`.
 
 **What was run:**
@@ -19,11 +21,11 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 ## Top priorities
 
 1. **H: Re-releasing hook v1 blocks every developer's push.** Fix: immutable release ids, old releases kept online. See [Hook 1](#hook-client).
-2. **H → M: An SMTP outage permanently drops queued notifications.** Partly fixed: retries now back off (1, 5, 30, 120 minutes), so the outage has to last about 2.5 hours. Given-up rows are still marked *sent*. See [Backend 1](#backend).
+2. **Resolved: An SMTP outage permanently drops queued notifications.** Failures are classified; an unreachable server or a transient error keeps the backoff and is given up only after 5 attempts and 2 days, and given-up rows are marked `failed_at` (`8db65d4`). See [Backend 1](#backend).
 3. **Resolved: Email squatting.** Unverified addresses no longer block anyone (`ffbd28c`). See [Backend 2](#backend).
 4. **Resolved: No rate limit on mail-sending endpoints.** Mail-sending, login, account deletion and unsubscribe are limited per address and per IP (`ffbd28c`). See [Backend 3](#backend).
 5. **H: Kasper downtime blocks all `git push`.** This includes tags and branch deletions. The snippet download has no timeout and no local cache. See [Hook 2, 3](#hook-client).
-6. **M: Scan payloads are unbounded.** There is no `maxItems`/`maxLength`, and large `IN (...)` lists can exceed Postgres' bind-parameter limit. See [Backend 10](#backend).
+6. **M → L: Scan payloads are unbounded.** Partly fixed: the schema caps every string and array, id lists bind one array parameter, ingest runs in a bulkhead and tokens are capped per user (`c865bfc`, `476678d`). Still open: the scan rate limit is per token, and post-ingest matching has no concurrency limit. See [Backend 10](#backend).
 7. **M: No CI pipeline.** None of the tests run automatically. See [Repo 1](#repository-tooling-and-process).
 8. **M: The project's comment rules conflict.** `comments.md` contradicts `hook-script.md`. The frontend and backend comments are gone; the hook header and the migrations remain. See [Repo 2](#repository-tooling-and-process).
 
@@ -99,7 +101,7 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 - **Where:** `kasper/notification/OutboxMailer.kt` (`deliver`).
 - **What's wrong:** `mail-cron` runs every minute and `MAX_ATTEMPTS = 5` has no backoff, so a roughly 5-minute SMTP outage marks every queued mail as `sent_at`. They are lost, and they can't be told apart from delivered mail.
 - **Fix:** Add a `next_attempt_at` column with exponential backoff, plus a separate `failed_at` column. Distinguish "SMTP unreachable" from "this message is bad". The existing test locks in the current behaviour.
-- **Status:** Partly fixed. `V204` adds `notification.next_attempt_at`; after failed attempt 1, 2, 3 and 4 the row waits 1, 5, 30 and 120 minutes, for hook-update mails and retried daily warnings alike. `OutboxMailerIntegrationTest` covers the backoff. Still open: rows given up after 5 attempts are marked `sent_at` (no `failed_at`), and every failure counts the same.
+- **Status:** Resolved (`8db65d4`). Failures are classified: permanent rejections (5xx about the recipient or message, malformed addresses) are marked `failed_at` at once; transient errors (4xx, unknown) and server-side ones (unreachable server, timeouts, SMTP auth, rejected sender, 421) keep the backoff from `V204` and are given up, as `failed_at` (`V206`), only after 5 attempts and 2 days. After a server-side failure the rest of an outbox run is postponed without contacting the server, so an SMTP outage of hours no longer loses mail. `MailFailureTest` and `OutboxMailerIntegrationTest` cover it.
 
 **2. Email squatting.**
 - **Where:** `kasper/user/UserEmailService.kt` (`addEmail`), `kasper/user/UserService.kt` (`registerOrRefreshUnverified`), `V1__init.sql` (`user_email.email` UNIQUE).
@@ -119,6 +121,7 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 - **Where:** `kasper/auth/AuthService.kt` (`register`), `kasper/auth/PasswordResetService.kt`.
 - **What's wrong:** Mail is sent synchronously over SMTP, but only on some branches.
 - **Fix:** Enqueue these mails through the outbox so every branch does the same work.
+- **Status:** Mostly fixed (`8db65d4`). Registration, password-reset and add-email verification mails are enqueued in the notification outbox (kinds `email_verification`, `password_reset`) and delivered right after the request on the application task executor, so no auth endpoint waits for SMTP; tokens are created at delivery time. Still open: the branches still differ by a few milliseconds of database work (the outbox insert).
 
 **5. `409 email_taken` on add-email lets anyone check whether an address is registered.**
 - **Where:** `kasper/user/UserEmailService.kt` (`addEmail`).
@@ -128,6 +131,7 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 **6. A password reset doesn't end existing sessions.**
 - **Where:** `kasper/auth/PasswordResetService.kt`.
 - **Fix:** Add a credential version on the user and reject older sessions, or use Spring Session JDBC and delete the user's sessions.
+- **Status:** Resolved (`4af2755`). `V209` adds `users.credential_version`, which every password hash change bumps. Sessions keep the version from login, and `CredentialVersionFilter` invalidates sessions whose version is stale, so they get the usual 401. `PasswordResetSessionIntegrationTest` covers it.
 
 **7. The login limiter is keyed by `email|ip` only.**
 - **What's wrong:** Password spraying and distributed guessing are not limited.
@@ -143,6 +147,7 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 - **Where:** `@ApplicationModuleListener` in `kasper/matching/ScanIngestedListener.kt`.
 - **What's wrong:** There is no event publication registry (`spring-modulith-starter-jdbc`). A crash or deploy right after ingest loses matching.
 - **Fix:** Add `spring-modulith-starter-jdbc` with republish on restart.
+- **Status:** Resolved (`c865bfc`). `spring-modulith-starter-jdbc` adds the event publication registry (table from `V208`); incomplete publications are republished on restart, and the retention job deletes completed ones after `kasper.retention.event-publications` (7 days).
 
 **10. Payloads are unbounded.**
 - **Where:** `schema/scan-v1.json`, `kasper/matching/MatchingRepository.kt`, `kasper/matching/ScanIngestedListener.kt`.
@@ -157,6 +162,7 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
   - Chunk the lists or use `= ANY(?::bigint[])`.
   - Cap tokens per user.
   - Add a per-user ingest limit and a bulkhead.
+- **Status:** Partly fixed (`c865bfc`). `scan-v1` caps every string and array; the parser answers violations with 413 `payload_too_large` naming the field and rejects NUL characters with 400, so long names no longer reach the unique index. Payload-sized id lists in matching and ingest bind one array parameter (`= ANY` / `<> ALL`). Ingest runs inside a bulkhead (`kasper.ingest.max-concurrent`, 429 `rate_limited` with `Retry-After` when full), and API tokens are capped at 50 per user (409 `conflict`). Still open: the rate limit is per token, so 50 tokens allow 1,500 scans a minute per user, and post-ingest matching has no concurrency limit.
 
 **11. Scheduled jobs can overlap.**
 - **Where:** `kasper/config/SchedulingConfig.kt`.
@@ -201,6 +207,7 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 
 **20. No retry or backoff in `OsvClient`/`EolClient`.**
 - **What's wrong:** One transient 5xx aborts a whole feed run. The feed now runs once a day in `DailyCheckJob`, so a failed run delays warnings by a full day.
+- **Status:** Resolved (`476678d`). OSV and endoflife.date calls retry timeouts, connection errors and HTTP 429/502/503/504 with exponential backoff and jitter (`kasper.feed-retry.*`), honouring `Retry-After` up to a cap. A per-feed circuit skips a feed after repeated exhausted failures. The OSV feed job skips advisories that still fail and keeps its cursor before them; the recheck leaves failing chunks stale for the next run. The same commit binds the id lists in `FindingsRepository` and `NotificationRepository` as one array parameter.
 
 **21. Test gaps.**
 - No test that the session ID changes after login (session fixation).
@@ -228,25 +235,30 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 - **Where:** `frontend/src/features/settings/TokensSection.tsx:50-66`.
 - **What's wrong:** A backdrop click or Escape while the create request is running closes the dialog and calls `create.reset()`. The server creates the token, but the user never sees the secret.
 - **Fix:** Block `onClose` while the request is pending, and clear the state in `TransitionProps.onExited`.
+- **Status:** Resolved (`a16fdb3`). The dialog ignores close requests while the create request is pending and clears its state in the transition's `onExited`.
 
 **2. The page stays blank until the backend answers.**
 - **Where:** `frontend/src/main.tsx` (`await refreshCsrf()` before render, no timeout).
 - **What's wrong:** Even the landing page is blank when the backend is slow or down.
 - **Fix:** Don't await it; `send()` already fetches a token on demand.
+- **Status:** Resolved (`a16fdb3`). `main.tsx` renders without waiting for the CSRF fetch.
 
 **3. Raw English backend messages appear in the German UI.**
 - **Where:** `frontend/src/components/errors.ts:9`, `frontend/src/features/app/RouteError.tsx:12`.
 - **Fix:** Map `err.code` to i18n keys and fall back to a generic translated message.
+- **Status:** Resolved (`a16fdb3`). `errors.ts` and `RouteError.tsx` translate the backend's `error` code via `common.errors.codes` (English and German) instead of showing the raw message; for `bad_request`, `conflict` and `forbidden` a caller's context-specific message takes precedence, and unknown codes fall back to a generic translated message. Every code the backend sends to the browser has a translation in both languages.
 
 **4. A 401 from a write doesn't send the user to login.**
 - **Where:** `frontend/src/queryClient.ts`.
 - **What's wrong:** Only the `QueryCache` handles 401, so an expired session during a save shows a generic error.
 - **Fix:** Add a `MutationCache` `onError` that refreshes `me`.
+- **Status:** Resolved (`a16fdb3`). A `MutationCache` `onError` refreshes the session on 401, except for `invalid_credentials` from the login form.
 
 **5. The CSRF retry fires on any 403.**
 - **Where:** `frontend/src/api/client.ts:93-99`.
 - **What's wrong:** Non-idempotent requests are sent twice on genuine permission errors.
 - **Fix:** Retry only on `invalid_csrf_token`.
+- **Status:** Resolved (`a16fdb3`). Non-GET requests are retried only on a 403 with `invalid_csrf_token`, which is what `JsonSecurityErrorHandler` sends for a `CsrfException`.
 
 ### Low
 
@@ -277,6 +289,7 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 **11. Advisory and hook URLs are used as `href` without a scheme allowlist.**
 - **Impact:** Low; React 19 and the CSP already block `javascript:` links.
 - **Fix:** Allow only http and https.
+- **Status:** Resolved (`a16fdb3`). `components/safeUrl.ts` allows only absolute http(s) URLs; `NodeDetailsDrawer` and `SetupSection` use it.
 
 **12. Signed-in users opening `/login` or `/register` still see the form.**
 - **Note:** There is no open redirect; `safeRedirect` is correct.
