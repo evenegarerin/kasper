@@ -6,6 +6,8 @@ Updated 2026-11-11: status notes added for findings fixed or made obsolete since
 
 Updated 2026-11-12: status notes added for the frontend hardening (`a16fdb3`), mail failure classification and account mails through the outbox (`8db65d4`), scan payload limits, ingest bulkhead, token cap and the event publication registry (`c865bfc`), ending sessions on password reset (`4af2755`), and feed retries with array-bound id lists (`476678d`).
 
+Updated 2026-11-12: upload and storage moved to CycloneDX. The hook sends a CycloneDX 1.6 BOM (`3e47ed3`), the `technology` tables became `component`, `branch_component`, `branch_dependency`, `component_advisory` and `component_eol` (`V210`, `5a67b00`), and the backend accepts CycloneDX 1.4 to 1.6 BOMs while `schema/` and scan-v1 were removed (`0adb308`). Findings below that name the old schema or tables say so in their status.
+
 Paths are relative to the repo root. Backend paths below `backend/src/main/kotlin/de/progeek/kasper/` are shortened to `kasper/...`.
 
 **What was run:**
@@ -25,7 +27,7 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 3. **Resolved: Email squatting.** Unverified addresses no longer block anyone (`ffbd28c`). See [Backend 2](#backend).
 4. **Resolved: No rate limit on mail-sending endpoints.** Mail-sending, login, account deletion and unsubscribe are limited per address and per IP (`ffbd28c`). See [Backend 3](#backend).
 5. **H: Kasper downtime blocks all `git push`.** This includes tags and branch deletions. The snippet download has no timeout and no local cache. See [Hook 2, 3](#hook-client).
-6. **M → L: Scan payloads are unbounded.** Partly fixed: the schema caps every string and array, id lists bind one array parameter, ingest runs in a bulkhead and tokens are capped per user (`c865bfc`, `476678d`). Still open: the scan rate limit is per token, and post-ingest matching has no concurrency limit. See [Backend 10](#backend).
+6. **M → L: Scan payloads are unbounded.** Partly fixed: every string and array is capped (first in the scan-v1 schema, now as the CycloneDX upload's size limits, `0adb308`), id lists bind one array parameter, ingest runs in a bulkhead and tokens are capped per user (`c865bfc`, `476678d`). Still open: the scan rate limit is per token, and post-ingest matching has no concurrency limit. See [Backend 10](#backend).
 7. **M: No CI pipeline.** None of the tests run automatically. See [Repo 1](#repository-tooling-and-process).
 8. **M: The project's comment rules conflict.** `comments.md` contradicts `hook-script.md`. The frontend and backend comments are gone; the hook header and the migrations remain. See [Repo 2](#repository-tooling-and-process).
 
@@ -150,19 +152,19 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 - **Status:** Resolved (`c865bfc`). `spring-modulith-starter-jdbc` adds the event publication registry (table from `V208`); incomplete publications are republished on restart, and the retention job deletes completed ones after `kasper.retention.event-publications` (7 days).
 
 **10. Payloads are unbounded.**
-- **Where:** `schema/scan-v1.json`, `kasper/matching/MatchingRepository.kt`, `kasper/matching/ScanIngestedListener.kt`.
+- **Where:** `schema/scan-v1.json` (removed; the limits now live in `kasper/ingest/CycloneDxScanMapper.kt`), `kasper/matching/MatchingRepository.kt`, `kasper/matching/ScanIngestedListener.kt`.
 - **What's wrong:**
   - The schema has no `maxItems`/`maxLength`.
   - `IN (:ids)` lists can exceed 65,535 bind parameters.
   - A name longer than about 2.7 KB breaks the unique btree index and returns a 500.
-  - Any user can fill the global `technology` table and drive OSV traffic.
+  - Any user can fill the global `technology` table (now `component`, `V210`) and drive OSV traffic.
   - Ingest has no concurrency bound.
 - **Fix:**
   - Add schema limits.
   - Chunk the lists or use `= ANY(?::bigint[])`.
   - Cap tokens per user.
   - Add a per-user ingest limit and a bulkhead.
-- **Status:** Partly fixed (`c865bfc`). `scan-v1` caps every string and array; the parser answers violations with 413 `payload_too_large` naming the field and rejects NUL characters with 400, so long names no longer reach the unique index. Payload-sized id lists in matching and ingest bind one array parameter (`= ANY` / `<> ALL`). Ingest runs inside a bulkhead (`kasper.ingest.max-concurrent`, 429 `rate_limited` with `Retry-After` when full), and API tokens are capped at 50 per user (409 `conflict`). Still open: the rate limit is per token, so 50 tokens allow 1,500 scans a minute per user, and post-ingest matching has no concurrency limit.
+- **Status:** Partly fixed (`c865bfc`). `scan-v1` capped every string and array (now CycloneDX, `0adb308`: the upload keeps the same limits on its fields), and the parser answers violations with 413 `payload_too_large` naming the field and rejects NUL characters with 400, so long names no longer reach the unique index. Payload-sized id lists in matching and ingest bind one array parameter (`= ANY` / `<> ALL`). Ingest runs inside a bulkhead (`kasper.ingest.max-concurrent`, 429 `rate_limited` with `Retry-After` when full), and API tokens are capped at 50 per user (409 `conflict`). Still open: the rate limit is per token, so 50 tokens allow 1,500 scans a minute per user, and post-ingest matching has no concurrency limit.
 
 **11. Scheduled jobs can overlap.**
 - **Where:** `kasper/config/SchedulingConfig.kt`.
@@ -172,10 +174,10 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 
 **12. Data grows without limit.**
 - **What's wrong:**
-  - There is no retention for `scan`, sent `notification`, expired tokens or orphaned `technology` rows.
+  - There is no retention for `scan`, sent `notification`, expired tokens or orphaned `technology` rows (now `component`).
   - `HookUpdateNoticeRepository.findLatestScannerVersionPerUser` runs `DISTINCT ON` over all scans every day.
 - **Fix:** Add a retention job and store the latest scanner version on `branch`/`users` at ingest time.
-- **Status:** Partly fixed. The retention job exists; ingest locks the technology rows it reuses (`FOR KEY SHARE`), so deleting orphaned technologies can no longer break a running ingest (`9be4c7c`). The scanner-version query is unchanged.
+- **Status:** Partly fixed. The retention job exists; ingest locks the component rows it reuses (`FOR KEY SHARE`), so deleting orphaned components can no longer break a running ingest (`9be4c7c`). The scanner-version query is unchanged.
 
 ### Low
 
@@ -190,7 +192,7 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 - **Status:** Resolved (`ffbd28c`). Each registration creates its own pending account; the one that is verified first wins and the others are removed.
 
 **16. The global `technology.purl` is set by the first uploader.**
-- **Where:** `kasper/ingest/IngestRepository.kt`.
+- **Where:** `kasper/ingest/IngestRepository.kt`. Since `V210` the column is `component.purl`; the insert still keeps the first uploader's value (`ON CONFLICT ... DO NOTHING`).
 - **What's wrong:** It is shown to every other user, which is mild cross-tenant data injection.
 - **Fix:** Derive the purl on the server.
 
@@ -202,7 +204,7 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 - **Impact:** Rejected requests still cost a DB write.
 
 **19. Some lookups run one query per item (N+1).**
-- **Where:** `NotificationSettingsService.effectiveMode` (called per user and repository from `AlertService`), `MatchingRepository.linkAdvisory` (per advisory from `MatchingService`), `MatchingRepository.upsertEol` (per technology from `EolService`).
+- **Where:** `NotificationSettingsService.effectiveMode` (called per user and repository from `AlertService`), `MatchingRepository.linkAdvisory` (per advisory from `MatchingService`), `MatchingRepository.upsertEol` (per component from `EolService`).
 - **Fix:** Batch with `unnest` like `IngestRepository`.
 
 **20. No retry or backoff in `OsvClient`/`EolClient`.**
@@ -377,6 +379,7 @@ Severity: **H** = fix soon, **M** = should fix, **L** = improvement.
 - Stale Go-scanner wording: "scanner binary", "GOOS/GOARCH".
 - "Declared or resolved" versions versus INTERFACE's exact-only rule.
 - In user mode a missing email prints `""`, which fails `format: email`.
+- **Status:** Obsolete (now CycloneDX, `0adb308`). `schema/scan-v1.json` was removed; the backend validates uploads against the official CycloneDX schemas, and INTERFACE.md describes the hook's CycloneDX profile.
 
 ### Low
 

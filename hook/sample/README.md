@@ -126,7 +126,8 @@ reference for that repository; if both fail, the repository is left out of the r
   images, manifests without lockfiles). Not errors: the references miss things too.
 - **Per ecosystem:** reference names, matches and recall per ecosystem.
 - **Files the references parsed that Kasper does not:** reference package locations (Syft
-  `locations`, osv-scanner `source.path`) that no Kasper technology names as its `source`, grouped
+  `locations`, osv-scanner `source.path`) that no Kasper component names in its
+  `evidence.occurrences[].location`, grouped
   by file name, with the number of reference packages Kasper missed from them. This is the list of
   what to support next.
 - **Script runtime:** p50, p95, max, the slowest repositories, errors and timeouts.

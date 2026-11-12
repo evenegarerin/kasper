@@ -121,9 +121,12 @@ these limits with 413.
 | `group` and `name` joined | 400 characters |
 | `version` | 128 characters |
 | remote URL, branch | 512 characters |
-| commit, tool name and version, `kasper:scanner:os` and `kasper:scanner:arch` values | 64 characters |
+| commit, tool name and version | 64 characters |
 | email | 254 characters |
 | body | 5 MB |
+
+The `kasper:scanner:os` and `kasper:scanner:arch` values are not on this list: the server neither
+stores nor checks them.
 
 An ecosystem that isn't listed here (for example Hex, Hackage or CocoaPods) needs an interface update
 first, so the backend knows how to match it.

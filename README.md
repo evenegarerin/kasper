@@ -4,8 +4,8 @@ Kasper watches your repositories for vulnerable and end-of-life technologies.
 
 Developers add a small, hash-pinned snippet to their git `pre-push` hook. On every push it downloads
 the Kasper hook script, a single readable bash file that builds a graph of the pushed commit's
-technologies (packages and runtimes) and sends it to the Kasper backend. The backend stores the graph
-and sends no email for the push itself. Once a day it checks every stored technology for new
+technologies (packages and runtimes) and sends it to the Kasper backend as a CycloneDX BOM. The
+backend stores the graph and sends no email for the push itself. Once a day it checks every stored technology for new
 vulnerabilities (OSV) and end-of-life dates (endoflife.date) and sends each affected user one
 warning email about whatever newly affects them. A dependency that is already vulnerable when it is
 pushed doesn't trigger an email; the dashboard shows the current vulnerable and end-of-life status
@@ -116,12 +116,14 @@ shows (commented out) how they are fetched. Application code never talks to Open
 backend/    Kotlin / Spring Boot API (Gradle)
 frontend/   Vite + React + MUI web app (npm)
 hook/       Pre-push hook script per version (hook/v1/script.sh), release.sh, tests (hook/test/) and e2e test (hook/e2e/)
-schema/     JSON Schema of the scan payload (scan-v1.json) and examples
 ops/backup/ Backup, restore and restore-verification scripts for the database and dist/hook/
 dist/       Release output (git-ignored): dist/hook/<version>/script.sh; dist/e2e-cache/ for the e2e test
 ```
 
-`schema/scan-v1.json` is the contract between the hook script and the backend.
+The hook uploads a CycloneDX 1.6 JSON BOM following the Kasper profile in
+[hook/INTERFACE.md](hook/INTERFACE.md), the contract between the hook script and the backend. The
+backend also accepts CycloneDX BOMs from other tools, see
+[Uploading SBOMs from other tools](#uploading-sboms-from-other-tools).
 
 ## How the hook works
 
@@ -154,15 +156,17 @@ length of a command-line argument.
    scripts, `setup.py`, MSBuild projects, `Package.swift`) are read as text and never run; Dockerfiles, compose files and GitHub Actions workflows are read as
    text too, nothing is built or pulled, and compose `.env` files are never read.
 4. **Graph.** Every technology and dependency edge is appended to a graph as it is found; identical
-   technologies from several files are merged into one node, and a Maven, PyPI, NuGet, npm, Packagist,
-   crates.io, RubyGems, SwiftURL, Pub or GitHub Actions package or a container image found without a version is dropped when the same package is also found with one. A node's id depends only on the
-   technology, so consecutive scans can be compared node by node: the purl for packages
+   technologies from several files are merged into one component, and a Maven, PyPI, NuGet, npm, Packagist,
+   crates.io, RubyGems, SwiftURL, Pub or GitHub Actions package or a container image found without a version is dropped when the same package is also found with one. A component's `bom-ref` depends only on the
+   technology, so consecutive scans can be compared component by component: the purl for packages
    (`pkg:npm/express@4.18.2`), `runtime:<name>@<version>` for runtimes, and
-   `<kind>:<ecosystem>:<name>@<version>` (percent-escaped) when a purl does not identify the node
+   `<kind>:<ecosystem>:<name>@<version>` (percent-escaped) when a purl does not identify the component
    on its own, e.g. an npm name with capitals (`package:npm:JSONStream@1.3.5`), since npm purls are
-   lowercased. Nodes and `dependsOn` lists are sorted by id, so documents diff cleanly.
-5. **Upload.** The graph is POSTed as JSON (`schema/scan-v1.json`) to `$KASPER_URL/api/v1/scans`
-   with `Authorization: Bearer <token>`. The remote URL is sent without any `user:password@` part,
+   lowercased. Direct dependencies are listed under the repository's own dependency entry
+   (`kasper:repository`). Components and `dependsOn` lists are sorted by `bom-ref`, so documents
+   diff cleanly; the exact layout is in [hook/INTERFACE.md](hook/INTERFACE.md).
+5. **Upload.** The graph is POSTed as a CycloneDX 1.6 BOM (`application/vnd.cyclonedx+json`) to
+   `$KASPER_URL/api/v1/scans` with `Authorization: Bearer <token>`. The remote URL is sent without any `user:password@` part,
    and bytes that are not valid UTF-8 are sent as U+FFFD. A scan larger than 5 MB (the server's
    limit) is not sent, and a `413` answer is not an error either: both print a warning and let the
    push go ahead.
@@ -223,11 +227,11 @@ curl -fsSL https://kasper.progeek.de/hook/v1/script.sh | bash -s -- --user-mode 
 ```
 
 It scans `<rev>` (default `HEAD`) of the repository you are in with the same code as the hook and
-prints the JSON document the hook would upload on stdout; a one-line summary and any warnings go to
+prints the CycloneDX BOM the hook would upload on stdout; a one-line summary and any warnings go to
 stderr. User mode never runs curl, does not read stdin and needs no token; in a partial clone
 git fetches missing objects on demand, as it does in the hook. The branch is the current branch when
-`<rev>` is `HEAD` (else `<rev>` as given), the remote URL is `origin`'s without credentials, and a
-missing `origin` or `user.email` shows up as `""`. Exit status: 0 on success, 1 if the commit can't
+`<rev>` is `HEAD` (else `<rev>` as given), the remote URL is `origin`'s without credentials, and
+without an `origin` or `user.email` the `vcs` reference or the `authors` entry is left out. Exit status: 0 on success, 1 if the commit can't
 be scanned, 2 on a usage error. Pipe the output into `python3 -m json.tool` or `jq` to read it.
 
 Adding an ecosystem means adding two functions to the script, `<name>_detect` (prints the file paths
@@ -341,6 +345,65 @@ them at runtime from the public endpoint `GET /api/hook` (no login, `Cache-Contr
   backend logs an error; it never publishes a hash that doesn't match the served file.
 - Without `KASPER_HOOK_SHA256` (development) a missing script only logs a warning at startup, and
   the endpoint answers 503 `{"error":"hook_unavailable",...}` until `just hook-release` has run.
+
+## Uploading SBOMs from other tools
+
+`POST /api/v1/scans` takes any CycloneDX JSON BOM of spec version 1.4, 1.5 or 1.6, not only the
+hook's, so BOMs from syft, cdxgen, Trivy or the CycloneDX Maven and npm plugins can be uploaded
+directly. Send it with `Authorization: Bearer <token>` and the content type
+`application/vnd.cyclonedx+json` or `application/json` (anything else gets `415`). Each spec version
+is validated against its official schema (`format` keywords are not enforced, so `git@host:path`
+URLs are fine); the size limits are the ones in [hook/INTERFACE.md](hook/INTERFACE.md), answered
+with `413`.
+
+Repository, branch and commit are read from the BOM (`metadata.component`'s `vcs` external
+reference, the `metadata.properties` `kasper:git:branch` and `kasper:git:commit`). Other tools usually
+don't write them, so pass what's missing as the query parameters `repository`, `branch` and `commit`; all
+three are required, and a query value that differs from the BOM's is a `400`. An author email
+(`metadata.authors[].email`) is optional; when present it must be a verified email of the token's
+account (`403` otherwise).
+
+syft and cyclonedx-npm default to CycloneDX 1.7 by now, so pin 1.6. `--url-query` (curl 7.87 or newer)
+URL-encodes each value and keeps the BOM as the POST body; the `sed` drops credentials from an
+HTTPS remote URL:
+
+```sh
+repository=$(git remote get-url origin | sed -E 's#^([A-Za-z][A-Za-z0-9+.-]*://)[^/@]*@#\1#')
+
+syft dir:. -o cyclonedx-json@1.6 |
+  curl --fail -H "Authorization: Bearer $KASPER_TOKEN" \
+    -H 'Content-Type: application/vnd.cyclonedx+json' --data-binary @- \
+    --url-query "repository=$repository" \
+    --url-query "branch=$(git branch --show-current)" \
+    --url-query "commit=$(git rev-parse HEAD)" \
+    "$KASPER_URL/api/v1/scans"
+
+npx --yes @cyclonedx/cyclonedx-npm --spec-version 1.6 --package-lock-only |
+  curl --fail -H "Authorization: Bearer $KASPER_TOKEN" \
+    -H 'Content-Type: application/vnd.cyclonedx+json' --data-binary @- \
+    --url-query "repository=$repository" \
+    --url-query "branch=$(git branch --show-current)" \
+    --url-query "commit=$(git rev-parse HEAD)" \
+    "$KASPER_URL/api/v1/scans"
+```
+
+What is matched:
+
+- The ecosystem comes from the purl type: `npm`, `maven` (Maven), `pypi` (PyPI), `golang` (Go),
+  `cargo` (crates.io), `composer` (Packagist), `gem` (RubyGems), `nuget` (NuGet), `swift`
+  (SwiftURL), `pub` (Pub), `githubactions` and `github` (GitHub Actions), `docker` and `oci`
+  (docker); any other purl type is stored under its own name. Components without a purl are
+  runtimes (`platform`), docker images (`container`) or `unknown`.
+- Vulnerabilities are matched only for the OSV ecosystems above; end-of-life dates for runtimes,
+  docker images and known frameworks.
+- A component is direct when the dependency entry of `metadata.component`'s `bom-ref` lists it.
+  Tools that don't write that entry (syft, for example) give no direct dependencies.
+- `evidence.occurrences[0].location` is shown as "Found in".
+- Components of type `file`, `data`, `device`, `device-driver`, `firmware`,
+  `machine-learning-model` and `cryptographic-asset` are skipped.
+
+The account export (`GET /api/me/export`) contains every branch as a CycloneDX 1.6 BOM
+(`bom`), with the repository, branch, last commit and direct dependencies as in the hook profile.
 
 ## Deployment & production mail
 
