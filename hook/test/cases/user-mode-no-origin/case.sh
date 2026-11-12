@@ -1,4 +1,3 @@
-# Without an origin remote the remote URL is printed as "".
 mode="user"
 remote_url="none"
-expect_stdout='"repository":{"remoteUrl":"","branch":"main"'
+expect_stdout='"component":{"type":"application","bom-ref":"kasper:repository","name":"repository"},"properties":[{"name":"kasper:git:branch","value":"main"}'

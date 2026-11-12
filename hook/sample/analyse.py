@@ -233,20 +233,40 @@ def read_status(directory, tool):
     return exit_code, seconds
 
 
+def kasper_ecosystem(component):
+    component_type = component.get("type")
+    if component_type == "container":
+        return "docker"
+    if component_type != "library":
+        return ""
+    try:
+        purl_type = PackageURL.from_string(component.get("purl") or "").type
+    except ValueError:
+        return ""
+    return PURL_ECOSYSTEMS.get(purl_type, purl_type)
+
+
+def kasper_name(component, ecosystem):
+    name, group = component.get("name", ""), component.get("group")
+    if not group:
+        return name
+    return f"{group}:{name}" if ecosystem == "Maven" else f"{group}/{name}"
+
+
 def kasper_packages(document):
     packages = PackageSet()
     runtimes = set()
     sources = set()
-    for technology in document.get("technologies", []):
-        source = relative(technology.get("source", ""))
+    for component in document.get("components", []):
+        occurrences = component.get("evidence", {}).get("occurrences", [])
+        source = relative(occurrences[0].get("location", "") if occurrences else "")
         if source:
             sources.add(source)
-        kind = technology.get("kind")
-        if kind == "runtime":
-            runtimes.add((technology.get("name", ""), technology.get("version", "")))
+        if component.get("type") == "platform":
+            runtimes.add((component.get("name", ""), component.get("version", "")))
             continue
-        ecosystem = "docker" if kind == "container-image" else technology.get("ecosystem", "")
-        packages.add(ecosystem, technology.get("name", ""), technology.get("version", ""), source)
+        ecosystem = kasper_ecosystem(component)
+        packages.add(ecosystem, kasper_name(component, ecosystem), component.get("version", ""), source)
     return packages, runtimes, sources
 
 
@@ -343,7 +363,7 @@ def analyse_repository(directory, repository):
         kasper_status = "timeout"
     elif exit_code != 0:
         kasper_status = "error"
-    elif not isinstance(document, dict) or not isinstance(document.get("technologies"), list):
+    elif not isinstance(document, dict) or not isinstance(document.get("components"), list):
         kasper_status = "invalid-json"
     else:
         kasper_status = "ok"

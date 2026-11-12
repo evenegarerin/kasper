@@ -1,8 +1,10 @@
-{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"dc1df714e614ca60e9f7d296e0bd27d6a0f745a5"},"technologies":[
-{"id":"pkg:pub/async@2.11.0","kind":"package","ecosystem":"Pub","name":"async","version":"2.11.0","purl":"pkg:pub/async@2.11.0","direct":false,"source":"app/pubspec.lock"},
-{"id":"pkg:pub/flutter_lints@3.0.2","kind":"package","ecosystem":"Pub","name":"flutter_lints","version":"3.0.2","purl":"pkg:pub/flutter_lints@3.0.2","direct":true,"source":"app/pubspec.lock"},
-{"id":"pkg:pub/http@1.1.2","kind":"package","ecosystem":"Pub","name":"http","version":"1.1.2","purl":"pkg:pub/http@1.1.2","direct":true,"source":"app/pubspec.lock"},
-{"id":"pkg:pub/legacy_name@0.9.0-dev.1%2B2","kind":"package","ecosystem":"Pub","name":"legacy_name","version":"0.9.0-dev.1+2","purl":"pkg:pub/legacy_name@0.9.0-dev.1%2B2","direct":true,"source":"app/pubspec.lock"},
-{"id":"pkg:pub/meta@1.11.0","kind":"package","ecosystem":"Pub","name":"meta","version":"1.11.0","purl":"pkg:pub/meta@1.11.0","direct":false,"source":"app/pubspec.lock"},
-{"id":"pkg:pub/old_format@4.0.0","kind":"package","ecosystem":"Pub","name":"old_format","version":"4.0.0","purl":"pkg:pub/old_format@4.0.0","source":"app/pubspec.lock"}
+{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,"metadata":{"tools":{"components":[{"type":"application","name":"kasper-hook","version":"v1"}]},"authors":[{"email":"dev@example.com"}],"component":{"type":"application","bom-ref":"kasper:repository","name":"shop","externalReferences":[{"type":"vcs","url":"git@github.com:acme/shop.git"}]},"properties":[{"name":"kasper:git:branch","value":"main"},{"name":"kasper:git:commit","value":"dc1df714e614ca60e9f7d296e0bd27d6a0f745a5"},{"name":"kasper:scanner:os","value":"linux"},{"name":"kasper:scanner:arch","value":"amd64"}]},"components":[
+{"bom-ref":"pkg:pub/async@2.11.0","type":"library","name":"async","version":"2.11.0","purl":"pkg:pub/async@2.11.0","evidence":{"occurrences":[{"location":"app/pubspec.lock"}]}},
+{"bom-ref":"pkg:pub/flutter_lints@3.0.2","type":"library","name":"flutter_lints","version":"3.0.2","purl":"pkg:pub/flutter_lints@3.0.2","evidence":{"occurrences":[{"location":"app/pubspec.lock"}]}},
+{"bom-ref":"pkg:pub/http@1.1.2","type":"library","name":"http","version":"1.1.2","purl":"pkg:pub/http@1.1.2","evidence":{"occurrences":[{"location":"app/pubspec.lock"}]}},
+{"bom-ref":"pkg:pub/legacy_name@0.9.0-dev.1%2B2","type":"library","name":"legacy_name","version":"0.9.0-dev.1+2","purl":"pkg:pub/legacy_name@0.9.0-dev.1%2B2","evidence":{"occurrences":[{"location":"app/pubspec.lock"}]}},
+{"bom-ref":"pkg:pub/meta@1.11.0","type":"library","name":"meta","version":"1.11.0","purl":"pkg:pub/meta@1.11.0","evidence":{"occurrences":[{"location":"app/pubspec.lock"}]}},
+{"bom-ref":"pkg:pub/old_format@4.0.0","type":"library","name":"old_format","version":"4.0.0","purl":"pkg:pub/old_format@4.0.0","evidence":{"occurrences":[{"location":"app/pubspec.lock"}]}}
+],"dependencies":[
+{"ref":"kasper:repository","dependsOn":["pkg:pub/flutter_lints@3.0.2","pkg:pub/http@1.1.2","pkg:pub/legacy_name@0.9.0-dev.1%2B2"]}
 ]}

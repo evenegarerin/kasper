@@ -1,6 +1,8 @@
-{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"98a2e27ce9f657ab04c29ff02b9423bf1ac244cf"},"technologies":[
-{"id":"pkg:pypi/kept-fixtures@1.0.0","kind":"package","ecosystem":"PyPI","name":"kept-fixtures","version":"1.0.0","purl":"pkg:pypi/kept-fixtures@1.0.0","direct":true,"source":"fixtures/requirements.txt"},
-{"id":"pkg:pypi/kept-root@1.0.0","kind":"package","ecosystem":"PyPI","name":"kept-root","version":"1.0.0","purl":"pkg:pypi/kept-root@1.0.0","direct":true,"source":"requirements.txt"},
-{"id":"pkg:pypi/kept-spec@1.0.0","kind":"package","ecosystem":"PyPI","name":"kept-spec","version":"1.0.0","purl":"pkg:pypi/kept-spec@1.0.0","direct":true,"source":"spec/requirements.txt"},
-{"id":"pkg:pypi/kept-tests@1.0.0","kind":"package","ecosystem":"PyPI","name":"kept-tests","version":"1.0.0","purl":"pkg:pypi/kept-tests@1.0.0","direct":true,"source":"src/tests/requirements.txt"}
+{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,"metadata":{"tools":{"components":[{"type":"application","name":"kasper-hook","version":"v1"}]},"authors":[{"email":"dev@example.com"}],"component":{"type":"application","bom-ref":"kasper:repository","name":"shop","externalReferences":[{"type":"vcs","url":"git@github.com:acme/shop.git"}]},"properties":[{"name":"kasper:git:branch","value":"main"},{"name":"kasper:git:commit","value":"98a2e27ce9f657ab04c29ff02b9423bf1ac244cf"},{"name":"kasper:scanner:os","value":"linux"},{"name":"kasper:scanner:arch","value":"amd64"}]},"components":[
+{"bom-ref":"pkg:pypi/kept-fixtures@1.0.0","type":"library","name":"kept-fixtures","version":"1.0.0","purl":"pkg:pypi/kept-fixtures@1.0.0","evidence":{"occurrences":[{"location":"fixtures/requirements.txt"}]}},
+{"bom-ref":"pkg:pypi/kept-root@1.0.0","type":"library","name":"kept-root","version":"1.0.0","purl":"pkg:pypi/kept-root@1.0.0","evidence":{"occurrences":[{"location":"requirements.txt"}]}},
+{"bom-ref":"pkg:pypi/kept-spec@1.0.0","type":"library","name":"kept-spec","version":"1.0.0","purl":"pkg:pypi/kept-spec@1.0.0","evidence":{"occurrences":[{"location":"spec/requirements.txt"}]}},
+{"bom-ref":"pkg:pypi/kept-tests@1.0.0","type":"library","name":"kept-tests","version":"1.0.0","purl":"pkg:pypi/kept-tests@1.0.0","evidence":{"occurrences":[{"location":"src/tests/requirements.txt"}]}}
+],"dependencies":[
+{"ref":"kasper:repository","dependsOn":["pkg:pypi/kept-fixtures@1.0.0","pkg:pypi/kept-root@1.0.0","pkg:pypi/kept-spec@1.0.0","pkg:pypi/kept-tests@1.0.0"]}
 ]}

@@ -7,4 +7,4 @@ after_commit() {
   printf 'module example.com/later\n\ngo 1.22\n' >go.mod
   commit_all_fixed . "later commit"
 }
-expect_stdout='"branch":"v1.0"'
+expect_stdout='{"name":"kasper:git:branch","value":"v1.0"}'

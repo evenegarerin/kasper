@@ -441,7 +441,7 @@ compare_records() { # <expected> <actual>
       for (key in actual) {
         if (!(key in expected)) { note_extra(key); continue }
         split(key, f, OFS)
-        if (actual[key] != expected[key])
+        if ((actual[key] == "true") != (expected[key] == "true"))
           print "direct", f[2], id(f[3], f[4]), "expected=" expected[key] " got=" actual[key], "sources " expected_sources[key]
         if (index("," expected_sources[key] ",", "," actual_source[key] ",") == 0)
           print "source", f[2], id(f[3], f[4]), "got=" actual_source[key], "expected one of " expected_sources[key]

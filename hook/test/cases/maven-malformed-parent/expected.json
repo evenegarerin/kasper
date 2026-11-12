@@ -1,6 +1,8 @@
-{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"a757000affa6c366de5254fb37665a9db16bd17c"},"technologies":[
-{"id":"pkg:maven/com.acme/sibling-client@1.0.0","kind":"package","ecosystem":"Maven","name":"com.acme:sibling-client","version":"1.0.0","purl":"pkg:maven/com.acme/sibling-client@1.0.0","direct":true,"source":"module/pom.xml"},
-{"id":"pkg:maven/org.lib/lib","kind":"package","ecosystem":"Maven","name":"org.lib:lib","purl":"pkg:maven/org.lib/lib","direct":true,"source":"module/pom.xml"},
-{"id":"pkg:maven/org.lib/pinned@3.1.0","kind":"package","ecosystem":"Maven","name":"org.lib:pinned","version":"3.1.0","purl":"pkg:maven/org.lib/pinned@3.1.0","direct":true,"source":"module/pom.xml"},
-{"id":"pkg:maven/org.other/tool@0.9","kind":"package","ecosystem":"Maven","name":"org.other:tool","version":"0.9","purl":"pkg:maven/org.other/tool@0.9","direct":true,"source":"standalone/pom.xml"}
+{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,"metadata":{"tools":{"components":[{"type":"application","name":"kasper-hook","version":"v1"}]},"authors":[{"email":"dev@example.com"}],"component":{"type":"application","bom-ref":"kasper:repository","name":"shop","externalReferences":[{"type":"vcs","url":"git@github.com:acme/shop.git"}]},"properties":[{"name":"kasper:git:branch","value":"main"},{"name":"kasper:git:commit","value":"a757000affa6c366de5254fb37665a9db16bd17c"},{"name":"kasper:scanner:os","value":"linux"},{"name":"kasper:scanner:arch","value":"amd64"}]},"components":[
+{"bom-ref":"pkg:maven/com.acme/sibling-client@1.0.0","type":"library","group":"com.acme","name":"sibling-client","version":"1.0.0","purl":"pkg:maven/com.acme/sibling-client@1.0.0","evidence":{"occurrences":[{"location":"module/pom.xml"}]}},
+{"bom-ref":"pkg:maven/org.lib/lib","type":"library","group":"org.lib","name":"lib","purl":"pkg:maven/org.lib/lib","evidence":{"occurrences":[{"location":"module/pom.xml"}]}},
+{"bom-ref":"pkg:maven/org.lib/pinned@3.1.0","type":"library","group":"org.lib","name":"pinned","version":"3.1.0","purl":"pkg:maven/org.lib/pinned@3.1.0","evidence":{"occurrences":[{"location":"module/pom.xml"}]}},
+{"bom-ref":"pkg:maven/org.other/tool@0.9","type":"library","group":"org.other","name":"tool","version":"0.9","purl":"pkg:maven/org.other/tool@0.9","evidence":{"occurrences":[{"location":"standalone/pom.xml"}]}}
+],"dependencies":[
+{"ref":"kasper:repository","dependsOn":["pkg:maven/com.acme/sibling-client@1.0.0","pkg:maven/org.lib/lib","pkg:maven/org.lib/pinned@3.1.0","pkg:maven/org.other/tool@0.9"]}
 ]}

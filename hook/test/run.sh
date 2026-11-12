@@ -259,8 +259,8 @@ check_blob_reads() {
   fi
 }
 
-technology_lines_without_depends_on() {
-  sed -n -e '/^{"id":/{' -e 's/,"dependsOn":\[[^]]*\]//' -e 's/,$//' -e p -e '}' "$1"
+component_lines() {
+  sed -n -e '/^{"bom-ref":/{' -e 's/,$//' -e p -e '}' "$1"
 }
 
 check_ids_kept_in_rev() {
@@ -269,8 +269,8 @@ check_ids_kept_in_rev() {
   mkdir -p "$capture"
   run_user_mode "$case_work" "$case_work/$run_dir" "$capture" "$case_work/compare" "$compare_with_rev" || status=$?
   [ "$status" -eq 0 ] || case_failed "user mode scan of $compare_with_rev exited $status"
-  technology_lines_without_depends_on "$case_work/user.stdout" >"$case_work/technologies.first"
-  technology_lines_without_depends_on "$case_work/compare.stdout" >"$case_work/technologies.compared"
+  component_lines "$case_work/user.stdout" >"$case_work/technologies.first"
+  component_lines "$case_work/compare.stdout" >"$case_work/technologies.compared"
   while IFS= read -r line; do
     grep -qxF -- "$line" "$case_work/technologies.compared" ||
       case_failed "technology changed or missing in $compare_with_rev: $line"
@@ -396,16 +396,16 @@ run_case() {
       case_failed "upload $index has no Authorization: Bearer header"
     [ "$(sed -n '1p' "$capture/args.$index")" = "--disable" ] ||
       case_failed "upload $index: curl's first argument is not --disable"
-    grep -qxF "Content-Type: application/json" "$capture/headers.$index" ||
-      case_failed "upload $index has no Content-Type: application/json header"
+    grep -qxF "Content-Type: application/vnd.cyclonedx+json" "$capture/headers.$index" ||
+      case_failed "upload $index has no Content-Type: application/vnd.cyclonedx+json header"
     if grep -qF -- "$fake_token" "$capture/args.$index"; then
       case_failed "upload $index passed the token as a command line argument"
     fi
     if [ "$update" -eq 1 ] && [ "$index" -eq 1 ] && [ "$status" -eq 0 ]; then
-      sed "s|\"branch\":\"$branch\"|\"branch\":\"main\"|" "$capture/body.$index" >"$case_dir/expected.json"
+      sed "s|{\"name\":\"kasper:git:branch\",\"value\":\"$branch\"}|{\"name\":\"kasper:git:branch\",\"value\":\"main\"}|" "$capture/body.$index" >"$case_dir/expected.json"
     fi
     if [ -f "$case_dir/expected.json" ]; then
-      sed "s|\"branch\":\"main\"|\"branch\":\"$branch\"|" "$case_dir/expected.json" >"$case_work/expected.$index"
+      sed "s|{\"name\":\"kasper:git:branch\",\"value\":\"main\"}|{\"name\":\"kasper:git:branch\",\"value\":\"$branch\"}|" "$case_dir/expected.json" >"$case_work/expected.$index"
       if ! cmp -s "$case_work/expected.$index" "$capture/body.$index"; then
         case_failed "upload $index body differs from expected.json (branch $branch):"
         diff "$case_work/expected.$index" "$capture/body.$index" | sed 's/^/    /' || true
@@ -463,10 +463,10 @@ run_user_mode_case() {
   fi
   expected="$case_dir/expected-stdout.json"
   if [ "$update" -eq 1 ] && [ "$status" -eq 0 ] && [ -f "$expected" ]; then
-    sed "s|\"commit\":\"$commit\"|\"commit\":\"@commit\"|" "$case_work/user.stdout" >"$expected"
+    sed "s|{\"name\":\"kasper:git:commit\",\"value\":\"$commit\"}|{\"name\":\"kasper:git:commit\",\"value\":\"@commit\"}|" "$case_work/user.stdout" >"$expected"
   fi
   if [ -f "$expected" ]; then
-    sed "s|\"commit\":\"@commit\"|\"commit\":\"$commit\"|" "$expected" >"$case_work/expected-stdout"
+    sed "s|{\"name\":\"kasper:git:commit\",\"value\":\"@commit\"}|{\"name\":\"kasper:git:commit\",\"value\":\"$commit\"}|" "$expected" >"$case_work/expected-stdout"
     if ! cmp -s "$case_work/expected-stdout" "$case_work/user.stdout"; then
       case_failed "stdout differs from expected-stdout.json:"
       diff "$case_work/expected-stdout" "$case_work/user.stdout" | sed 's/^/    /' || true

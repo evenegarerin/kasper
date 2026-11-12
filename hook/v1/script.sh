@@ -251,11 +251,16 @@
 #              removed); aliases such as lts/*, stable or system and ranges
 #              are not reported, nor are later versions on a line
 #
-# What it sends: one JSON document per pushed branch (schema scan-v1: remote
-# URL without any user:password@ part, branch, commit, author email and the
-# technology graph; a node's id is its purl, runtime:<name>@<version>, or
+# What it sends: one CycloneDX 1.6 JSON BOM per pushed branch (the Kasper
+# profile in hook/INTERFACE.md): the repository as metadata.component with the
+# remote URL without any user:password@ part, branch and commit as properties,
+# the author email, and the technology graph as components (packages as
+# library, container images as container, runtimes as platform) with
+# dependencies, whose first entry lists the direct components; a component's
+# bom-ref is its purl, runtime:<name>@<version>, or
 # <kind>:<ecosystem>:<name>@<version> when a purl does not identify it, and
-# nodes are sorted by id), POSTed to
+# components are sorted by bom-ref. It is POSTed as
+# application/vnd.cyclonedx+json to
 #     $KASPER_URL/api/v1/scans
 # with the token as a Bearer credential. Nothing else leaves the machine.
 # A scan larger than the server's 5 MB limit is not sent; that only prints a
@@ -282,14 +287,15 @@
 # on demand, exactly as in the hook). The branch is the current branch when
 # <rev> is HEAD and HEAD is attached, else <rev> as given; the remote URL is
 # the `origin` remote without credentials; a missing origin or user.email is
-# printed as "". Exit status: 0 on success, 1 when the commit cannot be
-# scanned, 2 on a usage error.
+# left out of the document. Exit status: 0 on success, 1 when the commit
+# cannot be scanned, 2 on a usage error.
 set +x
 set -eu
 set -o pipefail
 export LC_ALL=C
 
-readonly HOOK_SCANNER_VERSION="hook-v1"
+readonly HOOK_TOOL_NAME="kasper-hook"
+readonly HOOK_TOOL_VERSION="v1"
 readonly HOOK_USER_AGENT="kasper-hook/v1"
 readonly DEFAULT_KASPER_URL="https://kasper.progeek.de"
 readonly MAX_MANIFEST_BYTES=20971520
@@ -8259,12 +8265,19 @@ payload_json_program() {
     cat <<'AWK'
 BEGIN {
     FS = "\t"
-    printf "{\"schemaVersion\":1,\"scanner\":{\"version\":%s", json_string(ENVIRON["KASPER_PAYLOAD_SCANNER_VERSION"])
-    if (ENVIRON["KASPER_PAYLOAD_OS"] != "") printf ",\"os\":%s", json_string(ENVIRON["KASPER_PAYLOAD_OS"])
-    if (ENVIRON["KASPER_PAYLOAD_ARCH"] != "") printf ",\"arch\":%s", json_string(ENVIRON["KASPER_PAYLOAD_ARCH"])
-    printf "},\"author\":{\"email\":%s}", json_string(ENVIRON["KASPER_PAYLOAD_EMAIL"])
-    printf ",\"repository\":{\"remoteUrl\":%s,\"branch\":%s,\"commit\":%s}", json_string(ENVIRON["KASPER_PAYLOAD_REMOTE_URL"]), json_string(ENVIRON["KASPER_PAYLOAD_BRANCH"]), json_string(ENVIRON["KASPER_PAYLOAD_COMMIT"])
-    printf ",\"technologies\":["
+    ROOT_REF = "kasper:repository"
+    remote_url = ENVIRON["KASPER_PAYLOAD_REMOTE_URL"]
+    printf "{\"bomFormat\":\"CycloneDX\",\"specVersion\":\"1.6\",\"version\":1,\"metadata\":{"
+    printf "\"tools\":{\"components\":[{\"type\":\"application\",\"name\":%s,\"version\":%s}]}", json_string(ENVIRON["KASPER_PAYLOAD_TOOL_NAME"]), json_string(ENVIRON["KASPER_PAYLOAD_TOOL_VERSION"])
+    if (ENVIRON["KASPER_PAYLOAD_EMAIL"] != "") printf ",\"authors\":[{\"email\":%s}]", json_string(ENVIRON["KASPER_PAYLOAD_EMAIL"])
+    printf ",\"component\":{\"type\":\"application\",\"bom-ref\":%s,\"name\":%s", json_string(ROOT_REF), json_string(repository_name(remote_url))
+    if (remote_url != "") printf ",\"externalReferences\":[{\"type\":\"vcs\",\"url\":%s}]", json_string(remote_url)
+    printf "},\"properties\":["
+    print_property("kasper:git:branch", ENVIRON["KASPER_PAYLOAD_BRANCH"], "")
+    print_property("kasper:git:commit", ENVIRON["KASPER_PAYLOAD_COMMIT"], ",")
+    if (ENVIRON["KASPER_PAYLOAD_OS"] != "") print_property("kasper:scanner:os", ENVIRON["KASPER_PAYLOAD_OS"], ",")
+    if (ENVIRON["KASPER_PAYLOAD_ARCH"] != "") print_property("kasper:scanner:arch", ENVIRON["KASPER_PAYLOAD_ARCH"], ",")
+    printf "]},\"components\":["
 }
 FILENAME == ARGV[1] {
     if ($1 in depends_on) depends_on[$1] = depends_on[$1] ","
@@ -8272,16 +8285,56 @@ FILENAME == ARGV[1] {
     next
 }
 {
-    printf "%s\n{\"id\":%s,\"kind\":%s,\"ecosystem\":%s,\"name\":%s", (technology_count++ ? "," : ""), json_string($1), json_string($2), json_string($3), json_string($4)
+    split_group_and_name($3, $4)
+    printf "%s\n{\"bom-ref\":%s,\"type\":%s", (component_count++ ? "," : ""), json_string($1), json_string(component_type($2))
+    if (component_group != "") printf ",\"group\":%s", json_string(component_group)
+    printf ",\"name\":%s", json_string(component_name)
     if ($5 != "") printf ",\"version\":%s", json_string($5)
     if ($6 != "") printf ",\"purl\":%s", json_string($6)
-    if ($7 != "") printf ",\"direct\":%s", $7
-    if ($8 != "") printf ",\"source\":%s", json_string($8)
-    if ($1 in depends_on) printf ",\"dependsOn\":[%s]", depends_on[$1]
+    if ($8 != "") printf ",\"evidence\":{\"occurrences\":[{\"location\":%s}]}", json_string($8)
     printf "}"
+    if ($7 == "true" && $1 != last_direct_ref) {
+        if (direct_refs != "") direct_refs = direct_refs ","
+        direct_refs = direct_refs json_string($1)
+        last_direct_ref = $1
+    }
+    if ($1 in depends_on) {
+        parent_count++
+        parent_ref[parent_count] = $1
+    }
 }
 END {
-    printf "%s]}\n", (technology_count ? "\n" : "")
+    printf "%s],\"dependencies\":[\n{\"ref\":%s,\"dependsOn\":[%s]}", (component_count ? "\n" : ""), json_string(ROOT_REF), direct_refs
+    for (position = 1; position <= parent_count; position++) {
+        printf ",\n{\"ref\":%s,\"dependsOn\":[%s]}", json_string(parent_ref[position]), depends_on[parent_ref[position]]
+    }
+    printf "\n]}\n"
+}
+function print_property(name, value, separator) {
+    printf "%s{\"name\":%s,\"value\":%s}", separator, json_string(name), json_string(value)
+}
+function repository_name(url,   name) {
+    name = url
+    sub(/\/+$/, "", name)
+    if (index(name, "/")) sub(/.*\//, "", name)
+    else sub(/.*:/, "", name)
+    sub(/\.git$/, "", name)
+    return name == "" ? "repository" : name
+}
+function component_type(kind) {
+    if (kind == "container-image") return "container"
+    if (kind == "runtime") return "platform"
+    return "library"
+}
+function split_group_and_name(ecosystem, full_name,   separator_position) {
+    component_group = ""
+    component_name = full_name
+    separator_position = 0
+    if (ecosystem == "Maven") separator_position = index(full_name, ":")
+    else if (ecosystem ~ /^(npm|Go|Packagist|SwiftURL|GitHub Actions)$/ && match(full_name, /\/[^\/]*$/)) separator_position = RSTART
+    if (separator_position <= 1 || separator_position >= length(full_name)) return
+    component_group = substr(full_name, 1, separator_position - 1)
+    component_name = substr(full_name, separator_position + 1)
 }
 AWK
 }
@@ -8295,7 +8348,8 @@ write_payload() {
 $(graph_merge_program)" "$graph"
     sort -t "$TAB" -k1,1 "$WORK_DIR/nodes.unsorted" >"$WORK_DIR/nodes"
     sort -t "$TAB" -k1,1 -k2,2 -u "$WORK_DIR/edges" >"$WORK_DIR/edges.sorted"
-    KASPER_PAYLOAD_SCANNER_VERSION="$HOOK_SCANNER_VERSION" \
+    KASPER_PAYLOAD_TOOL_NAME="$HOOK_TOOL_NAME" \
+        KASPER_PAYLOAD_TOOL_VERSION="$HOOK_TOOL_VERSION" \
         KASPER_PAYLOAD_OS="$SCANNER_OS" \
         KASPER_PAYLOAD_ARCH="$SCANNER_ARCH" \
         KASPER_PAYLOAD_EMAIL="$AUTHOR_EMAIL" \
@@ -8328,7 +8382,7 @@ upload_payload() {
         warn "the scan of branch $branch is too large ($payload_size bytes, the server accepts at most $MAX_PAYLOAD_BYTES) and was not sent"
         return 0
     fi
-    printf 'Authorization: Bearer %s\nContent-Type: application/json\n' "$KASPER_TOKEN_VALUE" >"$WORK_DIR/headers"
+    printf 'Authorization: Bearer %s\nContent-Type: application/vnd.cyclonedx+json\n' "$KASPER_TOKEN_VALUE" >"$WORK_DIR/headers"
     http_status=$(curl --disable --silent --show-error \
         --max-time "$UPLOAD_TIMEOUT_SECONDS" \
         --header "@$WORK_DIR/headers" \

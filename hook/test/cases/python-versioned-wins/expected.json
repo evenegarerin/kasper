@@ -1,5 +1,7 @@
-{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"be9459c0b6f65d405675eade461bf8b4f3501fdf"},"technologies":[
-{"id":"pkg:pypi/requests@2.31.0","kind":"package","ecosystem":"PyPI","name":"requests","version":"2.31.0","purl":"pkg:pypi/requests@2.31.0","direct":true,"source":"requirements.txt"},
-{"id":"pkg:pypi/requests@2.32.0","kind":"package","ecosystem":"PyPI","name":"requests","version":"2.32.0","purl":"pkg:pypi/requests@2.32.0","direct":true,"source":"svc/poetry.lock"},
-{"id":"pkg:pypi/rich","kind":"package","ecosystem":"PyPI","name":"rich","purl":"pkg:pypi/rich","direct":true,"source":"pyproject.toml"}
+{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,"metadata":{"tools":{"components":[{"type":"application","name":"kasper-hook","version":"v1"}]},"authors":[{"email":"dev@example.com"}],"component":{"type":"application","bom-ref":"kasper:repository","name":"shop","externalReferences":[{"type":"vcs","url":"git@github.com:acme/shop.git"}]},"properties":[{"name":"kasper:git:branch","value":"main"},{"name":"kasper:git:commit","value":"be9459c0b6f65d405675eade461bf8b4f3501fdf"},{"name":"kasper:scanner:os","value":"linux"},{"name":"kasper:scanner:arch","value":"amd64"}]},"components":[
+{"bom-ref":"pkg:pypi/requests@2.31.0","type":"library","name":"requests","version":"2.31.0","purl":"pkg:pypi/requests@2.31.0","evidence":{"occurrences":[{"location":"requirements.txt"}]}},
+{"bom-ref":"pkg:pypi/requests@2.32.0","type":"library","name":"requests","version":"2.32.0","purl":"pkg:pypi/requests@2.32.0","evidence":{"occurrences":[{"location":"svc/poetry.lock"}]}},
+{"bom-ref":"pkg:pypi/rich","type":"library","name":"rich","purl":"pkg:pypi/rich","evidence":{"occurrences":[{"location":"pyproject.toml"}]}}
+],"dependencies":[
+{"ref":"kasper:repository","dependsOn":["pkg:pypi/requests@2.31.0","pkg:pypi/requests@2.32.0","pkg:pypi/rich"]}
 ]}

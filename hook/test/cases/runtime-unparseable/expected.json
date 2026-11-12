@@ -1,3 +1,5 @@
-{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"56b69cc87f89a6184ff05dbbc5b3e42364f8e9e7"},"technologies":[
-{"id":"runtime:nodejs@20.11.1","kind":"runtime","ecosystem":"runtime","name":"nodejs","version":"20.11.1","source":"ok/.nvmrc"}
+{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,"metadata":{"tools":{"components":[{"type":"application","name":"kasper-hook","version":"v1"}]},"authors":[{"email":"dev@example.com"}],"component":{"type":"application","bom-ref":"kasper:repository","name":"shop","externalReferences":[{"type":"vcs","url":"git@github.com:acme/shop.git"}]},"properties":[{"name":"kasper:git:branch","value":"main"},{"name":"kasper:git:commit","value":"56b69cc87f89a6184ff05dbbc5b3e42364f8e9e7"},{"name":"kasper:scanner:os","value":"linux"},{"name":"kasper:scanner:arch","value":"amd64"}]},"components":[
+{"bom-ref":"runtime:nodejs@20.11.1","type":"platform","name":"nodejs","version":"20.11.1","evidence":{"occurrences":[{"location":"ok/.nvmrc"}]}}
+],"dependencies":[
+{"ref":"kasper:repository","dependsOn":[]}
 ]}

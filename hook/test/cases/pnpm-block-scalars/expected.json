@@ -1,6 +1,10 @@
-{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"35831a4f91588bd16aef12713ffad6073e4220c0"},"technologies":[
-{"id":"pkg:npm/folded@2.0.0","kind":"package","ecosystem":"npm","name":"folded","version":"2.0.0","purl":"pkg:npm/folded@2.0.0","direct":true,"source":"pnpm-lock.yaml","dependsOn":["pkg:npm/leaf@0.1.0"]},
-{"id":"pkg:npm/kept@3.1.0","kind":"package","ecosystem":"npm","name":"kept","version":"3.1.0","purl":"pkg:npm/kept@3.1.0","direct":true,"source":"pnpm-lock.yaml"},
-{"id":"pkg:npm/leaf@0.1.0","kind":"package","ecosystem":"npm","name":"leaf","version":"0.1.0","purl":"pkg:npm/leaf@0.1.0","direct":false,"source":"pnpm-lock.yaml"},
-{"id":"pkg:npm/old-lib@1.2.0","kind":"package","ecosystem":"npm","name":"old-lib","version":"1.2.0","purl":"pkg:npm/old-lib@1.2.0","direct":true,"source":"pnpm-lock.yaml","dependsOn":["pkg:npm/leaf@0.1.0"]}
+{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,"metadata":{"tools":{"components":[{"type":"application","name":"kasper-hook","version":"v1"}]},"authors":[{"email":"dev@example.com"}],"component":{"type":"application","bom-ref":"kasper:repository","name":"shop","externalReferences":[{"type":"vcs","url":"git@github.com:acme/shop.git"}]},"properties":[{"name":"kasper:git:branch","value":"main"},{"name":"kasper:git:commit","value":"35831a4f91588bd16aef12713ffad6073e4220c0"},{"name":"kasper:scanner:os","value":"linux"},{"name":"kasper:scanner:arch","value":"amd64"}]},"components":[
+{"bom-ref":"pkg:npm/folded@2.0.0","type":"library","name":"folded","version":"2.0.0","purl":"pkg:npm/folded@2.0.0","evidence":{"occurrences":[{"location":"pnpm-lock.yaml"}]}},
+{"bom-ref":"pkg:npm/kept@3.1.0","type":"library","name":"kept","version":"3.1.0","purl":"pkg:npm/kept@3.1.0","evidence":{"occurrences":[{"location":"pnpm-lock.yaml"}]}},
+{"bom-ref":"pkg:npm/leaf@0.1.0","type":"library","name":"leaf","version":"0.1.0","purl":"pkg:npm/leaf@0.1.0","evidence":{"occurrences":[{"location":"pnpm-lock.yaml"}]}},
+{"bom-ref":"pkg:npm/old-lib@1.2.0","type":"library","name":"old-lib","version":"1.2.0","purl":"pkg:npm/old-lib@1.2.0","evidence":{"occurrences":[{"location":"pnpm-lock.yaml"}]}}
+],"dependencies":[
+{"ref":"kasper:repository","dependsOn":["pkg:npm/folded@2.0.0","pkg:npm/kept@3.1.0","pkg:npm/old-lib@1.2.0"]},
+{"ref":"pkg:npm/folded@2.0.0","dependsOn":["pkg:npm/leaf@0.1.0"]},
+{"ref":"pkg:npm/old-lib@1.2.0","dependsOn":["pkg:npm/leaf@0.1.0"]}
 ]}

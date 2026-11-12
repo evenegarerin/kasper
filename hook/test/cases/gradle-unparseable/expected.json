@@ -1,3 +1,5 @@
-{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"38b05d58fcbd7af16a26c5983aa9a0b5e23fa03d"},"technologies":[
-{"id":"pkg:maven/org.slf4j/slf4j-api@2.0.13","kind":"package","ecosystem":"Maven","name":"org.slf4j:slf4j-api","version":"2.0.13","purl":"pkg:maven/org.slf4j/slf4j-api@2.0.13","direct":true,"source":"good/build.gradle"}
+{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,"metadata":{"tools":{"components":[{"type":"application","name":"kasper-hook","version":"v1"}]},"authors":[{"email":"dev@example.com"}],"component":{"type":"application","bom-ref":"kasper:repository","name":"shop","externalReferences":[{"type":"vcs","url":"git@github.com:acme/shop.git"}]},"properties":[{"name":"kasper:git:branch","value":"main"},{"name":"kasper:git:commit","value":"38b05d58fcbd7af16a26c5983aa9a0b5e23fa03d"},{"name":"kasper:scanner:os","value":"linux"},{"name":"kasper:scanner:arch","value":"amd64"}]},"components":[
+{"bom-ref":"pkg:maven/org.slf4j/slf4j-api@2.0.13","type":"library","group":"org.slf4j","name":"slf4j-api","version":"2.0.13","purl":"pkg:maven/org.slf4j/slf4j-api@2.0.13","evidence":{"occurrences":[{"location":"good/build.gradle"}]}}
+],"dependencies":[
+{"ref":"kasper:repository","dependsOn":["pkg:maven/org.slf4j/slf4j-api@2.0.13"]}
 ]}

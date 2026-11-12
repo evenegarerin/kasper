@@ -1,4 +1,6 @@
-{"schemaVersion":1,"scanner":{"version":"hook-v1","os":"linux","arch":"amd64"},"author":{"email":"dev@example.com"},"repository":{"remoteUrl":"git@github.com:acme/shop.git","branch":"main","commit":"762b09b6d78bb26d4ec09c8c845750ac0b27f619"},"technologies":[
-{"id":"pkg:golang/golang.org/x/net@v0.23.0","kind":"package","ecosystem":"Go","name":"golang.org/x/net","version":"v0.23.0","purl":"pkg:golang/golang.org/x/net@v0.23.0","direct":true,"source":"go.mod"},
-{"id":"runtime:go@1.23.4","kind":"runtime","ecosystem":"runtime","name":"go","version":"1.23.4","source":"go.mod"}
+{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,"metadata":{"tools":{"components":[{"type":"application","name":"kasper-hook","version":"v1"}]},"authors":[{"email":"dev@example.com"}],"component":{"type":"application","bom-ref":"kasper:repository","name":"shop","externalReferences":[{"type":"vcs","url":"git@github.com:acme/shop.git"}]},"properties":[{"name":"kasper:git:branch","value":"main"},{"name":"kasper:git:commit","value":"762b09b6d78bb26d4ec09c8c845750ac0b27f619"},{"name":"kasper:scanner:os","value":"linux"},{"name":"kasper:scanner:arch","value":"amd64"}]},"components":[
+{"bom-ref":"pkg:golang/golang.org/x/net@v0.23.0","type":"library","group":"golang.org/x","name":"net","version":"v0.23.0","purl":"pkg:golang/golang.org/x/net@v0.23.0","evidence":{"occurrences":[{"location":"go.mod"}]}},
+{"bom-ref":"runtime:go@1.23.4","type":"platform","name":"go","version":"1.23.4","evidence":{"occurrences":[{"location":"go.mod"}]}}
+],"dependencies":[
+{"ref":"kasper:repository","dependsOn":["pkg:golang/golang.org/x/net@v0.23.0"]}
 ]}

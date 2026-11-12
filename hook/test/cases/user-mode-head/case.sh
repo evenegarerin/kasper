@@ -5,4 +5,4 @@ token="none"
 remote_url="https://deploy:not-a-real-secret@github.com/acme/shop.git"
 run_dir="repo/services/api"
 expect_stderr="kasper: user mode: scanned "
-expect_stdout='"repository":{"remoteUrl":"https://github.com/acme/shop.git","branch":"main","commit":"'
+expect_stdout='"externalReferences":[{"type":"vcs","url":"https://github.com/acme/shop.git"}]},"properties":[{"name":"kasper:git:branch","value":"main"},{"name":"kasper:git:commit","value":"'
