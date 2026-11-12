@@ -22,7 +22,7 @@ class LargeIdListIntegrationTest : TechnologyGraphTest() {
     private fun idsAround(realId: Long): List<Long> = (1L..overBindLimit).map { -it } + realId
 
     private fun eolRows(technologyId: Long): Int =
-        jdbc.sql("SELECT count(*) FROM technology_eol WHERE technology_id = :t")
+        jdbc.sql("SELECT count(*) FROM component_eol WHERE component_id = :t")
             .param("t", technologyId).query(Int::class.javaObjectType).single()
 
     @Test
@@ -30,7 +30,7 @@ class LargeIdListIntegrationTest : TechnologyGraphTest() {
         val technologyId = npm(unique("many-ids"), "1.0.0")
         val ids = idsAround(technologyId)
 
-        assertEquals(listOf(technologyId), repository.findTechnologies(ids).map { it.id })
+        assertEquals(listOf(technologyId), repository.findComponents(ids).map { it.id })
         assertTrue(repository.findCheckedIds(ids).isEmpty())
 
         repository.markChecked(ids, Instant.now())
@@ -68,7 +68,7 @@ class LargeIdListIntegrationTest : TechnologyGraphTest() {
     fun `orphaned technology deletion accepts more ids than the PostgreSQL bind parameter limit`() {
         val orphan = npm(unique("orphan"), "1.0.0")
 
-        assertEquals(1, ingestRepository.deleteOrphanedTechnologies(idsAround(orphan)))
-        assertEquals(0, repository.findTechnologies(listOf(orphan)).size)
+        assertEquals(1, ingestRepository.deleteOrphanedComponents(idsAround(orphan)))
+        assertEquals(0, repository.findComponents(listOf(orphan)).size)
     }
 }

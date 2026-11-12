@@ -1,5 +1,7 @@
 package de.progeek.kasper.matching
 
+import de.progeek.kasper.ingest.ComponentIdentity
+
 object EolProducts {
 
     private val RUNTIMES = mapOf(
@@ -239,11 +241,10 @@ object EolProducts {
         nuget("bootstrap") to "bootstrap",
     )
 
-    fun productFor(kind: String, ecosystem: String, name: String): String? = when (kind) {
-        "runtime" -> RUNTIMES[name.trim().lowercase()]
-        "container-image" -> imageProduct(name)
-        "package" -> PACKAGES[PackageRef(ecosystem, packageKey(ecosystem, name))]
-        else -> null
+    fun productFor(ecosystem: String, fullName: String): String? = when (ecosystem) {
+        ComponentIdentity.RUNTIME_ECOSYSTEM -> RUNTIMES[fullName.trim().lowercase()]
+        ComponentIdentity.DOCKER_ECOSYSTEM -> imageProduct(fullName)
+        else -> PACKAGES[PackageRef(ecosystem, packageKey(ecosystem, fullName))]
     }
 
     private fun imageProduct(name: String): String? {

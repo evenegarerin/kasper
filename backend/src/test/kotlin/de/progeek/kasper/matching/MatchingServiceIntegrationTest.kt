@@ -67,7 +67,7 @@ class MatchingServiceIntegrationTest : TechnologyGraphTest() {
             ),
         )
 
-        val matches = matching.matchTechnologies(listOf(vulnerable, safe, noVersion, runtime))
+        val matches = matching.matchComponents(listOf(vulnerable, safe, noVersion, runtime))
 
         assertEquals(setOf(NewAdvisoryMatch(vulnerable, ghsa), NewAdvisoryMatch(vulnerable, pysec)), matches.toSet())
         assertEquals(listOf(ghsa, pysec).sorted(), advisoryLinks(vulnerable))
@@ -106,15 +106,15 @@ class MatchingServiceIntegrationTest : TechnologyGraphTest() {
         serveQueryBatch { pkg, _ -> if (pkg == name) listOf(ghsa to modified) else emptyList() }
         stub.on("GET", "/osv/v1/vulns/$ghsa") { stub.json(vulnJson(ghsa, name, modified = modified, summary = "v-$modified")) }
 
-        assertEquals(1, matching.matchTechnologies(listOf(first)).size)
+        assertEquals(1, matching.matchComponents(listOf(first)).size)
         assertEquals(1, requestsTo("GET", "/osv/v1/vulns/$ghsa").size)
 
         val second = npm(name, "1.0.1")
-        assertEquals(listOf(NewAdvisoryMatch(second, ghsa)), matching.matchTechnologies(listOf(first, second)))
+        assertEquals(listOf(NewAdvisoryMatch(second, ghsa)), matching.matchComponents(listOf(first, second)))
         assertEquals(1, requestsTo("GET", "/osv/v1/vulns/$ghsa").size)
 
         modified = "2026-04-01T00:00:00Z"
-        assertEquals(emptyList(), matching.matchTechnologies(listOf(first)))
+        assertEquals(emptyList(), matching.matchComponents(listOf(first)))
         assertEquals(2, requestsTo("GET", "/osv/v1/vulns/$ghsa").size)
         assertEquals("v-2026-04-01T00:00:00Z", advisory(ghsa).summary)
     }
@@ -124,13 +124,13 @@ class MatchingServiceIntegrationTest : TechnologyGraphTest() {
         val name = unique("bulk")
         val ids = jdbc.sql(
             """
-            INSERT INTO technology (kind, ecosystem, name, version)
-            SELECT 'package', 'npm', :name, '1.0.' || g FROM generate_series(1, 1001) g
+            INSERT INTO component (type, name, version, ecosystem, full_name)
+            SELECT 'library', :name, '1.0.' || g, 'npm', :name FROM generate_series(1, 1001) g
             RETURNING id
             """,
         ).param("name", name).query(Long::class.javaObjectType).list().filterNotNull()
 
-        matching.matchTechnologies(ids)
+        matching.matchComponents(ids)
 
         val sizes = requestsTo("POST", "/osv/v1/querybatch").filter { name in it.body }.map { jsonMapper.readTree(it.body).path("queries").size() }
         assertEquals(listOf(1000, 1), sizes)
@@ -174,7 +174,7 @@ class MatchingServiceIntegrationTest : TechnologyGraphTest() {
         }
         serveVulns(advisories.entries.associate { (ecosystem, id) -> id to vulnJson(id, osvNames.getValue(ecosystem), ecosystem = ecosystem) })
 
-        val matches = matching.matchTechnologies(listOf(composer, gem, gemOtherCase, nuget, crate))
+        val matches = matching.matchComponents(listOf(composer, gem, gemOtherCase, nuget, crate))
 
         assertEquals(
             setOf(
@@ -220,7 +220,7 @@ class MatchingServiceIntegrationTest : TechnologyGraphTest() {
         }
         serveVulns(mapOf(advisoryId to vulnJson(advisoryId, "magento/community-edition", ecosystem = "Packagist")))
 
-        val matches = matching.matchTechnologies(listOf(magento))
+        val matches = matching.matchComponents(listOf(magento))
 
         assertEquals(listOf(NewAdvisoryMatch(magento, advisoryId)), matches)
         val sent = requestsTo("POST", "/osv/v1/querybatch").filter { version in it.body }
@@ -258,7 +258,7 @@ class MatchingServiceIntegrationTest : TechnologyGraphTest() {
         }
         serveVulns(advisories.entries.associate { (name, id) -> id to vulnJson(id, name, ecosystem = ecosystems.getValue(name)) })
 
-        val matches = matching.matchTechnologies(listOf(swift, swiftOtherCase, sparkle, pub))
+        val matches = matching.matchComponents(listOf(swift, swiftOtherCase, sparkle, pub))
 
         assertEquals(
             setOf(
@@ -326,7 +326,7 @@ class MatchingServiceIntegrationTest : TechnologyGraphTest() {
             ),
         )
 
-        val matches = matching.matchTechnologies(listOf(affected, fixed, listed, unlisted, kubectl, movingTag, npmPackage))
+        val matches = matching.matchComponents(listOf(affected, fixed, listed, unlisted, kubectl, movingTag, npmPackage))
 
         assertEquals(
             setOf(
@@ -392,7 +392,7 @@ class MatchingServiceIntegrationTest : TechnologyGraphTest() {
                 npmId to vulnJson(npmId, npmName),
             ),
         )
-        matching.matchTechnologies(listOf(action, otherAction, npmPackage))
+        matching.matchComponents(listOf(action, otherAction, npmPackage))
         assertEquals(setOf(narrowedId, withdrawnId, vanishedId), advisoryLinks(action).toSet())
         assertEquals(setOf(narrowedId, withdrawnId, vanishedId), advisoryLinks(otherAction).toSet())
         assertEquals(listOf(npmId), advisoryLinks(npmPackage))
@@ -409,7 +409,7 @@ class MatchingServiceIntegrationTest : TechnologyGraphTest() {
                 withdrawnId to actionVulnJson(withdrawnId, actionName, wide, modified = "2026-06-01T00:00:00Z", withdrawn = "2026-06-01T00:00:00Z"),
             ),
         )
-        val matches = matching.matchTechnologies(listOf(action, otherAction, npmPackage))
+        val matches = matching.matchComponents(listOf(action, otherAction, npmPackage))
 
         assertEquals(emptyList(), matches)
         assertEquals(emptyList(), advisoryLinks(action))
@@ -425,12 +425,12 @@ class MatchingServiceIntegrationTest : TechnologyGraphTest() {
         val linkedId = "GHSA-${unique("linked")}"
         serveQueryBatch { pkg, _ -> if (pkg == actionName) listOf(linkedId to "2026-05-01T00:00:00Z") else emptyList() }
         serveVulns(mapOf(linkedId to actionVulnJson(linkedId, actionName, listOf("introduced" to "0"), modified = "2026-05-01T00:00:00Z")))
-        matching.matchTechnologies(listOf(action))
+        matching.matchComponents(listOf(action))
         assertEquals(listOf(linkedId), advisoryLinks(action))
 
         val unknownId = "GHSA-${unique("unknown")}"
         serveQueryBatch { pkg, _ -> if (pkg == actionName) listOf(linkedId to "2026-05-01T00:00:00Z", unknownId to "2026-05-01T00:00:00Z") else emptyList() }
-        matching.matchTechnologies(listOf(action))
+        matching.matchComponents(listOf(action))
 
         assertEquals(listOf(linkedId), advisoryLinks(action))
     }
@@ -440,7 +440,7 @@ class MatchingServiceIntegrationTest : TechnologyGraphTest() {
         val name = "acme-${unique("tag").removePrefix("tag-")}/setup"
         val movingTag = technology("package", "GitHub Actions", name, "")
 
-        val matches = matching.matchTechnologies(listOf(movingTag))
+        val matches = matching.matchComponents(listOf(movingTag))
 
         assertEquals(emptyList(), matches)
         assertTrue(requestsTo("POST", "/osv/v1/querybatch").none { name in it.body })

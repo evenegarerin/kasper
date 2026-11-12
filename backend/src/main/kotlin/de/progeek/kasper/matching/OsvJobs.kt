@@ -57,14 +57,14 @@ class OsvJobs(
                 log.warn("Skipping OSV id {} for {} until the next run", id, ecosystem, ex)
             }
         }
-        val technologyIds = affectedNames.chunked(NAME_CHUNK).flatMap { repository.findMatchableIds(ecosystem, it) }
-        val newMatches = technologyIds.chunked(MATCH_CHUNK).flatMap { matchNewSinceUpload(it) }
+        val componentIds = affectedNames.chunked(NAME_CHUNK).flatMap { repository.findMatchableIds(ecosystem, it) }
+        val newMatches = componentIds.chunked(MATCH_CHUNK).flatMap { matchNewSinceUpload(it) }
         alerts.alertNewAdvisories(newMatches)
 
         cursorBefore(changes.entries, failedIds)?.let { repository.saveCursor(cursorName, it.toString(), clock.instant()) }
         log.info(
-            "Processed {} changed OSV ids for {} ({} skipped, {} technologies, {} new matches)",
-            ids.size, ecosystem, failedIds.size, technologyIds.size, newMatches.size,
+            "Processed {} changed OSV ids for {} ({} skipped, {} components, {} new matches)",
+            ids.size, ecosystem, failedIds.size, componentIds.size, newMatches.size,
         )
     }
 
@@ -75,10 +75,10 @@ class OsvJobs(
     }
 
     fun recheckStale() {
-        recheckStaleTechnologies(RECHECK_LIMIT)
+        recheckStaleComponents(RECHECK_LIMIT)
     }
 
-    fun recheckStaleTechnologies(limit: Int): List<NewAdvisoryMatch> {
+    fun recheckStaleComponents(limit: Int): List<NewAdvisoryMatch> {
         val before: Instant = clock.instant().minus(RECHECK_AFTER)
         val ids = repository.findStaleMatchableIds(before, limit)
         if (ids.isEmpty()) return emptyList()
@@ -89,21 +89,21 @@ class OsvJobs(
                 newMatches += matchNewSinceUpload(chunk)
             } catch (ex: FeedUnavailableException) {
                 skipped += ids.size - index * MATCH_CHUNK
-                log.warn("Skipping the recheck of {} technologies until the next run: {}", skipped, ex.message)
+                log.warn("Skipping the recheck of {} components until the next run: {}", skipped, ex.message)
                 break
             } catch (ex: Exception) {
                 skipped += chunk.size
-                log.warn("Skipping the recheck of {} technologies until the next run", chunk.size, ex)
+                log.warn("Skipping the recheck of {} components until the next run", chunk.size, ex)
             }
         }
         alerts.alertNewAdvisories(newMatches)
-        log.info("Rechecked {} technologies against OSV ({} skipped, {} new matches)", ids.size, skipped, newMatches.size)
+        log.info("Rechecked {} components against OSV ({} skipped, {} new matches)", ids.size, skipped, newMatches.size)
         return newMatches
     }
 
-    private fun matchNewSinceUpload(technologyIds: List<Long>): List<NewAdvisoryMatch> {
-        val checkedBefore = repository.findCheckedIds(technologyIds)
-        return matching.matchTechnologies(technologyIds).filter { it.technologyId in checkedBefore }
+    private fun matchNewSinceUpload(componentIds: List<Long>): List<NewAdvisoryMatch> {
+        val checkedBefore = repository.findCheckedIds(componentIds)
+        return matching.matchComponents(componentIds).filter { it.componentId in checkedBefore }
     }
 
     companion object {

@@ -105,14 +105,14 @@ class OsvJobsFeedFailureIntegrationTest : TechnologyGraphTest() {
         markChecked(technologyId, at = checkedAt)
         stub.on("POST", "/osv/v1/querybatch") { unavailable }
 
-        jobs.recheckStaleTechnologies(100_000)
+        jobs.recheckStaleComponents(100_000)
 
         assertEquals(checkedAt.epochSecond, assertNotNull(lastCheckedAt(technologyId)).toEpochSecond())
 
         stub.reset()
         feedCircuits.closeAll()
 
-        jobs.recheckStaleTechnologies(100_000)
+        jobs.recheckStaleComponents(100_000)
 
         assertTrue(assertNotNull(lastCheckedAt(technologyId)).toInstant() > checkedAt.plus(Duration.ofDays(1)))
     }

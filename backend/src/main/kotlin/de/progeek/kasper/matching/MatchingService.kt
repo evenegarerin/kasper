@@ -16,49 +16,49 @@ class MatchingService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    fun matchTechnologies(ids: Collection<Long>): List<NewAdvisoryMatch> {
-        val technologies = repository.findTechnologies(ids.toSet())
+    fun matchComponents(ids: Collection<Long>): List<NewAdvisoryMatch> {
+        val components = repository.findComponents(ids.toSet())
             .filter { it.ecosystem in OsvEcosystems.ALL && it.version.isNotEmpty() }
-        if (technologies.isEmpty()) return emptyList()
+        if (components.isEmpty()) return emptyList()
 
-        val results = osv.queryBatch(technologies.map { OsvQuery(it.ecosystem, OsvEcosystems.queryName(it.ecosystem, it.name), queriedVersion(it)) })
-        val refsByTechnology = technologies.zip(results)
+        val results = osv.queryBatch(components.map { OsvQuery(it.ecosystem, OsvEcosystems.queryName(it.ecosystem, it.fullName), queriedVersion(it)) })
+        val refsByComponent = components.zip(results)
         val stored = repository.findAdvisoryModifiedAt(results.flatten().map { it.id }.toSet())
         val available = stored.keys.toMutableSet()
-        refsByTechnology
-            .flatMap { (technology, refs) -> refs.map { technology to it } }
+        refsByComponent
+            .flatMap { (component, refs) -> refs.map { component to it } }
             .distinctBy { (_, ref) -> ref.id }
             .filter { (_, ref) -> needsFetch(ref, stored[ref.id]) }
-            .forEach { (technology, ref) ->
+            .forEach { (component, ref) ->
                 val vuln = osv.fetchVulnerability(ref.id)
                 if (vuln == null) {
                     log.warn("OSV returned no details for {}", ref.id)
                 } else {
-                    storeAdvisory(vuln, technology.ecosystem, technology.name)
+                    storeAdvisory(vuln, component.ecosystem, component.fullName)
                     available += ref.id
                 }
             }
 
-        val locallyEvaluated = loadLocallyEvaluated(refsByTechnology, available)
+        val locallyEvaluated = loadLocallyEvaluated(refsByComponent, available)
         val now = clock.instant()
-        val newMatches = refsByTechnology.flatMap { (technology, refs) ->
+        val newMatches = refsByComponent.flatMap { (component, refs) ->
             val returnedIds = refs.map { it.id }.distinct()
-            val affectedIds = if (OsvVersionRanges.evaluatesLocally(technology.ecosystem)) {
+            val affectedIds = if (OsvVersionRanges.evaluatesLocally(component.ecosystem)) {
                 val affected = returnedIds.filter { id ->
-                    locallyEvaluated[id]?.let { OsvVersionRanges.affects(it, technology.ecosystem, technology.name, technology.version) } == true
+                    locallyEvaluated[id]?.let { OsvVersionRanges.affects(it, component.ecosystem, component.fullName, component.version) } == true
                 }
-                val unlinked = repository.unlinkAdvisoriesExcept(technology.id, affected + returnedIds.filter { it !in available })
-                if (unlinked > 0) log.info("Unlinked {} advisories that no longer affect technology {}", unlinked, technology.id)
+                val unlinked = repository.unlinkAdvisoriesExcept(component.id, affected + returnedIds.filter { it !in available })
+                if (unlinked > 0) log.info("Unlinked {} advisories that no longer affect component {}", unlinked, component.id)
                 affected
             } else {
                 returnedIds.filter { it in available }
             }
             affectedIds
-                .filter { repository.linkAdvisory(technology.id, it, now) }
-                .map { NewAdvisoryMatch(technology.id, it) }
+                .filter { repository.linkAdvisory(component.id, it, now) }
+                .map { NewAdvisoryMatch(component.id, it) }
         }
-        repository.markChecked(technologies.map { it.id }, now)
-        if (newMatches.isNotEmpty()) log.info("Linked {} new advisory matches for {} technologies", newMatches.size, technologies.size)
+        repository.markChecked(components.map { it.id }, now)
+        if (newMatches.isNotEmpty()) log.info("Linked {} new advisory matches for {} components", newMatches.size, components.size)
         return newMatches
     }
 
@@ -68,11 +68,11 @@ class MatchingService(
         )
     }
 
-    private fun queriedVersion(technology: StoredTechnology): String? =
-        technology.version.takeUnless { OsvVersionRanges.evaluatesLocally(technology.ecosystem) }
+    private fun queriedVersion(component: StoredComponent): String? =
+        component.version.takeUnless { OsvVersionRanges.evaluatesLocally(component.ecosystem) }
 
-    private fun loadLocallyEvaluated(refsByTechnology: List<Pair<StoredTechnology, List<OsvVulnRef>>>, available: Set<String>): Map<String, JsonNode> {
-        val ids = refsByTechnology.filter { (technology, _) -> OsvVersionRanges.evaluatesLocally(technology.ecosystem) }
+    private fun loadLocallyEvaluated(refsByComponent: List<Pair<StoredComponent, List<OsvVulnRef>>>, available: Set<String>): Map<String, JsonNode> {
+        val ids = refsByComponent.filter { (component, _) -> OsvVersionRanges.evaluatesLocally(component.ecosystem) }
             .flatMap { (_, refs) -> refs.map { it.id } }
             .filter { it in available }
             .toSet()

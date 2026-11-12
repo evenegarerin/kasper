@@ -31,16 +31,19 @@ data class BranchSummary(
     val findings: Findings,
 )
 
-data class TechnologyGraph(val nodes: List<TechnologyNodeView>, val edges: List<EdgeView>)
+data class ComponentGraph(val components: List<ComponentView>, val dependencies: List<DependencyView>)
 
-data class TechnologyNodeView(
+data class ComponentView(
     val id: Long,
-    val kind: String,
-    val ecosystem: String,
+    val type: String,
+    val group: String?,
     val name: String,
+    val fullName: String,
     val version: String?,
     val purl: String?,
+    val ecosystem: String,
     val direct: Boolean,
+    val location: String?,
     val advisories: List<AdvisoryView>,
     val eol: EolView?,
 )
@@ -55,7 +58,7 @@ data class AdvisoryView(
 
 data class EolView(val isEol: Boolean, val eolDate: LocalDate?, val product: String, val cycle: String)
 
-data class EdgeView(val parent: Long, val child: Long)
+data class DependencyView(val ref: Long, val dependsOn: List<Long>)
 
 data class RepoExport(
     val id: Long,
@@ -69,18 +72,21 @@ data class BranchExport(
     val name: String,
     val lastCommit: String?,
     val lastScanAt: Instant?,
-    val technologies: List<TechnologyExport>,
-    val edges: List<EdgeView>,
+    val components: List<ComponentExport>,
+    val dependencies: List<DependencyView>,
 )
 
-data class TechnologyExport(
+data class ComponentExport(
     val id: Long,
-    val kind: String,
-    val ecosystem: String,
+    val type: String,
+    val group: String?,
     val name: String,
+    val fullName: String,
     val version: String?,
     val purl: String?,
+    val ecosystem: String,
     val direct: Boolean,
+    val location: String?,
 )
 
 data class ScanExport(

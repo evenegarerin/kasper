@@ -4,33 +4,32 @@ import de.progeek.kasper.common.getInstant
 import de.progeek.kasper.common.toDb
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
+import java.sql.ResultSet
 import java.time.Instant
 import java.time.LocalDate
 
-data class StoredTechnology(
+data class StoredComponent(
     val id: Long,
-    val kind: String,
+    val type: String,
     val ecosystem: String,
-    val name: String,
+    val fullName: String,
     val version: String,
 )
 
 @Repository
 class MatchingRepository(private val jdbc: JdbcClient) {
 
-    fun findTechnologies(ids: Collection<Long>): List<StoredTechnology> {
+    fun findComponents(ids: Collection<Long>): List<StoredComponent> {
         if (ids.isEmpty()) return emptyList()
-        return jdbc.sql("SELECT id, kind, ecosystem, name, version FROM technology WHERE id = ANY(CAST(:ids AS bigint[])) ORDER BY id")
+        return jdbc.sql("SELECT $STORED_COMPONENT_COLUMNS FROM component WHERE id = ANY(CAST(:ids AS bigint[])) ORDER BY id")
             .param("ids", ids.toTypedArray())
-            .query { rs, _ ->
-                StoredTechnology(rs.getLong("id"), rs.getString("kind"), rs.getString("ecosystem"), rs.getString("name"), rs.getString("version"))
-            }
+            .query { rs, _ -> rs.storedComponent() }
             .list()
     }
 
     fun findCheckedIds(ids: Collection<Long>): Set<Long> {
         if (ids.isEmpty()) return emptySet()
-        return jdbc.sql("SELECT id FROM technology WHERE id = ANY(CAST(:ids AS bigint[])) AND last_checked_at IS NOT NULL")
+        return jdbc.sql("SELECT id FROM component WHERE id = ANY(CAST(:ids AS bigint[])) AND last_checked_at IS NOT NULL")
             .param("ids", ids.toTypedArray())
             .query(Long::class.javaObjectType)
             .list()
@@ -52,17 +51,17 @@ class MatchingRepository(private val jdbc: JdbcClient) {
 
     internal fun matchableIdsSql(ecosystem: String): String {
         val nameKey = when (OsvEcosystems.nameFolding(ecosystem)) {
-            OsvNameFolding.EXACT -> "name"
-            OsvNameFolding.LOWERCASE -> "lower(name)"
-            OsvNameFolding.PEP_503 -> "regexp_replace(lower(name), '[-_.]+', '-', 'g')"
+            OsvNameFolding.EXACT -> "full_name"
+            OsvNameFolding.LOWERCASE -> "lower(full_name)"
+            OsvNameFolding.PEP_503 -> "regexp_replace(lower(full_name), '[-_.]+', '-', 'g')"
         }
-        return "SELECT id FROM technology WHERE ecosystem = :ecosystem AND $nameKey IN (:names) AND version <> '' ORDER BY id"
+        return "SELECT id FROM component WHERE ecosystem = :ecosystem AND $nameKey IN (:names) AND version <> '' ORDER BY id"
     }
 
     fun findStaleMatchableIds(before: Instant, limit: Int): List<Long> =
         jdbc.sql(
             """
-            SELECT id FROM technology
+            SELECT id FROM component
             WHERE ecosystem IN (:ecosystems) AND version <> ''
               AND (last_checked_at IS NULL OR last_checked_at < :before)
             ORDER BY last_checked_at NULLS FIRST, id
@@ -76,7 +75,7 @@ class MatchingRepository(private val jdbc: JdbcClient) {
             .list().filterNotNull()
 
     fun findOsvEcosystemsInUse(): List<String> =
-        jdbc.sql("SELECT DISTINCT ecosystem FROM technology WHERE ecosystem IN (:ecosystems) ORDER BY ecosystem")
+        jdbc.sql("SELECT DISTINCT ecosystem FROM component WHERE ecosystem IN (:ecosystems) ORDER BY ecosystem")
             .param("ecosystems", OsvEcosystems.ALL)
             .query(String::class.java)
             .list().filterNotNull()
@@ -123,63 +122,61 @@ class MatchingRepository(private val jdbc: JdbcClient) {
             .update()
     }
 
-    fun linkAdvisory(technologyId: Long, advisoryId: String, now: Instant): Boolean =
+    fun linkAdvisory(componentId: Long, advisoryId: String, now: Instant): Boolean =
         jdbc.sql(
             """
-            INSERT INTO technology_advisory (technology_id, advisory_id, first_seen_at) VALUES (:technologyId, :advisoryId, :now)
+            INSERT INTO component_advisory (component_id, advisory_id, first_seen_at) VALUES (:componentId, :advisoryId, :now)
             ON CONFLICT DO NOTHING
-            RETURNING technology_id
+            RETURNING component_id
             """,
         )
-            .param("technologyId", technologyId)
+            .param("componentId", componentId)
             .param("advisoryId", advisoryId)
             .param("now", now.toDb())
             .query(Long::class.javaObjectType)
             .optional()
             .isPresent
 
-    fun unlinkAdvisoriesExcept(technologyId: Long, keptAdvisoryIds: Collection<String>): Int =
+    fun unlinkAdvisoriesExcept(componentId: Long, keptAdvisoryIds: Collection<String>): Int =
         if (keptAdvisoryIds.isEmpty()) {
-            jdbc.sql("DELETE FROM technology_advisory WHERE technology_id = :technologyId")
-                .param("technologyId", technologyId)
+            jdbc.sql("DELETE FROM component_advisory WHERE component_id = :componentId")
+                .param("componentId", componentId)
                 .update()
         } else {
-            jdbc.sql("DELETE FROM technology_advisory WHERE technology_id = :technologyId AND advisory_id <> ALL(CAST(:kept AS text[]))")
-                .param("technologyId", technologyId)
+            jdbc.sql("DELETE FROM component_advisory WHERE component_id = :componentId AND advisory_id <> ALL(CAST(:kept AS text[]))")
+                .param("componentId", componentId)
                 .param("kept", keptAdvisoryIds.toTypedArray())
                 .update()
         }
 
     fun markChecked(ids: Collection<Long>, now: Instant) {
         if (ids.isEmpty()) return
-        jdbc.sql("UPDATE technology SET last_checked_at = :now WHERE id = ANY(CAST(:ids AS bigint[]))")
+        jdbc.sql("UPDATE component SET last_checked_at = :now WHERE id = ANY(CAST(:ids AS bigint[]))")
             .param("now", now.toDb())
             .param("ids", ids.toTypedArray())
             .update()
     }
 
-    fun findTechnologiesAfter(afterId: Long, limit: Int): List<StoredTechnology> =
-        jdbc.sql("SELECT id, kind, ecosystem, name, version FROM technology WHERE id > :afterId ORDER BY id LIMIT :limit")
+    fun findComponentsAfter(afterId: Long, limit: Int): List<StoredComponent> =
+        jdbc.sql("SELECT $STORED_COMPONENT_COLUMNS FROM component WHERE id > :afterId ORDER BY id LIMIT :limit")
             .param("afterId", afterId)
             .param("limit", limit)
-            .query { rs, _ ->
-                StoredTechnology(rs.getLong("id"), rs.getString("kind"), rs.getString("ecosystem"), rs.getString("name"), rs.getString("version"))
-            }
+            .query { rs, _ -> rs.storedComponent() }
             .list()
 
-    fun upsertEol(technologyId: Long, product: String, cycle: String, eolDate: LocalDate?, isEol: Boolean, now: Instant): Boolean? =
+    fun upsertEol(componentId: Long, product: String, cycle: String, eolDate: LocalDate?, isEol: Boolean, now: Instant): Boolean? =
         jdbc.sql(
             """
-            WITH previous AS (SELECT is_eol FROM technology_eol WHERE technology_id = :technologyId)
-            INSERT INTO technology_eol (technology_id, product, cycle, eol_date, is_eol, checked_at)
-            VALUES (:technologyId, :product, :cycle, CAST(:eolDate AS date), :isEol, :now)
-            ON CONFLICT (technology_id) DO UPDATE SET
+            WITH previous AS (SELECT is_eol FROM component_eol WHERE component_id = :componentId)
+            INSERT INTO component_eol (component_id, product, cycle, eol_date, is_eol, checked_at)
+            VALUES (:componentId, :product, :cycle, CAST(:eolDate AS date), :isEol, :now)
+            ON CONFLICT (component_id) DO UPDATE SET
                 product = EXCLUDED.product, cycle = EXCLUDED.cycle, eol_date = EXCLUDED.eol_date,
                 is_eol = EXCLUDED.is_eol, checked_at = EXCLUDED.checked_at
             RETURNING (SELECT is_eol FROM previous) AS previous_eol
             """,
         )
-            .param("technologyId", technologyId)
+            .param("componentId", componentId)
             .param("product", product)
             .param("cycle", cycle)
             .param("eolDate", eolDate)
@@ -189,10 +186,10 @@ class MatchingRepository(private val jdbc: JdbcClient) {
             .list()
             .firstOrNull()
 
-    fun deleteEol(technologyIds: Collection<Long>) {
-        if (technologyIds.isEmpty()) return
-        jdbc.sql("DELETE FROM technology_eol WHERE technology_id = ANY(CAST(:ids AS bigint[]))")
-            .param("ids", technologyIds.toTypedArray())
+    fun deleteEol(componentIds: Collection<Long>) {
+        if (componentIds.isEmpty()) return
+        jdbc.sql("DELETE FROM component_eol WHERE component_id = ANY(CAST(:ids AS bigint[]))")
+            .param("ids", componentIds.toTypedArray())
             .update()
     }
 
@@ -214,5 +211,17 @@ class MatchingRepository(private val jdbc: JdbcClient) {
             .param("value", value)
             .param("now", now.toDb())
             .update()
+    }
+
+    private fun ResultSet.storedComponent() = StoredComponent(
+        id = getLong("id"),
+        type = getString("type"),
+        ecosystem = getString("ecosystem"),
+        fullName = getString("full_name"),
+        version = getString("version"),
+    )
+
+    private companion object {
+        const val STORED_COMPONENT_COLUMNS = "id, type, ecosystem, full_name, version"
     }
 }

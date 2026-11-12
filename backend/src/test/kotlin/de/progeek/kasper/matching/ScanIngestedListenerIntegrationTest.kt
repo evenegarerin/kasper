@@ -48,7 +48,7 @@ class ScanIngestedListenerIntegrationTest : TechnologyGraphTest() {
     }
 
     private fun isEol(technologyId: Long): Boolean? =
-        jdbc.sql("SELECT is_eol FROM technology_eol WHERE technology_id = :t")
+        jdbc.sql("SELECT is_eol FROM component_eol WHERE component_id = :t")
             .param("t", technologyId)
             .query(Boolean::class.javaObjectType)
             .list()

@@ -14,12 +14,12 @@ class IngestRetentionService(
     @Transactional
     fun deleteScansReceivedBefore(cutoff: Instant): Int = ingest.deleteScansReceivedBefore(cutoff)
 
-    fun deleteOrphanedTechnologies(): Int {
+    fun deleteOrphanedComponents(): Int {
         var deleted = 0
         while (true) {
             val batch = transactions.execute {
-                val ids = ingest.lockOrphanedTechnologies(ORPHAN_BATCH_SIZE)
-                ids.size to ingest.deleteOrphanedTechnologies(ids)
+                val ids = ingest.lockOrphanedComponents(ORPHAN_BATCH_SIZE)
+                ids.size to ingest.deleteOrphanedComponents(ids)
             } ?: break
             deleted += batch.second
             if (batch.first < ORPHAN_BATCH_SIZE || batch.second == 0) break

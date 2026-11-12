@@ -34,7 +34,7 @@ class RetentionJob(
         runStep("unverified extra emails") { userService.deleteUnverifiedExtraEmailsCreatedBefore(now.minus(retention.unverifiedAccounts)) }
         runStep("finished notifications") { outbox.deleteFinishedBefore(now.minus(retention.notifications)) }
         runStep("scan history") { ingestRetention.deleteScansReceivedBefore(now.minus(retention.scans)) }
-        runStep("orphaned technologies") { ingestRetention.deleteOrphanedTechnologies() }
+        runStep("orphaned components") { ingestRetention.deleteOrphanedComponents() }
         runStep("completed event publications") { eventPublications.deleteCompletedBefore(now.minus(retention.eventPublications)) }
     }
 

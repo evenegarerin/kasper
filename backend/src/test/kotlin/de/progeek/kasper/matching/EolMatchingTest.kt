@@ -51,9 +51,9 @@ class EolMatchingTest {
 
     private fun cycles(vararg names: String) = names.map { EolCycle(it, null, eolFlag = false, eolDate = null) }
 
-    private fun runtime(name: String) = EolProducts.productFor("runtime", "runtime", name)
-    private fun image(name: String) = EolProducts.productFor("container-image", "docker", name)
-    private fun pkg(ecosystem: String, name: String) = EolProducts.productFor("package", ecosystem, name)
+    private fun runtime(name: String) = EolProducts.productFor("runtime", name)
+    private fun image(name: String) = EolProducts.productFor("docker", name)
+    private fun pkg(ecosystem: String, name: String) = EolProducts.productFor(ecosystem, name)
 
     @Test
     fun `runtimes map to their endoflife product`() {
@@ -295,7 +295,8 @@ class EolMatchingTest {
         assertNull(pkg("PyPI", "react"))
         assertNull(pkg("Go", "github.com/gin-gonic/gin"))
         assertNull(pkg("npm", "node"))
-        assertNull(EolProducts.productFor("package", "docker", "node"))
+        assertNull(EolProducts.productFor("crates.io", "node"))
+        assertNull(EolProducts.productFor("unknown", "nodejs"))
     }
 
     @Test

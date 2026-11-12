@@ -22,20 +22,20 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
     private fun ingestedEvents(): List<ScanIngestedEvent> = events.stream(ScanIngestedEvent::class.java).toList()
 
     private fun branchTechnologies(branchId: Long): Map<Long, Boolean> =
-        jdbc.sql("SELECT technology_id, direct FROM branch_technology WHERE branch_id = :branchId")
+        jdbc.sql("SELECT component_id, direct FROM branch_component WHERE branch_id = :branchId")
             .param("branchId", branchId)
-            .query { rs, _ -> rs.getLong("technology_id") to rs.getBoolean("direct") }
+            .query { rs, _ -> rs.getLong("component_id") to rs.getBoolean("direct") }
             .list()
             .toMap()
 
     private fun branchEdges(branchId: Long): Set<Pair<Long, Long>> =
-        jdbc.sql("SELECT parent_technology_id, child_technology_id FROM branch_edge WHERE branch_id = :branchId")
+        jdbc.sql("SELECT parent_component_id, child_component_id FROM branch_dependency WHERE branch_id = :branchId")
             .param("branchId", branchId)
-            .query { rs, _ -> rs.getLong("parent_technology_id") to rs.getLong("child_technology_id") }
+            .query { rs, _ -> rs.getLong("parent_component_id") to rs.getLong("child_component_id") }
             .set()
 
     private fun countTechnologies(vararg names: String): Int =
-        jdbc.sql("SELECT count(*) FROM technology WHERE name IN (:names)")
+        jdbc.sql("SELECT count(*) FROM component WHERE full_name IN (:names)")
             .param("names", names.toList())
             .query(Int::class.javaObjectType)
             .single()
@@ -70,17 +70,17 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
         assertEquals(false, technologies[technologyId("node", "18-alpine")])
         assertEquals(setOf(express to qs), branchEdges(branchId))
 
-        val scan = jdbc.sql("SELECT id, commit, schema_version, scanner_version FROM scan WHERE branch_id = :branchId")
+        val scan = jdbc.sql("SELECT id, commit, spec_version, scanner_version FROM scan WHERE branch_id = :branchId")
             .param("branchId", branchId)
-            .query { rs, _ -> listOf(rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getString(4)) }
+            .query { rs, _ -> listOf(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4)) }
             .single()
-        assertEquals(listOf("3f2c1a9e8b7d6c5f4e3a2b1c0d9e8f7a6b5c4d3e", 1, "hook-v1"), scan.drop(1))
+        assertEquals(listOf("3f2c1a9e8b7d6c5f4e3a2b1c0d9e8f7a6b5c4d3e", "scan-v1", "hook-v1"), scan.drop(1))
 
         val event = ingestedEvents().single()
         assertEquals(scan[0], event.scanId)
         assertEquals(branchId, event.branchId)
         assertEquals(user.id, event.userId)
-        assertTrue(technologies.keys.containsAll(event.newTechnologyIds))
+        assertTrue(technologies.keys.containsAll(event.newComponentIds))
     }
 
     @Test
@@ -96,7 +96,7 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
             ),
         )
         val first = ingestedEvents().single()
-        assertEquals(listOf(a, b, c).map { technologyId(it) }.sorted(), first.newTechnologyIds)
+        assertEquals(listOf(a, b, c).map { technologyId(it) }.sorted(), first.newComponentIds)
 
         ingest(
             user,
@@ -107,7 +107,7 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
             ),
         )
         val second = ingestedEvents().last()
-        assertEquals(listOf(technologyId(d)), second.newTechnologyIds)
+        assertEquals(listOf(technologyId(d)), second.newComponentIds)
         assertEquals(first.branchId, second.branchId)
         assertTrue(second.scanId > first.scanId)
 
@@ -117,7 +117,7 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
         assertEquals(4, countTechnologies(a, b, c, d))
 
         ingest(user, payload(user.email, listOf(Node("x", b), Node("y", c, dependsOn = listOf("z")), Node("z", d))))
-        assertEquals(emptyList(), ingestedEvents().last().newTechnologyIds)
+        assertEquals(emptyList(), ingestedEvents().last().newComponentIds)
         assertEquals(4, countTechnologies(a, b, c, d))
         val scans = jdbc.sql("SELECT count(*) FROM scan WHERE branch_id = :branchId").param("branchId", branchId)
             .query(Int::class.javaObjectType).single()
@@ -142,12 +142,24 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
 
         ingest(user, jsonMapper.writeValueAsString(tree))
 
-        val stored = jdbc.sql("SELECT ecosystem, name, version, purl FROM technology WHERE name LIKE :pattern")
+        val stored = jdbc.sql("SELECT ecosystem, full_name, version, purl, type, group_name, name FROM component WHERE full_name LIKE :pattern")
             .param("pattern", "%$suffix")
-            .query { rs, _ -> listOf(rs.getString("ecosystem"), rs.getString("name"), rs.getString("version"), rs.getString("purl")) }
+            .query { rs, _ ->
+                listOf(
+                    rs.getString("ecosystem"), rs.getString("full_name"), rs.getString("version"), rs.getString("purl"),
+                    rs.getString("type"), rs.getString("group_name"), rs.getString("name"),
+                )
+            }
             .list()
-        assertEquals(nodes.map { (node, purl) -> listOf(node.ecosystem, node.name, node.version, purl) }.toSet(), stored.toSet())
-        assertEquals(4, ingestedEvents().single().newTechnologyIds.size)
+        val splitNames = mapOf("composer" to ("acme" to "http-$suffix"))
+        assertEquals(
+            nodes.map { (node, purl) ->
+                val (group, name) = splitNames[node.id] ?: (null to node.name)
+                listOf(node.ecosystem, node.name, node.version, purl, "library", group, name)
+            }.toSet(),
+            stored.toSet(),
+        )
+        assertEquals(4, ingestedEvents().single().newComponentIds.size)
     }
 
     @Test
@@ -161,8 +173,8 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
         ingest(bob, payload(bob.email, nodes, remoteUrl = "https://github.com/bob/other.git"))
 
         val (aliceEvent, bobEvent) = ingestedEvents()
-        assertEquals(listOf(technologyId(a), technologyId(b, version = "")).sorted(), aliceEvent.newTechnologyIds)
-        assertEquals(emptyList(), bobEvent.newTechnologyIds)
+        assertEquals(listOf(technologyId(a), technologyId(b, version = "")).sorted(), aliceEvent.newComponentIds)
+        assertEquals(emptyList(), bobEvent.newComponentIds)
         assertEquals(bob.id, bobEvent.userId)
         assertEquals(branchTechnologies(aliceEvent.branchId).keys, branchTechnologies(bobEvent.branchId).keys)
         assertEquals(2, countTechnologies(a, b))
@@ -192,7 +204,7 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
         val idB = technologyId(b)
         assertEquals(mapOf(idA to true, idB to false), branchTechnologies(event.branchId))
         assertEquals(setOf(idA to idB), branchEdges(event.branchId))
-        assertEquals(listOf(idA, idB).sorted(), event.newTechnologyIds)
+        assertEquals(listOf(idA, idB).sorted(), event.newComponentIds)
     }
 
     @Test
@@ -206,7 +218,7 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
         ingest(user, payload(user.email, nodes))
 
         val event = ingestedEvents().single()
-        assertEquals(5_000, event.newTechnologyIds.size)
+        assertEquals(5_000, event.newComponentIds.size)
         assertEquals(5_000, branchTechnologies(event.branchId).size)
         assertEquals(4_999, branchEdges(event.branchId).size)
     }

@@ -84,8 +84,8 @@ class ScanPayloadLimitsIntegrationTest : ScanTestSupport() {
 
         postScan(user.token, body).andExpect { status { isAccepted() } }
 
-        val stored = jdbc.sql("SELECT count(*) FROM technology WHERE kind = :kind AND ecosystem = :ecosystem AND name = :name AND version = :version")
-            .param("kind", kind).param("ecosystem", ecosystem).param("name", name).param("version", version)
+        val stored = jdbc.sql("SELECT count(*) FROM component WHERE type = 'library' AND ecosystem = :ecosystem AND full_name = :name AND version = :version")
+            .param("ecosystem", ecosystem).param("name", name).param("version", version)
             .query(Int::class.javaObjectType)
             .single()
         assertEquals(1, stored)

@@ -15,10 +15,10 @@ class ScanIngestedListener(
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     fun onScanIngested(event: ScanIngestedEvent) {
-        val ids = event.newTechnologyIds
+        val ids = event.newComponentIds
         if (ids.isEmpty()) return
-        runStep("OSV matching", event) { matching.matchTechnologies(ids) }
-        runStep("EOL check", event) { eol.checkTechnologies(ids) }
+        runStep("OSV matching", event) { matching.matchComponents(ids) }
+        runStep("EOL check", event) { eol.checkComponents(ids) }
     }
 
     private fun runStep(step: String, event: ScanIngestedEvent, block: () -> Unit) {

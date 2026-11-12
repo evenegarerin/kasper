@@ -19,11 +19,11 @@ object NotificationKind {
     val ACCOUNT_MAILS = listOf(EMAIL_VERIFICATION, PASSWORD_RESET)
 }
 
-data class TechnologyRef(
+data class ComponentRef(
     val id: Long,
-    val kind: String,
+    val type: String,
     val ecosystem: String,
-    val name: String,
+    val fullName: String,
     val version: String,
 )
 
@@ -46,7 +46,7 @@ data class AlertItem(
     val repoName: String,
     val branchId: Long,
     val branchName: String,
-    val technology: TechnologyRef,
+    val component: ComponentRef,
     val advisory: AdvisoryRef? = null,
     val eol: EolRef? = null,
 ) {
@@ -62,7 +62,7 @@ data class HookUpdatePayload(val version: Int)
 
 data class AccountMailPayload(val userEmailId: Long)
 
-data class NewAdvisoryMatch(val technologyId: Long, val advisoryId: String)
+data class NewAdvisoryMatch(val componentId: Long, val advisoryId: String)
 
 internal fun repoDisplayName(normalizedRemoteUrl: String): String {
     val withoutScheme = normalizedRemoteUrl.substringAfter("://")

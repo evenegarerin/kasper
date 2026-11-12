@@ -89,7 +89,7 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
 
     private val baseUrl = "http://localhost:5173"
 
-    private fun technologyRef(name: String) = TechnologyRef(1, "package", "npm", name, "1.0.0")
+    private fun componentRef(name: String) = ComponentRef(1, "library", "npm", name, "1.0.0")
 
     private fun vulnerabilityItem(repositoryId: Long, branchId: Long, repoName: String, advisoryId: String) = AlertItem(
         type = AlertItem.VULNERABILITY,
@@ -97,7 +97,7 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
         repoName = repoName,
         branchId = branchId,
         branchName = "main",
-        technology = technologyRef("lodash"),
+        component = componentRef("lodash"),
         advisory = AdvisoryRef(advisoryId, "CRITICAL", "Prototype pollution in $advisoryId", "https://example.test/$advisoryId"),
     )
 
@@ -119,7 +119,7 @@ class OutboxMailerIntegrationTest : TechnologyGraphTest() {
                     vulnerabilityItem(12, 22, "acme/api", "GHSA-b"),
                     AlertItem(
                         type = AlertItem.EOL, repositoryId = 12, repoName = "acme/api", branchId = 22, branchName = "main",
-                        technology = TechnologyRef(2, "runtime", "runtime", "nodejs", "16.20.0"),
+                        component = ComponentRef(2, "platform", "runtime", "nodejs", "16.20.0"),
                         eol = EolRef("nodejs", "16", "2023-09-11"),
                     ),
                 ),

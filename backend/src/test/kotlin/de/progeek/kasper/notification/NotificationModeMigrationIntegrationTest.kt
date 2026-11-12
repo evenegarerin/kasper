@@ -72,7 +72,7 @@ class NotificationModeMigrationIntegrationTest : IntegrationTest() {
 
         Flyway.configure().configuration(flyway.configuration).dataSource(dataSource).load().migrate()
 
-        assertEquals("209", latestVersion(db))
+        assertEquals("210", latestVersion(db))
         assertEquals("ON", db.sql("SELECT mode FROM notification_setting WHERE user_id = :u AND repository_id IS NULL").param("u", userId).query(String::class.java).single())
         assertEquals("OFF", db.sql("SELECT mode FROM notification_setting WHERE user_id = :u AND repository_id IS NULL").param("u", offUser).query(String::class.java).single())
         assertEquals(
@@ -99,6 +99,7 @@ class NotificationModeMigrationIntegrationTest : IntegrationTest() {
         )
         val converted = jsonMapper.readValue(rows[1].payload, AlertPayload::class.java)
         assertEquals(EolRef("nodejs", "16", "2023-09-11"), converted.items.single().eol)
+        assertEquals(ComponentRef(3, "platform", "runtime", "nodejs", "16.0.0"), converted.items.single().component)
         assertEquals(
             0,
             db.sql("SELECT count(*) FROM information_schema.tables WHERE table_name = 'branch_report_state'")

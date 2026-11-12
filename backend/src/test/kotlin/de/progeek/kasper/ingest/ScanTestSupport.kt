@@ -32,6 +32,7 @@ abstract class ScanTestSupport : IntegrationTest() {
         val dependsOn: List<String> = emptyList(),
         val kind: String = "package",
         val ecosystem: String = "npm",
+        val purl: String? = null,
     )
 
     protected fun newUser(): TestUser {
@@ -83,6 +84,7 @@ abstract class ScanTestSupport : IntegrationTest() {
                 put("ecosystem", node.ecosystem)
                 put("name", node.name)
                 if (node.version != null) put("version", node.version)
+                if (node.purl != null) put("purl", node.purl)
                 if (node.direct != null) put("direct", node.direct)
                 if (node.dependsOn.isNotEmpty()) put("dependsOn", node.dependsOn)
             }
@@ -101,7 +103,7 @@ abstract class ScanTestSupport : IntegrationTest() {
     protected fun uniqueName(prefix: String = "pkg"): String = "$prefix-${UUID.randomUUID()}"
 
     protected fun technologyId(name: String, version: String = "1.0.0"): Long =
-        jdbc.sql("SELECT id FROM technology WHERE name = :name AND version = :version")
+        jdbc.sql("SELECT id FROM component WHERE full_name = :name AND version = :version")
             .param("name", name)
             .param("version", version)
             .query(Long::class.javaObjectType)

@@ -25,27 +25,27 @@ class RepoService(private val repos: RepoRepository) {
     }
 
     @Transactional(readOnly = true)
-    fun technologies(userId: Long, repositoryId: Long, branchId: Long): TechnologyGraph {
+    fun components(userId: Long, repositoryId: Long, branchId: Long): ComponentGraph {
         if (!repos.branchBelongsTo(userId, repositoryId, branchId)) throw NotFoundException("Branch not found")
         val advisories = repos.findAdvisories(branchId)
-        val nodes = repos.findTechnologies(branchId).map { node ->
-            node.copy(advisories = advisories[node.id].orEmpty())
+        val components = repos.findComponents(branchId).map { component ->
+            component.copy(advisories = advisories[component.id].orEmpty())
         }
-        return TechnologyGraph(nodes = nodes, edges = repos.findEdges(branchId))
+        return ComponentGraph(components = components, dependencies = repos.findDependencies(branchId))
     }
 
     @Transactional(readOnly = true)
     fun export(userId: Long): List<RepoExport> {
         val branches = repos.findBranchesForExport(userId)
-        val technologies = repos.findTechnologiesForExport(userId)
-        val edges = repos.findEdgesForExport(userId)
+        val components = repos.findComponentsForExport(userId)
+        val dependencies = repos.findDependenciesForExport(userId)
         return repos.findReposForExport(userId).map { (id, remoteUrl, createdAt) ->
             RepoExport(
                 id = id,
                 remoteUrl = remoteUrl,
                 createdAt = createdAt,
                 branches = branches[id].orEmpty().map { branch ->
-                    branch.copy(technologies = technologies[branch.id].orEmpty(), edges = edges[branch.id].orEmpty())
+                    branch.copy(components = components[branch.id].orEmpty(), dependencies = dependencies[branch.id].orEmpty())
                 },
             )
         }

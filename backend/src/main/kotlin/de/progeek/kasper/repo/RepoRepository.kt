@@ -117,29 +117,33 @@ class RepoRepository(private val jdbc: JdbcClient) {
             .param("userId", userId)
             .update()
 
-    fun findTechnologies(branchId: Long): List<TechnologyNodeView> =
+    fun findComponents(branchId: Long): List<ComponentView> =
         jdbc.sql(
             """
-            SELECT t.id, t.kind, t.ecosystem, t.name, t.version, t.purl, bt.direct,
-                   e.technology_id AS eol_technology_id, e.is_eol, e.eol_date, e.product, e.cycle
-            FROM branch_technology bt
-            JOIN technology t ON t.id = bt.technology_id
-            LEFT JOIN technology_eol e ON e.technology_id = t.id
-            WHERE bt.branch_id = :branchId
-            ORDER BY t.kind, t.ecosystem, t.name, t.version, t.id
+            SELECT $COMPONENT_COLUMNS,
+                   e.component_id AS eol_component_id, e.is_eol, e.eol_date, e.product, e.cycle
+            FROM branch_component bc
+            JOIN component c ON c.id = bc.component_id
+            LEFT JOIN component_eol e ON e.component_id = c.id
+            WHERE bc.branch_id = :branchId
+            ORDER BY $COMPONENT_ORDER
             """,
         )
             .param("branchId", branchId)
             .query { rs, _ ->
-                val hasEol = rs.getObject("eol_technology_id") != null
-                TechnologyNodeView(
-                    id = rs.getLong("id"),
-                    kind = rs.getString("kind"),
-                    ecosystem = rs.getString("ecosystem"),
-                    name = rs.getString("name"),
-                    version = rs.getString("version").ifEmpty { null },
-                    purl = rs.getString("purl"),
-                    direct = rs.getBoolean("direct"),
+                val component = rs.componentExport()
+                val hasEol = rs.getObject("eol_component_id") != null
+                ComponentView(
+                    id = component.id,
+                    type = component.type,
+                    group = component.group,
+                    name = component.name,
+                    fullName = component.fullName,
+                    version = component.version,
+                    purl = component.purl,
+                    ecosystem = component.ecosystem,
+                    direct = component.direct,
+                    location = component.location,
                     advisories = emptyList(),
                     eol = if (hasEol) {
                         EolView(
@@ -159,18 +163,18 @@ class RepoRepository(private val jdbc: JdbcClient) {
         val result = LinkedHashMap<Long, MutableList<AdvisoryView>>()
         jdbc.sql(
             """
-            SELECT ta.technology_id, a.id, a.source, a.summary, a.severity, a.url
-            FROM branch_technology bt
-            JOIN technology_advisory ta ON ta.technology_id = bt.technology_id
-            JOIN advisory a ON a.id = ta.advisory_id
-            WHERE bt.branch_id = :branchId
-            ORDER BY ta.technology_id, a.id
+            SELECT ca.component_id, a.id, a.source, a.summary, a.severity, a.url
+            FROM branch_component bc
+            JOIN component_advisory ca ON ca.component_id = bc.component_id
+            JOIN advisory a ON a.id = ca.advisory_id
+            WHERE bc.branch_id = :branchId
+            ORDER BY ca.component_id, a.id
             """,
         )
             .param("branchId", branchId)
             .query { rs ->
                 val id = rs.getString("id")
-                result.getOrPut(rs.getLong("technology_id")) { mutableListOf() }.add(
+                result.getOrPut(rs.getLong("component_id")) { mutableListOf() }.add(
                     AdvisoryView(
                         id = id,
                         source = rs.getString("source"),
@@ -183,17 +187,18 @@ class RepoRepository(private val jdbc: JdbcClient) {
         return result
     }
 
-    fun findEdges(branchId: Long): List<EdgeView> =
+    fun findDependencies(branchId: Long): List<DependencyView> =
         jdbc.sql(
             """
-            SELECT parent_technology_id, child_technology_id FROM branch_edge
+            SELECT parent_component_id, child_component_id FROM branch_dependency
             WHERE branch_id = :branchId
-            ORDER BY parent_technology_id, child_technology_id
+            ORDER BY parent_component_id, child_component_id
             """,
         )
             .param("branchId", branchId)
-            .query { rs, _ -> EdgeView(rs.getLong("parent_technology_id"), rs.getLong("child_technology_id")) }
+            .query { rs, _ -> rs.getLong("parent_component_id") to rs.getLong("child_component_id") }
             .list()
+            .toDependencyViews()
 
     fun findReposForExport(userId: Long): List<Triple<Long, String, Instant>> =
         jdbc.sql("SELECT id, remote_url, created_at FROM repository WHERE user_id = :userId ORDER BY id")
@@ -217,55 +222,46 @@ class RepoRepository(private val jdbc: JdbcClient) {
                     name = rs.getString("name"),
                     lastCommit = rs.getString("last_commit"),
                     lastScanAt = rs.getInstantOrNull("last_scan_at"),
-                    technologies = emptyList(),
-                    edges = emptyList(),
+                    components = emptyList(),
+                    dependencies = emptyList(),
                 )
             }
             .list()
             .groupBy({ it.first }, { it.second })
 
-    fun findTechnologiesForExport(userId: Long): Map<Long, List<TechnologyExport>> =
+    fun findComponentsForExport(userId: Long): Map<Long, List<ComponentExport>> =
         jdbc.sql(
             """
-            SELECT bt.branch_id, t.id, t.kind, t.ecosystem, t.name, t.version, t.purl, bt.direct
-            FROM branch_technology bt
-            JOIN branch b ON b.id = bt.branch_id
+            SELECT bc.branch_id, $COMPONENT_COLUMNS
+            FROM branch_component bc
+            JOIN branch b ON b.id = bc.branch_id
             JOIN repository r ON r.id = b.repository_id
-            JOIN technology t ON t.id = bt.technology_id
+            JOIN component c ON c.id = bc.component_id
             WHERE r.user_id = :userId
-            ORDER BY bt.branch_id, t.kind, t.ecosystem, t.name, t.version, t.id
+            ORDER BY bc.branch_id, $COMPONENT_ORDER
             """,
         )
             .param("userId", userId)
-            .query { rs, _ ->
-                rs.getLong("branch_id") to TechnologyExport(
-                    id = rs.getLong("id"),
-                    kind = rs.getString("kind"),
-                    ecosystem = rs.getString("ecosystem"),
-                    name = rs.getString("name"),
-                    version = rs.getString("version").ifEmpty { null },
-                    purl = rs.getString("purl"),
-                    direct = rs.getBoolean("direct"),
-                )
-            }
+            .query { rs, _ -> rs.getLong("branch_id") to rs.componentExport() }
             .list()
             .groupBy({ it.first }, { it.second })
 
-    fun findEdgesForExport(userId: Long): Map<Long, List<EdgeView>> =
+    fun findDependenciesForExport(userId: Long): Map<Long, List<DependencyView>> =
         jdbc.sql(
             """
-            SELECT be.branch_id, be.parent_technology_id, be.child_technology_id
-            FROM branch_edge be
-            JOIN branch b ON b.id = be.branch_id
+            SELECT bd.branch_id, bd.parent_component_id, bd.child_component_id
+            FROM branch_dependency bd
+            JOIN branch b ON b.id = bd.branch_id
             JOIN repository r ON r.id = b.repository_id
             WHERE r.user_id = :userId
-            ORDER BY be.branch_id, be.parent_technology_id, be.child_technology_id
+            ORDER BY bd.branch_id, bd.parent_component_id, bd.child_component_id
             """,
         )
             .param("userId", userId)
-            .query { rs, _ -> rs.getLong("branch_id") to EdgeView(rs.getLong("parent_technology_id"), rs.getLong("child_technology_id")) }
+            .query { rs, _ -> rs.getLong("branch_id") to (rs.getLong("parent_component_id") to rs.getLong("child_component_id")) }
             .list()
             .groupBy({ it.first }, { it.second })
+            .mapValues { (_, edges) -> edges.toDependencyViews() }
 
     fun findScansForExport(userId: Long): List<ScanExport> =
         jdbc.sql(
@@ -292,20 +288,43 @@ class RepoRepository(private val jdbc: JdbcClient) {
 
     private fun findings(rs: ResultSet) = Findings(vulnerable = rs.getInt("vulnerable"), eol = rs.getInt("eol"))
 
+    private fun ResultSet.componentExport() = ComponentExport(
+        id = getLong("id"),
+        type = getString("type"),
+        group = getString("group_name"),
+        name = getString("name"),
+        fullName = getString("full_name"),
+        version = getString("version").ifEmpty { null },
+        purl = getString("purl"),
+        ecosystem = getString("ecosystem"),
+        direct = getBoolean("direct"),
+        location = getString("location"),
+    )
+
+    private fun List<Pair<Long, Long>>.toDependencyViews(): List<DependencyView> =
+        groupBy({ it.first }, { it.second })
+            .toSortedMap()
+            .map { (parent, children) -> DependencyView(parent, children.distinct().sorted()) }
+
     private companion object {
         const val OSV_VULNERABILITY_URL = "https://osv.dev/vulnerability/"
+
+        const val COMPONENT_COLUMNS =
+            "c.id, c.type, c.group_name, c.name, c.full_name, c.version, c.purl, c.ecosystem, bc.direct, bc.location"
+
+        const val COMPONENT_ORDER = "c.type, c.ecosystem, c.full_name, c.version, c.id"
 
         const val DEFAULT_BRANCH_ORDER =
             "CASE b.name WHEN 'main' THEN 0 WHEN 'master' THEN 1 ELSE 2 END, b.last_scan_at DESC NULLS LAST, b.id DESC"
 
         fun findingsOfBranch(branchIdColumn: String) = """
             SELECT count(*) FILTER (
-                       WHERE EXISTS (SELECT 1 FROM technology_advisory ta WHERE ta.technology_id = bt.technology_id)
+                       WHERE EXISTS (SELECT 1 FROM component_advisory ca WHERE ca.component_id = bc.component_id)
                    ) AS vulnerable,
                    count(*) FILTER (WHERE e.is_eol) AS eol
-            FROM branch_technology bt
-            LEFT JOIN technology_eol e ON e.technology_id = bt.technology_id
-            WHERE bt.branch_id = $branchIdColumn
+            FROM branch_component bc
+            LEFT JOIN component_eol e ON e.component_id = bc.component_id
+            WHERE bc.branch_id = $branchIdColumn
         """
     }
 }

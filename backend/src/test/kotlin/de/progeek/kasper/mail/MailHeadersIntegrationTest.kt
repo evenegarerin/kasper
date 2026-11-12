@@ -8,7 +8,7 @@ import de.progeek.kasper.notification.HookUpdatePayload
 import de.progeek.kasper.notification.NotificationKind
 import de.progeek.kasper.notification.NotificationOutbox
 import de.progeek.kasper.notification.OutboxMailer
-import de.progeek.kasper.notification.TechnologyRef
+import de.progeek.kasper.notification.ComponentRef
 import de.progeek.kasper.htmlBody
 import de.progeek.kasper.textBody
 import de.progeek.kasper.user.MailLanguage
@@ -50,7 +50,7 @@ class MailHeadersIntegrationTest : TechnologyGraphTest() {
                 listOf(
                     AlertItem(
                         type = AlertItem.EOL, repositoryId = 31, repoName = "acme/headers", branchId = 41, branchName = "main",
-                        technology = TechnologyRef(3, "runtime", "runtime", "nodejs", "16.20.0"),
+                        component = ComponentRef(3, "platform", "runtime", "nodejs", "16.20.0"),
                         eol = EolRef("nodejs", "16", "2023-09-11"),
                     ),
                 ),

@@ -17,7 +17,7 @@ class EolServiceIntegrationTest : TechnologyGraphTest() {
     private data class EolRow(val product: String, val cycle: String, val eolDate: LocalDate?, val isEol: Boolean)
 
     private fun eolRow(technologyId: Long): EolRow? =
-        jdbc.sql("SELECT product, cycle, eol_date, is_eol FROM technology_eol WHERE technology_id = :t")
+        jdbc.sql("SELECT product, cycle, eol_date, is_eol FROM component_eol WHERE component_id = :t")
             .param("t", technologyId)
             .query { rs, _ -> EolRow(rs.getString("product"), rs.getString("cycle"), rs.getObject("eol_date", LocalDate::class.java), rs.getBoolean("is_eol")) }
             .optional().orElse(null)
@@ -66,14 +66,14 @@ class EolServiceIntegrationTest : TechnologyGraphTest() {
         assertEquals(NotificationKind.ALERT, alert.kind)
         val item = alert.payload.path("items").single()
         assertEquals("eol", item.path("type").asString())
-        assertEquals(runtime, item.path("technology").path("id").asLong())
+        assertEquals(runtime, item.path("component").path("id").asLong())
         assertEquals("nodejs", item.path("eol").path("product").asString())
         assertEquals("16", item.path("eol").path("cycle").asString())
         assertEquals(today.minusDays(1).toString(), item.path("eol").path("eolDate").asString())
 
         val bobAlert = notificationsOf(bob.id).single()
         assertEquals(NotificationKind.ALERT, bobAlert.kind)
-        assertEquals(image, bobAlert.payload.path("items").single().path("technology").path("id").asLong())
+        assertEquals(image, bobAlert.payload.path("items").single().path("component").path("id").asLong())
         assertEquals("release", bobAlert.payload.path("items").single().path("branchName").asString())
         assertEquals(emptyList(), notificationsOf(carol.id))
 
@@ -89,7 +89,7 @@ class EolServiceIntegrationTest : TechnologyGraphTest() {
         use(createBranch(createRepository(user.id)), runtime)
         stub.on("GET", "/eol/python.json") { stub.json("""[{"cycle":"3.12","eol":"2028-10-31"},{"cycle":"2.7","eol":true}]""") }
 
-        assertEquals(listOf(runtime), eolService.checkTechnologies(listOf(runtime)))
+        assertEquals(listOf(runtime), eolService.checkComponents(listOf(runtime)))
 
         assertEquals(EolRow("python", "2.7", null, true), eolRow(runtime))
         assertEquals(emptyList(), notificationsOf(user.id))
@@ -111,7 +111,7 @@ class EolServiceIntegrationTest : TechnologyGraphTest() {
     private fun insertEolRow(technologyId: Long, product: String, cycle: String) {
         jdbc.sql(
             """
-            INSERT INTO technology_eol (technology_id, product, cycle, eol_date, is_eol, checked_at)
+            INSERT INTO component_eol (component_id, product, cycle, eol_date, is_eol, checked_at)
             VALUES (:t, :product, :cycle, NULL, false, now())
             """,
         )
@@ -134,7 +134,7 @@ class EolServiceIntegrationTest : TechnologyGraphTest() {
         stub.on("GET", "/eol/kotlin.json") { stub.json("""[{"cycle":"2.1","eol":false},{"cycle":"2.0","eol":"${today.minusDays(10)}"}]""") }
         stub.on("GET", "/eol/spring-boot.json") { stub.json("""[{"cycle":"3.3","eol":"2025-06-30"},{"cycle":"3.2","eol":"${today.minusDays(5)}"}]""") }
 
-        val transitions = eolService.checkTechnologies(listOf(nodeImage, kotlin, springBoot, versionlessSpringBoot, unmappedPackage))
+        val transitions = eolService.checkComponents(listOf(nodeImage, kotlin, springBoot, versionlessSpringBoot, unmappedPackage))
 
         assertEquals(setOf(kotlin, springBoot), transitions.toSet())
         assertEquals(EolRow("nodejs", "20", today.plusDays(100), false), eolRow(nodeImage))
@@ -159,7 +159,7 @@ class EolServiceIntegrationTest : TechnologyGraphTest() {
         stub.on("GET", "/eol/rails.json") { stub.json("""[{"cycle":"7.2","eol":"2026-08-09"},{"cycle":"7.1","eol":"${today.plusDays(20)}"}]""") }
         stub.on("GET", "/eol/umbraco.json") { stub.json("""[{"cycle":"17","eol":false},{"cycle":"13","eol":"${today.minusDays(1)}"}]""") }
 
-        val transitions = eolService.checkTechnologies(listOf(laravel, rails, umbraco, efCore))
+        val transitions = eolService.checkComponents(listOf(laravel, rails, umbraco, efCore))
 
         assertEquals(setOf(laravel, umbraco), transitions.toSet())
         assertEquals(EolRow("laravel", "10", today.minusDays(3), true), eolRow(laravel))
@@ -184,7 +184,7 @@ class EolServiceIntegrationTest : TechnologyGraphTest() {
             )
         }
 
-        eolService.checkTechnologies(listOf(net48, net472, net462, net35, swift))
+        eolService.checkComponents(listOf(net48, net472, net462, net35, swift))
 
         assertEquals(EolRow("dotnetfx", "4.8", null, false), eolRow(net48))
         assertEquals(EolRow("dotnetfx", "4.7.2", null, false), eolRow(net472))

@@ -69,7 +69,7 @@ class DailyCheckJobIntegrationTest : TechnologyGraphTest() {
     }
 
     private fun eolState(technologyId: Long): Boolean? =
-        jdbc.sql("SELECT is_eol FROM technology_eol WHERE technology_id = :t")
+        jdbc.sql("SELECT is_eol FROM component_eol WHERE component_id = :t")
             .param("t", technologyId)
             .query(Boolean::class.javaObjectType)
             .list()
@@ -78,9 +78,9 @@ class DailyCheckJobIntegrationTest : TechnologyGraphTest() {
     private fun ingest(user: TestUser, stack: Stack) {
         val branchId = jdbc.sql(
             """
-            SELECT bt.branch_id FROM branch_technology bt
+            SELECT bt.branch_id FROM branch_component bt
             JOIN branch b ON b.id = bt.branch_id JOIN repository r ON r.id = b.repository_id
-            WHERE r.user_id = :u AND bt.technology_id = :t LIMIT 1
+            WHERE r.user_id = :u AND bt.component_id = :t LIMIT 1
             """,
         ).param("u", user.id).param("t", stack.pkg).query(Long::class.javaObjectType).single()
         publishIngested(ScanIngestedEvent(createScan(branchId), branchId, user.id, listOf(stack.pkg, stack.runtime)))

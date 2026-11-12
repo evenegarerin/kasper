@@ -21,11 +21,11 @@ class IngestRetentionRaceIntegrationTest : TechnologyGraphTest() {
     @Autowired
     lateinit var ingestRetention: IngestRetentionService
 
-    private fun technologyExists(id: Long): Boolean =
-        jdbc.sql("SELECT count(*) FROM technology WHERE id = :id").param("id", id).query(Int::class.javaObjectType).single() == 1
+    private fun componentExists(id: Long): Boolean =
+        jdbc.sql("SELECT count(*) FROM component WHERE id = :id").param("id", id).query(Int::class.javaObjectType).single() == 1
 
-    private fun linkedTechnologies(branchId: Long): List<Long> =
-        jdbc.sql("SELECT technology_id FROM branch_technology WHERE branch_id = :id").param("id", branchId)
+    private fun linkedComponents(branchId: Long): List<Long> =
+        jdbc.sql("SELECT component_id FROM branch_component WHERE branch_id = :id").param("id", branchId)
             .query(Long::class.javaObjectType).list().filterNotNull()
 
     private fun waitForBlockedLock() {
@@ -40,14 +40,14 @@ class IngestRetentionRaceIntegrationTest : TechnologyGraphTest() {
 
     private fun CountDownLatch.awaitOrFail() = assertTrue(await(WAIT_SECONDS, TimeUnit.SECONDS), "timed out")
 
-    private fun ingestInBackground(key: TechnologyKey, branchId: Long, afterUpsert: () -> Unit = {}): Pair<Thread, AtomicReference<Any>> {
+    private fun ingestInBackground(key: ComponentKey, branchId: Long, afterUpsert: () -> Unit = {}): Pair<Thread, AtomicReference<Any>> {
         val outcome = AtomicReference<Any>()
         val worker = thread {
             try {
                 transactionTemplate.executeWithoutResult {
-                    val id = ingestRepository.upsertTechnologies(listOf(key), emptyMap(), Instant.now()).idsByKey.getValue(key)
+                    val id = ingestRepository.upsertComponents(listOf(ComponentRow(key, "library", null, key.fullName, null)), Instant.now()).idsByKey.getValue(key)
                     afterUpsert()
-                    ingestRepository.replaceBranchTechnologies(branchId, mapOf(id to true))
+                    ingestRepository.replaceBranchComponents(branchId, mapOf(id to BranchComponentUsage(true, null)))
                     outcome.set(id)
                 }
             } catch (ex: Exception) {
@@ -65,18 +65,18 @@ class IngestRetentionRaceIntegrationTest : TechnologyGraphTest() {
         val upserted = CountDownLatch(1)
         val release = CountDownLatch(1)
 
-        val (worker, outcome) = ingestInBackground(TechnologyKey("package", "npm", name, "1.0.0"), branchId) {
+        val (worker, outcome) = ingestInBackground(ComponentKey("npm", name, "1.0.0"), branchId) {
             upserted.countDown()
             release.await(WAIT_SECONDS, TimeUnit.SECONDS)
         }
         upserted.awaitOrFail()
-        ingestRetention.deleteOrphanedTechnologies()
-        assertTrue(technologyExists(existing), "retention must not delete a row the ingest has locked")
+        ingestRetention.deleteOrphanedComponents()
+        assertTrue(componentExists(existing), "retention must not delete a row the ingest has locked")
         release.countDown()
         worker.join(TimeUnit.SECONDS.toMillis(WAIT_SECONDS))
 
         assertEquals(existing, outcome.get())
-        assertEquals(listOf(existing), linkedTechnologies(branchId))
+        assertEquals(listOf(existing), linkedComponents(branchId))
     }
 
     @Test
@@ -91,11 +91,11 @@ class IngestRetentionRaceIntegrationTest : TechnologyGraphTest() {
         val retention = thread {
             try {
                 transactionTemplate.executeWithoutResult {
-                    jdbc.sql("SELECT id FROM technology WHERE id = :id FOR UPDATE").param("id", existing)
+                    jdbc.sql("SELECT id FROM component WHERE id = :id FOR UPDATE").param("id", existing)
                         .query(Long::class.javaObjectType).single()
                     locked.countDown()
                     proceed.await(WAIT_SECONDS, TimeUnit.SECONDS)
-                    ingestRepository.deleteOrphanedTechnologies(listOf(existing))
+                    ingestRepository.deleteOrphanedComponents(listOf(existing))
                 }
             } catch (ex: Exception) {
                 retentionFailure.set(ex)
@@ -103,7 +103,7 @@ class IngestRetentionRaceIntegrationTest : TechnologyGraphTest() {
         }
         locked.awaitOrFail()
 
-        val (worker, outcome) = ingestInBackground(TechnologyKey("package", "npm", name, "1.0.0"), branchId)
+        val (worker, outcome) = ingestInBackground(ComponentKey("npm", name, "1.0.0"), branchId)
         waitForBlockedLock()
         proceed.countDown()
         retention.join(TimeUnit.SECONDS.toMillis(WAIT_SECONDS))
@@ -113,8 +113,8 @@ class IngestRetentionRaceIntegrationTest : TechnologyGraphTest() {
         val result = assertNotNull(outcome.get())
         assertTrue(result is Long, "ingest failed: $result")
         assertNotEquals(existing, result)
-        assertTrue(technologyExists(result))
-        assertEquals(listOf(result), linkedTechnologies(branchId))
+        assertTrue(componentExists(result))
+        assertEquals(listOf(result), linkedComponents(branchId))
     }
 
     private companion object {

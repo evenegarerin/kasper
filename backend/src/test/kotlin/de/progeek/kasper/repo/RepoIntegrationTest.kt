@@ -27,7 +27,7 @@ class RepoIntegrationTest : ScanTestSupport() {
             .param("severity", severity)
             .param("url", url)
             .update()
-        jdbc.sql("INSERT INTO technology_advisory (technology_id, advisory_id) VALUES (:t, :a)")
+        jdbc.sql("INSERT INTO component_advisory (component_id, advisory_id) VALUES (:t, :a)")
             .param("t", technologyId)
             .param("a", id)
             .update()
@@ -36,7 +36,7 @@ class RepoIntegrationTest : ScanTestSupport() {
     private fun seedEol(technologyId: Long, isEol: Boolean, eolDate: LocalDate?) {
         jdbc.sql(
             """
-            INSERT INTO technology_eol (technology_id, product, cycle, eol_date, is_eol, checked_at)
+            INSERT INTO component_eol (component_id, product, cycle, eol_date, is_eol, checked_at)
             VALUES (:t, 'nodejs', '16', :eolDate, :isEol, now())
             """,
         )
@@ -47,16 +47,20 @@ class RepoIntegrationTest : ScanTestSupport() {
     }
 
     @Test
-    fun `list, detail and technologies with findings`() {
+    fun `list, detail and components with findings`() {
         val user = newUser()
-        val (vuln, old, fine, transitive) = List(4) { uniqueName() }
+        val (old, fine, transitive) = List(3) { uniqueName() }
+        val vulnScope = "@" + uniqueName("scope")
+        val vulnShortName = uniqueName("core")
+        val vuln = "$vulnScope/$vulnShortName"
+        val vulnPurl = "pkg:npm/%40${vulnScope.drop(1)}/$vulnShortName@1.0.0"
         val runtime = uniqueName("runtime")
         ingest(
             user,
             payload(
                 user.email,
                 listOf(
-                    Node("1", vuln, direct = true, dependsOn = listOf("2")),
+                    Node("1", vuln, direct = true, dependsOn = listOf("3", "2"), purl = vulnPurl),
                     Node("2", transitive, version = null),
                     Node("3", fine, direct = true),
                     Node("4", runtime, kind = "runtime", ecosystem = "runtime", version = "16"),
@@ -111,33 +115,46 @@ class RepoIntegrationTest : ScanTestSupport() {
             jsonPath("$.branches[1].findings.eol") { value(1) }
         }
 
-        mockMvc.get("/api/repos/$repositoryId/branches/$mainId/technologies") { session = user.session }.andExpect {
+        val fineId = technologyId(fine)
+        mockMvc.get("/api/repos/$repositoryId/branches/$mainId/components") { session = user.session }.andExpect {
             status { isOk() }
-            jsonPath("$.nodes", hasSize<Any>(4))
-            jsonPath("$.edges", hasSize<Any>(1))
-            jsonPath("$.edges[0].parent") { value(vulnId) }
-            jsonPath("$.edges[0].child") { value(transitiveId) }
+            jsonPath("$.components", hasSize<Any>(4))
+            jsonPath("$.dependencies", hasSize<Any>(1))
+            jsonPath("$.dependencies[0].ref") { value(vulnId) }
+            jsonPath("$.dependencies[0].dependsOn") { value(contains(*listOf(fineId, transitiveId).sorted().map { equalTo(it.toInt()) }.toTypedArray())) }
 
-            jsonPath("$.nodes[?(@.id == $vulnId)].direct") { value(true) }
-            jsonPath("$.nodes[?(@.id == $vulnId)].version") { value("1.0.0") }
-            jsonPath("$.nodes[?(@.id == $vulnId)].kind") { value("package") }
-            jsonPath("$.nodes[?(@.id == $vulnId)].ecosystem") { value("npm") }
-            jsonPath("$.nodes[?(@.id == $vulnId)].advisories[*].url") {
+            jsonPath("$.components[?(@.id == $vulnId)].type") { value(contains("library")) }
+            jsonPath("$.components[?(@.id == $vulnId)].group") { value(contains(vulnScope)) }
+            jsonPath("$.components[?(@.id == $vulnId)].name") { value(contains(vulnShortName)) }
+            jsonPath("$.components[?(@.id == $vulnId)].fullName") { value(contains(vuln)) }
+            jsonPath("$.components[?(@.id == $vulnId)].direct") { value(true) }
+            jsonPath("$.components[?(@.id == $vulnId)].version") { value("1.0.0") }
+            jsonPath("$.components[?(@.id == $vulnId)].purl") { value(contains(vulnPurl)) }
+            jsonPath("$.components[?(@.id == $vulnId)].ecosystem") { value("npm") }
+            jsonPath("$.components[?(@.id == $vulnId)].location") { value(containsInAnyOrder(nullValue())) }
+            jsonPath("$.components[?(@.id == $vulnId)].advisories[*].url") {
                 value(containsInAnyOrder(matchesPattern("https://osv\\.dev/vulnerability/GHSA-.*"), equalTo("https://example.com/adv")))
             }
-            jsonPath("$.nodes[?(@.id == $vulnId)].advisories[*].severity") { value(containsInAnyOrder("HIGH", null)) }
-            jsonPath("$.nodes[?(@.id == $vulnId)].eol") { value(containsInAnyOrder(nullValue())) }
+            jsonPath("$.components[?(@.id == $vulnId)].advisories[*].severity") { value(containsInAnyOrder("HIGH", null)) }
+            jsonPath("$.components[?(@.id == $vulnId)].eol") { value(containsInAnyOrder(nullValue())) }
 
-            jsonPath("$.nodes[?(@.id == $transitiveId)].version") { value(containsInAnyOrder(nullValue())) }
-            jsonPath("$.nodes[?(@.id == $transitiveId)].direct") { value(false) }
-            jsonPath("$.nodes[?(@.id == $transitiveId)].purl") { value(containsInAnyOrder(nullValue())) }
+            jsonPath("$.components[?(@.id == $transitiveId)].group") { value(containsInAnyOrder(nullValue())) }
+            jsonPath("$.components[?(@.id == $transitiveId)].name") { value(contains(transitive)) }
+            jsonPath("$.components[?(@.id == $transitiveId)].fullName") { value(contains(transitive)) }
+            jsonPath("$.components[?(@.id == $transitiveId)].version") { value(containsInAnyOrder(nullValue())) }
+            jsonPath("$.components[?(@.id == $transitiveId)].direct") { value(false) }
+            jsonPath("$.components[?(@.id == $transitiveId)].purl") { value(containsInAnyOrder(nullValue())) }
 
-            jsonPath("$.nodes[?(@.id == $runtimeId)].eol.isEol") { value(true) }
-            jsonPath("$.nodes[?(@.id == $runtimeId)].eol.eolDate") { value("2023-09-11") }
-            jsonPath("$.nodes[?(@.id == $runtimeId)].eol.product") { value("nodejs") }
-            jsonPath("$.nodes[?(@.id == $runtimeId)].eol.cycle") { value("16") }
-            jsonPath("$.nodes[?(@.id == $runtimeId)].advisories", hasSize<Any>(1))
+            jsonPath("$.components[?(@.id == $runtimeId)].type") { value(contains("platform")) }
+            jsonPath("$.components[?(@.id == $runtimeId)].ecosystem") { value(contains("runtime")) }
+            jsonPath("$.components[?(@.id == $runtimeId)].eol.isEol") { value(true) }
+            jsonPath("$.components[?(@.id == $runtimeId)].eol.eolDate") { value("2023-09-11") }
+            jsonPath("$.components[?(@.id == $runtimeId)].eol.product") { value("nodejs") }
+            jsonPath("$.components[?(@.id == $runtimeId)].eol.cycle") { value("16") }
+            jsonPath("$.components[?(@.id == $runtimeId)].advisories", hasSize<Any>(1))
         }
+        mockMvc.get("/api/repos/$repositoryId/branches/$mainId/technologies") { session = user.session }
+            .andExpect { status { isNotFound() } }
     }
 
     @Test
@@ -176,7 +193,7 @@ class RepoIntegrationTest : ScanTestSupport() {
         mockMvc.get("/api/repos") { session = other.session }.andExpect { jsonPath("$", hasSize<Any>(0)) }
         listOf(
             "/api/repos/$repositoryId",
-            "/api/repos/$repositoryId/branches/$branchId/technologies",
+            "/api/repos/$repositoryId/branches/$branchId/components",
         ).forEach { path ->
             mockMvc.get(path) { session = other.session }.andExpect {
                 status { isNotFound() }
@@ -194,7 +211,7 @@ class RepoIntegrationTest : ScanTestSupport() {
         }
         ingest(other, payload(other.email, listOf(Node("1", uniqueName()))))
         val otherRepositoryId = repositoryId(other.id)
-        mockMvc.get("/api/repos/$otherRepositoryId/branches/$branchId/technologies") { session = other.session }
+        mockMvc.get("/api/repos/$otherRepositoryId/branches/$branchId/components") { session = other.session }
             .andExpect { status { isNotFound() } }
         mockMvc.get("/api/repos/999999999999") { session = other.session }.andExpect { status { isNotFound() } }
         mockMvc.get("/api/repos/not-a-number") { session = other.session }.andExpect { status { isNotFound() } }
@@ -222,7 +239,7 @@ class RepoIntegrationTest : ScanTestSupport() {
         mockMvc.get("/api/repos/$repositoryId") { session = user.session }.andExpect {
             jsonPath("$.branches[*].name") { value(contains("main")) }
         }
-        mockMvc.get("/api/repos/$repositoryId/branches/$featureId/technologies") { session = user.session }
+        mockMvc.get("/api/repos/$repositoryId/branches/$featureId/components") { session = user.session }
             .andExpect { status { isNotFound() } }
 
         mockMvc.delete("/api/repos/$repositoryId/branches/$mainId") {

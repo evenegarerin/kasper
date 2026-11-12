@@ -1,7 +1,9 @@
 package de.progeek.kasper.matching
 
 import de.progeek.kasper.IntegrationTest
+import de.progeek.kasper.ingest.ComponentIdentity
 import de.progeek.kasper.ingest.ScanIngestedEvent
+import de.progeek.kasper.ingest.ScanV1Components
 import de.progeek.kasper.notification.NotificationMode
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
@@ -63,29 +65,33 @@ abstract class TechnologyGraphTest : IntegrationTest() {
             .param("repositoryId", repositoryId).param("name", name)
             .query(Long::class.javaObjectType).single()
 
-    protected fun technology(kind: String, ecosystem: String, name: String, version: String): Long =
-        jdbc.sql(
+    protected fun technology(kind: String, ecosystem: String, name: String, version: String): Long {
+        val split = ComponentIdentity.split(ecosystem, name)
+        return jdbc.sql(
             """
-            INSERT INTO technology (kind, ecosystem, name, version) VALUES (:kind, :ecosystem, :name, :version)
-            ON CONFLICT (kind, ecosystem, name, version) DO UPDATE SET kind = EXCLUDED.kind
+            INSERT INTO component (type, group_name, name, version, ecosystem, full_name)
+            VALUES (:type, :group, :name, :version, :ecosystem, :fullName)
+            ON CONFLICT (ecosystem, full_name, version) DO UPDATE SET type = EXCLUDED.type
             RETURNING id
             """,
         )
-            .param("kind", kind).param("ecosystem", ecosystem).param("name", name).param("version", version)
+            .param("type", ScanV1Components.typeOf(kind)).param("group", split.group).param("name", split.name)
+            .param("version", version).param("ecosystem", ecosystem).param("fullName", name)
             .query(Long::class.javaObjectType).single()
+    }
 
     protected fun npm(name: String, version: String) = technology("package", "npm", name, version)
 
     protected fun markChecked(vararg technologyIds: Long, at: Instant = Instant.now().minus(Duration.ofDays(1))) {
         technologyIds.forEach {
-            jdbc.sql("UPDATE technology SET last_checked_at = :at WHERE id = :id")
+            jdbc.sql("UPDATE component SET last_checked_at = :at WHERE id = :id")
                 .param("at", at.atOffset(ZoneOffset.UTC)).param("id", it).update()
         }
     }
 
     protected fun use(branchId: Long, vararg technologyIds: Long) {
         technologyIds.forEach {
-            jdbc.sql("INSERT INTO branch_technology (branch_id, technology_id, direct) VALUES (:b, :t, true) ON CONFLICT DO NOTHING")
+            jdbc.sql("INSERT INTO branch_component (branch_id, component_id, direct) VALUES (:b, :t, true) ON CONFLICT DO NOTHING")
                 .param("b", branchId).param("t", it).update()
         }
     }
@@ -93,8 +99,8 @@ abstract class TechnologyGraphTest : IntegrationTest() {
     protected fun createScan(branchId: Long, scannerVersion: String = "hook-v1", receivedAt: Instant = Instant.now()): Long =
         jdbc.sql(
             """
-            INSERT INTO scan (branch_id, commit, schema_version, scanner_version, received_at)
-            VALUES (:branchId, 'abcdef0123456789', 1, :scannerVersion, :receivedAt) RETURNING id
+            INSERT INTO scan (branch_id, commit, spec_version, scanner_version, received_at)
+            VALUES (:branchId, 'abcdef0123456789', 'scan-v1', :scannerVersion, :receivedAt) RETURNING id
             """,
         )
             .param("branchId", branchId).param("scannerVersion", scannerVersion)
@@ -135,11 +141,11 @@ abstract class TechnologyGraphTest : IntegrationTest() {
             .list()
 
     protected fun advisoryLinks(technologyId: Long): List<String> =
-        jdbc.sql("SELECT advisory_id FROM technology_advisory WHERE technology_id = :t ORDER BY advisory_id")
+        jdbc.sql("SELECT advisory_id FROM component_advisory WHERE component_id = :t ORDER BY advisory_id")
             .param("t", technologyId).query(String::class.java).list().filterNotNull()
 
     protected fun lastCheckedAt(technologyId: Long): OffsetDateTime? =
-        jdbc.sql("SELECT last_checked_at FROM technology WHERE id = :t")
+        jdbc.sql("SELECT last_checked_at FROM component WHERE id = :t")
             .param("t", technologyId)
             .query { rs, _ -> rs.getObject("last_checked_at", OffsetDateTime::class.java) }
             .list()

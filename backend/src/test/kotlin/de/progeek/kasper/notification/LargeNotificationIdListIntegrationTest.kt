@@ -56,8 +56,8 @@ class LargeNotificationIdListIntegrationTest : TechnologyGraphTest() {
         matching.upsertEol(technologyId, "nodejs", "18", LocalDate.parse("2025-04-30"), true, Instant.now())
         val ids = idsAround(technologyId)
 
-        assertEquals(listOf(Triple(technologyId, repositoryId, branchId)), findings.findAffectedBranches(ids).map { Triple(it.technologyId, it.repositoryId, it.branchId) })
-        assertEquals(setOf(technologyId), findings.findTechnologies(ids).keys)
+        assertEquals(listOf(Triple(technologyId, repositoryId, branchId)), findings.findAffectedBranches(ids).map { Triple(it.componentId, it.repositoryId, it.branchId) })
+        assertEquals(setOf(technologyId), findings.findComponents(ids).keys)
         assertEquals(setOf(advisoryId), findings.findAdvisories((1..overBindLimit).map { "missing-$it" } + advisoryId).keys)
         assertEquals(EolRef("nodejs", "18", "2025-04-30"), findings.findEol(ids)[technologyId])
     }

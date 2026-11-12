@@ -31,7 +31,7 @@ class RepoController(private val repoService: RepoService) {
         repoService.deleteBranch(CurrentUser.id(), id, branchId)
     }
 
-    @GetMapping("/{id:[0-9]{1,18}}/branches/{branchId:[0-9]{1,18}}/technologies")
-    fun technologies(@PathVariable id: Long, @PathVariable branchId: Long): TechnologyGraph =
-        repoService.technologies(CurrentUser.id(), id, branchId)
+    @GetMapping("/{id:[0-9]{1,18}}/branches/{branchId:[0-9]{1,18}}/components")
+    fun components(@PathVariable id: Long, @PathVariable branchId: Long): ComponentGraph =
+        repoService.components(CurrentUser.id(), id, branchId)
 }

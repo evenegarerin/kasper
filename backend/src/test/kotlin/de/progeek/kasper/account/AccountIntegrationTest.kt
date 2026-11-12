@@ -64,7 +64,7 @@ class AccountIntegrationTest : TechnologyGraphTest() {
     }
 
     private fun countBranchRows(branchId: Long): Map<String, Int> =
-        listOf("branch" to "id", "branch_technology" to "branch_id", "branch_edge" to "branch_id", "scan" to "branch_id")
+        listOf("branch" to "id", "branch_component" to "branch_id", "branch_dependency" to "branch_id", "scan" to "branch_id")
             .associate { (table, column) ->
                 table to jdbc.sql("SELECT count(*) FROM $table WHERE $column = :b").param("b", branchId)
                     .query(Int::class.javaObjectType).single()
@@ -108,7 +108,7 @@ class AccountIntegrationTest : TechnologyGraphTest() {
         val parent = npm(unique("delete-parent"), "1.0.0")
         val child = npm(unique("delete-child"), "2.0.0")
         use(branchId, parent, child)
-        jdbc.sql("INSERT INTO branch_edge (branch_id, parent_technology_id, child_technology_id) VALUES (:b, :p, :c)")
+        jdbc.sql("INSERT INTO branch_dependency (branch_id, parent_component_id, child_component_id) VALUES (:b, :p, :c)")
             .param("b", branchId).param("p", parent).param("c", child).update()
         createScan(branchId)
         setMode(userId, null, NotificationMode.ON)
@@ -126,7 +126,7 @@ class AccountIntegrationTest : TechnologyGraphTest() {
         assertEquals(countBranchRows(branchId).mapValues { 0 }, countBranchRows(branchId))
         assertEquals(
             2,
-            jdbc.sql("SELECT count(*) FROM technology WHERE id IN (:ids)").param("ids", listOf(parent, child))
+            jdbc.sql("SELECT count(*) FROM component WHERE id IN (:ids)").param("ids", listOf(parent, child))
                 .query(Int::class.javaObjectType).single(),
             "global technology rows are shared and stay",
         )
@@ -204,11 +204,12 @@ class AccountIntegrationTest : TechnologyGraphTest() {
         val repositoryId = createRepository(userId, "github.com/acme/${unique("export")}")
         val branchId = createBranch(repositoryId, "main")
         jdbc.sql("UPDATE branch SET last_commit = 'cafebabe', last_scan_at = now() WHERE id = :b").param("b", branchId).update()
-        val parentName = unique("export-parent")
+        val parentShortName = unique("export-parent")
+        val parentName = "@acme/$parentShortName"
         val parent = npm(parentName, "1.2.3")
         val child = npm(unique("export-child"), "4.5.6")
         use(branchId, parent, child)
-        jdbc.sql("INSERT INTO branch_edge (branch_id, parent_technology_id, child_technology_id) VALUES (:b, :p, :c)")
+        jdbc.sql("INSERT INTO branch_dependency (branch_id, parent_component_id, child_component_id) VALUES (:b, :p, :c)")
             .param("b", branchId).param("p", parent).param("c", child).update()
         val scannedAt = Instant.parse("2026-10-01T12:00:00Z")
         createScan(branchId, "hook-v1", scannedAt)
@@ -254,18 +255,25 @@ class AccountIntegrationTest : TechnologyGraphTest() {
         assertEquals("main", branch["name"].asString())
         assertEquals("cafebabe", branch["lastCommit"].asString())
         assertTrue(branch["lastScanAt"].isString)
-        val technologies = branch["technologies"].values().associateBy { n: JsonNode -> n["id"].asLong() }
-        assertEquals(setOf(parent, child), technologies.keys)
-        val parentNode = technologies.getValue(parent)
-        assertEquals("package", parentNode["kind"].asString())
+        val components = branch["components"].values().associateBy { n: JsonNode -> n["id"].asLong() }
+        assertEquals(setOf(parent, child), components.keys)
+        val parentNode = components.getValue(parent)
+        assertEquals(
+            setOf("id", "type", "group", "name", "fullName", "version", "purl", "ecosystem", "direct", "location"),
+            parentNode.propertyNames().toSet(),
+        )
+        assertEquals("library", parentNode["type"].asString())
+        assertEquals("@acme", parentNode["group"].asString())
+        assertEquals(parentShortName, parentNode["name"].asString())
+        assertEquals(parentName, parentNode["fullName"].asString())
         assertEquals("npm", parentNode["ecosystem"].asString())
-        assertEquals(parentName, parentNode["name"].asString())
         assertEquals("1.2.3", parentNode["version"].asString())
-        assertTrue(parentNode.has("purl"))
+        assertTrue(parentNode["purl"].isNull)
+        assertTrue(parentNode["location"].isNull)
         assertTrue(parentNode["direct"].asBoolean())
-        val edge = branch["edges"].values().single()
-        assertEquals(parent, edge["parent"].asLong())
-        assertEquals(child, edge["child"].asLong())
+        val dependency = branch["dependencies"].values().single()
+        assertEquals(parent, dependency["ref"].asLong())
+        assertEquals(listOf(child), dependency["dependsOn"].values().map { n: JsonNode -> n.asLong() })
 
         val scan = export["scans"].values().single()
         assertEquals("abcdef0123456789", scan["commit"].asString())

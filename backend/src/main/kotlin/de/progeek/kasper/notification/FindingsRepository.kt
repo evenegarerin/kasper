@@ -6,7 +6,7 @@ import java.sql.ResultSet
 import java.time.LocalDate
 
 data class AffectedBranch(
-    val technologyId: Long,
+    val componentId: Long,
     val userId: Long,
     val repositoryId: Long,
     val repoName: String,
@@ -16,24 +16,24 @@ data class AffectedBranch(
 
 @Repository
 class FindingsRepository(private val jdbc: JdbcClient) {
-    fun findAffectedBranches(technologyIds: Collection<Long>): List<AffectedBranch> {
-        if (technologyIds.isEmpty()) return emptyList()
+    fun findAffectedBranches(componentIds: Collection<Long>): List<AffectedBranch> {
+        if (componentIds.isEmpty()) return emptyList()
         return jdbc.sql(
             """
-            SELECT bt.technology_id, r.user_id, r.id AS repository_id, r.normalized_remote_url,
+            SELECT bc.component_id, r.user_id, r.id AS repository_id, r.normalized_remote_url,
                    b.id AS branch_id, b.name AS branch_name
-            FROM technology t
-            JOIN branch_technology bt ON bt.technology_id = t.id
-            JOIN branch b ON b.id = bt.branch_id
+            FROM component c
+            JOIN branch_component bc ON bc.component_id = c.id
+            JOIN branch b ON b.id = bc.branch_id
             JOIN repository r ON r.id = b.repository_id
-            WHERE t.id = ANY(CAST(:ids AS bigint[]))
-            ORDER BY r.user_id, r.id, b.name, bt.technology_id
+            WHERE c.id = ANY(CAST(:ids AS bigint[]))
+            ORDER BY r.user_id, r.id, b.name, bc.component_id
             """,
         )
-            .param("ids", technologyIds.toTypedArray())
+            .param("ids", componentIds.toTypedArray())
             .query { rs, _ ->
                 AffectedBranch(
-                    technologyId = rs.getLong("technology_id"),
+                    componentId = rs.getLong("component_id"),
                     userId = rs.getLong("user_id"),
                     repositoryId = rs.getLong("repository_id"),
                     repoName = repoDisplayName(rs.getString("normalized_remote_url")),
@@ -44,11 +44,11 @@ class FindingsRepository(private val jdbc: JdbcClient) {
             .list()
     }
 
-    fun findTechnologies(ids: Collection<Long>): Map<Long, TechnologyRef> {
+    fun findComponents(ids: Collection<Long>): Map<Long, ComponentRef> {
         if (ids.isEmpty()) return emptyMap()
-        return jdbc.sql("SELECT id, kind, ecosystem, name, version FROM technology WHERE id = ANY(CAST(:ids AS bigint[]))")
+        return jdbc.sql("SELECT id, type, ecosystem, full_name, version FROM component WHERE id = ANY(CAST(:ids AS bigint[]))")
             .param("ids", ids.toTypedArray())
-            .query { rs, _ -> rs.technologyRef() }
+            .query { rs, _ -> rs.componentRef() }
             .list()
             .associateBy { it.id }
     }
@@ -62,20 +62,20 @@ class FindingsRepository(private val jdbc: JdbcClient) {
             .associateBy { it.id }
     }
 
-    fun findEol(technologyIds: Collection<Long>): Map<Long, EolRef> {
-        if (technologyIds.isEmpty()) return emptyMap()
-        return jdbc.sql("SELECT technology_id, product, cycle, eol_date FROM technology_eol WHERE technology_id = ANY(CAST(:ids AS bigint[]))")
-            .param("ids", technologyIds.toTypedArray())
-            .query { rs, _ -> rs.getLong("technology_id") to checkNotNull(rs.eolRefOrNull()) }
+    fun findEol(componentIds: Collection<Long>): Map<Long, EolRef> {
+        if (componentIds.isEmpty()) return emptyMap()
+        return jdbc.sql("SELECT component_id, product, cycle, eol_date FROM component_eol WHERE component_id = ANY(CAST(:ids AS bigint[]))")
+            .param("ids", componentIds.toTypedArray())
+            .query { rs, _ -> rs.getLong("component_id") to checkNotNull(rs.eolRefOrNull()) }
             .list()
             .toMap()
     }
 
-    private fun ResultSet.technologyRef() = TechnologyRef(
+    private fun ResultSet.componentRef() = ComponentRef(
         id = getLong("id"),
-        kind = getString("kind"),
+        type = getString("type"),
         ecosystem = getString("ecosystem"),
-        name = getString("name"),
+        fullName = getString("full_name"),
         version = getString("version"),
     )
 

@@ -71,13 +71,13 @@ class DemoDataSeederIntegrationTest : IntegrationTest() {
         val detail = repoService.detail(user.userId, repo.id)
         assertEquals(setOf("main", "feature/upgrade-deps"), detail.branches.map { it.name }.toSet())
         detail.branches.forEach { branch ->
-            val graph = repoService.technologies(user.userId, repo.id, branch.id)
-            assertTrue(graph.nodes.size >= 10, "branch ${branch.name} has nodes")
-            assertTrue(graph.edges.isNotEmpty(), "branch ${branch.name} has edges")
+            val graph = repoService.components(user.userId, repo.id, branch.id)
+            assertTrue(graph.components.size >= 10, "branch ${branch.name} has components")
+            assertTrue(graph.dependencies.isNotEmpty(), "branch ${branch.name} has dependencies")
         }
-        val mainNodes = repoService.technologies(user.userId, repo.id, detail.branches.single { it.name == "main" }.id).nodes
+        val mainNodes = repoService.components(user.userId, repo.id, detail.branches.single { it.name == "main" }.id).components
         val featureNodes =
-            repoService.technologies(user.userId, repo.id, detail.branches.single { it.name == "feature/upgrade-deps" }.id).nodes
+            repoService.components(user.userId, repo.id, detail.branches.single { it.name == "feature/upgrade-deps" }.id).components
         assertEquals("4.17.15", mainNodes.single { it.name == "lodash" }.version)
         assertEquals("4.17.21", featureNodes.single { it.name == "lodash" }.version)
     }

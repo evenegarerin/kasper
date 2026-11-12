@@ -146,7 +146,7 @@ class RetentionJobIntegrationTest : TechnologyGraphTest() {
         val technology = npm(unique("retained"), "1.0.0")
         val child = npm(unique("retained-child"), "1.0.0")
         use(branch, technology, child)
-        jdbc.sql("INSERT INTO branch_edge (branch_id, parent_technology_id, child_technology_id) VALUES (:b, :p, :c)")
+        jdbc.sql("INSERT INTO branch_dependency (branch_id, parent_component_id, child_component_id) VALUES (:b, :p, :c)")
             .param("b", branch).param("p", technology).param("c", child).update()
         val veryOld = createScan(branch, "hook-v1", Instant.now().minus(days(400)))
         val old = createScan(branch, "hook-v1", Instant.now().minus(days(181)))
@@ -162,8 +162,8 @@ class RetentionJobIntegrationTest : TechnologyGraphTest() {
         assertTrue(exists("scan", "id", recent))
         assertTrue(exists("scan", "id", onlyScanOfStaleBranch), "the latest scan of a branch is kept regardless of age")
         assertFalse(exists("scan", "id", staleOlder))
-        assertTrue(exists("branch_technology", "branch_id", branch))
-        assertTrue(exists("branch_edge", "branch_id", branch))
+        assertTrue(exists("branch_component", "branch_id", branch))
+        assertTrue(exists("branch_dependency", "branch_id", branch))
     }
 
     @Test
@@ -175,20 +175,20 @@ class RetentionJobIntegrationTest : TechnologyGraphTest() {
         val edgeChild = npm(unique("edge-child"), "1.0.0")
         val orphan = npm(unique("orphan"), "1.0.0")
         use(branch, used)
-        jdbc.sql("INSERT INTO branch_edge (branch_id, parent_technology_id, child_technology_id) VALUES (:b, :p, :c)")
+        jdbc.sql("INSERT INTO branch_dependency (branch_id, parent_component_id, child_component_id) VALUES (:b, :p, :c)")
             .param("b", branch).param("p", edgeParent).param("c", edgeChild).update()
         val advisoryId = unique("GHSA-orphan")
         jdbc.sql("INSERT INTO advisory (id, source, ecosystem, package, modified_at, raw) VALUES (:id, 'osv', 'npm', 'x', now(), '{}')")
             .param("id", advisoryId).update()
-        jdbc.sql("INSERT INTO technology_advisory (technology_id, advisory_id) VALUES (:t, :a)").param("t", orphan).param("a", advisoryId).update()
-        jdbc.sql("INSERT INTO technology_advisory (technology_id, advisory_id) VALUES (:t, :a)").param("t", used).param("a", advisoryId).update()
+        jdbc.sql("INSERT INTO component_advisory (component_id, advisory_id) VALUES (:t, :a)").param("t", orphan).param("a", advisoryId).update()
+        jdbc.sql("INSERT INTO component_advisory (component_id, advisory_id) VALUES (:t, :a)").param("t", used).param("a", advisoryId).update()
 
-        assertTrue(ingestRetention.deleteOrphanedTechnologies() >= 1)
+        assertTrue(ingestRetention.deleteOrphanedComponents() >= 1)
 
-        assertFalse(exists("technology", "id", orphan))
-        assertFalse(exists("technology_advisory", "technology_id", orphan))
-        listOf(used, edgeParent, edgeChild).forEach { assertTrue(exists("technology", "id", it)) }
-        assertTrue(exists("technology_advisory", "technology_id", used))
+        assertFalse(exists("component", "id", orphan))
+        assertFalse(exists("component_advisory", "component_id", orphan))
+        listOf(used, edgeParent, edgeChild).forEach { assertTrue(exists("component", "id", it)) }
+        assertTrue(exists("component_advisory", "component_id", used))
         assertTrue(exists("advisory", "id", advisoryId), "advisories are kept")
     }
 
@@ -209,9 +209,9 @@ class RetentionJobIntegrationTest : TechnologyGraphTest() {
         assertTrue(userExists(current.id))
         assertFalse(userExists(oldUnverified.id))
         assertTrue(exists("scan", "id", currentScan))
-        assertTrue(exists("technology", "id", technology))
-        assertTrue(exists("branch_technology", "branch_id", branch))
-        assertFalse(exists("technology", "id", orphan))
+        assertTrue(exists("component", "id", technology))
+        assertTrue(exists("branch_component", "branch_id", branch))
+        assertFalse(exists("component", "id", orphan))
         assertTrue(exists("notification", "id", pending))
         assertFalse(exists("notification", "id", oldSent))
     }

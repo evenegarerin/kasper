@@ -82,9 +82,9 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
         assertEquals(aliceBranch, item.path("branchId").asLong())
         assertTrue(item.path("repoName").asString().startsWith("alice/svc-"))
         assertEquals("develop", item.path("branchName").asString())
-        assertEquals(crate, item.path("technology").path("name").asString())
-        assertEquals("1.0.0", item.path("technology").path("version").asString())
-        assertEquals("crates.io", item.path("technology").path("ecosystem").asString())
+        assertEquals(crate, item.path("component").path("fullName").asString())
+        assertEquals("1.0.0", item.path("component").path("version").asString())
+        assertEquals("crates.io", item.path("component").path("ecosystem").asString())
         assertEquals(newId, item.path("advisory").path("id").asString())
         assertEquals("CRITICAL", item.path("advisory").path("severity").asString())
         assertEquals("https://example.test/advisory/$newId", item.path("advisory").path("url").asString())
@@ -302,7 +302,7 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
         val outside = technology("package", "GitHub Actions", name, "3.0.0")
         val movingTag = technology("package", "GitHub Actions", name, "")
         val longAgo = Instant.parse("2000-01-01T00:00:00Z").atOffset(ZoneOffset.UTC)
-        fun makeStale() = jdbc.sql("UPDATE technology SET last_checked_at = :at WHERE id IN (:ids)")
+        fun makeStale() = jdbc.sql("UPDATE component SET last_checked_at = :at WHERE id IN (:ids)")
             .param("at", longAgo).param("ids", listOf(inside, outside, movingTag)).update()
         makeStale()
         val staleIds = repository.findStaleMatchableIds(Instant.now().minus(OsvJobs.RECHECK_AFTER), Int.MAX_VALUE)
@@ -313,7 +313,7 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
         val ghsa = "GHSA-${unique("staleaction")}"
         serveQueryBatch { pkg, version -> if (pkg == name && version.isEmpty()) listOf(ghsa to "2026-05-01T00:00:00Z") else emptyList() }
         serveVulns(mapOf(ghsa to actionVulnJson(ghsa, name, listOf("introduced" to "1.0.0", "fixed" to "4"), modified = "2026-05-01T00:00:00Z")))
-        jobs.recheckStaleTechnologies(OsvJobs.RECHECK_LIMIT)
+        jobs.recheckStaleComponents(OsvJobs.RECHECK_LIMIT)
 
         assertEquals(listOf(ghsa), advisoryLinks(inside))
         assertEquals(listOf(ghsa), advisoryLinks(outside))
@@ -323,7 +323,7 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
         makeStale()
         serveQueryBatch { pkg, version -> if (pkg == name && version.isEmpty()) listOf(ghsa to "2026-06-01T00:00:00Z") else emptyList() }
         serveVulns(mapOf(ghsa to actionVulnJson(ghsa, name, listOf("introduced" to "1.0.0", "fixed" to "2.1.0"), modified = "2026-06-01T00:00:00Z")))
-        jobs.recheckStaleTechnologies(OsvJobs.RECHECK_LIMIT)
+        jobs.recheckStaleComponents(OsvJobs.RECHECK_LIMIT)
 
         assertEquals(listOf(ghsa), advisoryLinks(inside))
         assertEquals(emptyList(), advisoryLinks(outside))
@@ -339,9 +339,9 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
         serveQueryBatch { pkg, _ -> if (pkg == name) listOf(ghsa to "2026-05-01T00:00:00Z") else emptyList() }
         serveVulns(mapOf(ghsa to vulnJson(ghsa, name)))
 
-        val matches = jobs.recheckStaleTechnologies(OsvJobs.RECHECK_LIMIT)
+        val matches = jobs.recheckStaleComponents(OsvJobs.RECHECK_LIMIT)
 
-        assertTrue(matches.none { it.technologyId == unchecked })
+        assertTrue(matches.none { it.componentId == unchecked })
         assertEquals(listOf(ghsa), advisoryLinks(unchecked))
         assertEquals(emptyList(), notificationsOf(user.id))
     }
@@ -353,7 +353,7 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
         val fresh = npm(name, "1.0.1")
         val now = Instant.now()
         listOf(stale to now.minus(30, ChronoUnit.DAYS), fresh to now.minus(1, ChronoUnit.DAYS)).forEach { (id, checkedAt) ->
-            jdbc.sql("UPDATE technology SET last_checked_at = :at WHERE id = :id")
+            jdbc.sql("UPDATE component SET last_checked_at = :at WHERE id = :id")
                 .param("at", checkedAt.atOffset(ZoneOffset.UTC)).param("id", id).update()
         }
         val user = createUser()
@@ -362,16 +362,16 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
         serveQueryBatch { pkg, _ -> if (pkg == name) listOf(ghsa to "2026-05-01T00:00:00Z") else emptyList() }
         serveVulns(mapOf(ghsa to vulnJson(ghsa, name)))
 
-        val matches = jobs.recheckStaleTechnologies(OsvJobs.RECHECK_LIMIT)
+        val matches = jobs.recheckStaleComponents(OsvJobs.RECHECK_LIMIT)
 
-        assertTrue(matches.any { it.technologyId == stale && it.advisoryId == ghsa })
-        assertTrue(matches.none { it.technologyId == fresh })
+        assertTrue(matches.any { it.componentId == stale && it.advisoryId == ghsa })
+        assertTrue(matches.none { it.componentId == fresh })
         assertEquals(listOf(ghsa), advisoryLinks(stale))
         assertEquals(emptyList(), advisoryLinks(fresh))
         assertTrue(lastCheckedAt(stale)!!.toInstant().isAfter(now.minusSeconds(60)))
         val alert = notificationsOf(user.id).single()
         assertEquals(NotificationKind.ALERT, alert.kind)
-        assertEquals(listOf(stale), alert.payload.path("items").values().map { node: JsonNode -> node.path("technology").path("id").asLong() })
+        assertEquals(listOf(stale), alert.payload.path("items").values().map { node: JsonNode -> node.path("component").path("id").asLong() })
     }
 
     @Test
@@ -433,18 +433,28 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
 
     @Test
     fun `case-insensitive and PEP 503 feed lookups use the folded-name indexes`() {
+        val lowerIndex = setOf("component_ecosystem_lower_full_name_idx")
         val expected = mapOf(
-            "NuGet" to ("technology_ecosystem_lower_name_idx" to "(lower(name) = ANY"),
-            "Packagist" to ("technology_ecosystem_lower_name_idx" to "(lower(name) = ANY"),
-            "SwiftURL" to ("technology_ecosystem_lower_name_idx" to "(lower(name) = ANY"),
-            "Pub" to ("technology_ecosystem_lower_name_idx" to "(lower(name) = ANY"),
-            "GitHub Actions" to ("technology_ecosystem_lower_name_idx" to "(lower(name) = ANY"),
-            "PyPI" to ("technology_ecosystem_pep503_name_idx" to "(regexp_replace(lower(name)"),
-            "npm" to ("technology_ecosystem_name_idx" to "(name = ANY"),
+            "NuGet" to (lowerIndex to "(lower(full_name) = ANY"),
+            "Packagist" to (lowerIndex to "(lower(full_name) = ANY"),
+            "SwiftURL" to (lowerIndex to "(lower(full_name) = ANY"),
+            "Pub" to (lowerIndex to "(lower(full_name) = ANY"),
+            "GitHub Actions" to (lowerIndex to "(lower(full_name) = ANY"),
+            "PyPI" to (setOf("component_ecosystem_pep503_full_name_idx") to "(regexp_replace(lower(full_name)"),
+            "npm" to (setOf("component_ecosystem_full_name_idx", "component_ecosystem_full_name_version_key") to "(full_name = ANY"),
         )
-        expected.forEach { (ecosystem, indexAndCondition) ->
-            val (index, condition) = indexAndCondition
-            val plan = transactionTemplate.execute {
+        expected.forEach { (ecosystem, indexesAndCondition) ->
+            val (indexes, condition) = indexesAndCondition
+            val plan = transactionTemplate.execute { status ->
+                status.setRollbackOnly()
+                jdbc.sql(
+                    """
+                    INSERT INTO component (type, name, version, ecosystem, full_name)
+                    SELECT 'library', 'plan-seed-' || g, '1.0.0', :ecosystem, 'plan-seed-' || g FROM generate_series(1, 2000) g
+                    ON CONFLICT DO NOTHING
+                    """,
+                ).param("ecosystem", ecosystem).update()
+                jdbc.sql("ANALYZE component").update()
                 jdbc.sql("SET LOCAL enable_seqscan = off").update()
                 jdbc.sql("EXPLAIN " + repository.matchableIdsSql(ecosystem))
                     .param("ecosystem", ecosystem)
@@ -453,8 +463,8 @@ class OsvJobsIntegrationTest : TechnologyGraphTest() {
                     .list().filterNotNull()
             }.orEmpty()
             val described = plan.joinToString("\n")
-            assertTrue(plan.any { index in it }, "$ecosystem plan does not use $index:\n$described")
-            assertTrue(plan.any { "Index Cond" in it && condition in it }, "$ecosystem plan does not search $index by name:\n$described")
+            assertTrue(plan.any { line -> indexes.any { it in line } }, "$ecosystem plan does not use one of $indexes:\n$described")
+            assertTrue(plan.any { "Index Cond" in it && condition in it }, "$ecosystem plan does not search $indexes by name:\n$described")
         }
     }
 }

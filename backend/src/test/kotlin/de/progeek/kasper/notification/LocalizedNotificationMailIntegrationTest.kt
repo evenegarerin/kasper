@@ -24,8 +24,8 @@ class LocalizedNotificationMailIntegrationTest : TechnologyGraphTest() {
     @Autowired
     lateinit var userService: UserService
 
-    private val lodash = TechnologyRef(1, "package", "npm", "lodash", "4.17.4")
-    private val nodejs = TechnologyRef(2, "runtime", "runtime", "nodejs", "16.20.0")
+    private val lodash = ComponentRef(1, "library", "npm", "lodash", "4.17.4")
+    private val nodejs = ComponentRef(2, "platform", "runtime", "nodejs", "16.20.0")
     private val advisory = AdvisoryRef("GHSA-loc1", "CRITICAL", "Prototype pollution", "https://example.test/GHSA-loc1")
 
     private val alertItems = listOf(
