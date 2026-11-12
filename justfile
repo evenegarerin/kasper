@@ -20,6 +20,27 @@ down:
 logs:
     docker compose logs -f --tail=100
 
+[doc("Set Mailpit's SMTP chaos triggers: just mail-chaos off|reject-recipient|tempfail|reject-auth")]
+mail-chaos MODE:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mode={{ quote(MODE) }}
+    trigger() { printf '{"ErrorCode":%s,"Probability":%s}' "$1" "$2"; }
+    sender="$(trigger 451 0)" recipient="$(trigger 451 0)" authentication="$(trigger 535 0)"
+    case "$mode" in
+        off) ;;
+        reject-recipient) recipient="$(trigger 550 100)" ;;
+        tempfail) recipient="$(trigger 451 100)" ;;
+        reject-auth) authentication="$(trigger 535 100)" ;;
+        *) echo "mail-chaos: unknown mode '$mode'; valid modes: off, reject-recipient, tempfail, reject-auth" >&2; exit 1 ;;
+    esac
+    body="$(printf '{"Sender":%s,"Recipient":%s,"Authentication":%s}' "$sender" "$recipient" "$authentication")"
+    curl -fsS -X PUT -H 'Content-Type: application/json' --data "$body" http://localhost:8025/api/v1/chaos
+
+[doc("Delete all messages in the dev Mailpit")]
+mail-clear:
+    curl -fsS -X DELETE http://localhost:8025/api/v1/messages >/dev/null
+
 # --- Dev ---
 
 # Start Postgres + Mailpit, then backend (:8080, profile dev: seeds the demo user) and frontend (:5173); Ctrl+C stops both
@@ -198,6 +219,62 @@ prod-smoke TAG="local":
     fi
     if [ "$api_sha256" != "$expected" ]; then
         echo "prod-smoke: /api/hook sha256 mismatch (got ${api_sha256:-none}, expected $expected)" >&2
+        exit 1
+    fi
+    jar="$(mktemp)"
+    response="$(mktemp)"
+    trap 'rm -f "$jar" "$response"; cleanup' EXIT
+    smoke_email="smoke-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')@example.com"
+    echo "prod-smoke: POST /api/auth/register ($smoke_email)" >&2
+    curl -fsS -c "$jar" -o /dev/null "$base/api/csrf"
+    csrf_token="$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$jar")"
+    if [ -z "$csrf_token" ]; then
+        echo "prod-smoke: GET /api/csrf did not set the XSRF-TOKEN cookie" >&2
+        exit 1
+    fi
+    status="$(curl -sS -b "$jar" -c "$jar" -o "$response" -w '%{http_code}' \
+        -H "X-XSRF-TOKEN: $csrf_token" -H 'Content-Type: application/json' \
+        --data "{\"email\":\"$smoke_email\",\"password\":\"smoke-fake-password-$RANDOM$RANDOM\"}" \
+        "$base/api/auth/register")"
+    if [ "$status" != "201" ]; then
+        echo "prod-smoke: register returned HTTP $status, expected 201: $(head -c 500 "$response")" >&2
+        exit 1
+    fi
+    echo "prod-smoke: waiting for the verification mail in Mailpit" >&2
+    message_id=""
+    deadline=$((SECONDS + 30))
+    while [ -z "$message_id" ] && [ "$SECONDS" -lt "$deadline" ]; do
+        search_json="$("${compose[@]}" exec -T mailpit wget -qO- "http://localhost:8025/api/v1/search?query=to:$smoke_email" 2>/dev/null || true)"
+        message_id="$(printf '%s' "$search_json" | grep -o '"ID":"[^"]*"' | head -n 1 | cut -d'"' -f4 || true)"
+        [ -n "$message_id" ] || sleep 1
+    done
+    if [ -z "$message_id" ]; then
+        "${compose[@]}" logs --tail=50 backend mailpit >&2 || true
+        echo "prod-smoke: no mail to $smoke_email arrived in Mailpit within 30 s" >&2
+        exit 1
+    fi
+    if ! message_json="$("${compose[@]}" exec -T mailpit wget -qO- "http://localhost:8025/api/v1/message/$message_id")"; then
+        echo "prod-smoke: could not fetch mail $message_id from Mailpit" >&2
+        exit 1
+    fi
+    verify_link="$(printf '%s' "$message_json" | grep -o 'https\?://[^"<>[:space:]\\]*/verify?token=[A-Za-z0-9_.~%-]*' | head -n 1 || true)"
+    case "$verify_link" in
+        "$base/verify?token="?*) ;;
+        *)
+            echo "prod-smoke: mail $message_id has no verification link starting with $base/verify?token= (found '${verify_link:-none}')" >&2
+            exit 1
+            ;;
+    esac
+    encoded_token="${verify_link#"$base/verify?token="}"
+    verify_token="$(printf '%b' "${encoded_token//%/\\x}")"
+    echo "prod-smoke: POST /api/auth/verify (token from the mail link)" >&2
+    csrf_token="$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$jar")"
+    status="$(curl -sS -b "$jar" -c "$jar" -o "$response" -w '%{http_code}' \
+        -H "X-XSRF-TOKEN: $csrf_token" -H 'Content-Type: application/json' \
+        --data "{\"token\":\"$verify_token\"}" \
+        "$base/api/auth/verify")"
+    if [ "$status" != "204" ]; then
+        echo "prod-smoke: verify returned HTTP $status, expected 204: $(head -c 500 "$response")" >&2
         exit 1
     fi
     echo "prod-smoke: OK" >&2

@@ -55,6 +55,42 @@ just hook-hash        # print the snippet hash of dist/hook/v1/script.sh
 just down             # stop Docker services (data is kept)
 ```
 
+## Testing mail in dev
+
+Mailpit catches every mail the dev backend sends. Open http://localhost:8025 and pick a message: the
+**HTML Check** tab rates the HTML against mail client support, the **Link Check** tab requests every link
+in the mail and reports broken ones. Messages are stored in the `mailpit-data` volume, so they survive
+`just down` / `just up`; `just mail-clear` deletes them all.
+
+The backend writes each mail to the `notification` table (an outbox), tries to send it right after the
+commit and retries due rows every minute. To exercise its failure handling, let Mailpit fail on purpose:
+
+| Command | Mailpit does | Backend reaction |
+|---|---|---|
+| `just mail-chaos reject-recipient` | answers `RCPT TO` with 550 | permanent failure: `failed_at` is set on the first attempt, no retry |
+| `just mail-chaos tempfail` | answers `RCPT TO` with 451 | transient failure: retried with backoff |
+| `just mail-chaos reject-auth` | answers `AUTH` with 535 | server unavailable: retried with backoff, the rest of that send run is postponed without contacting the server |
+| `docker compose stop mailpit` | is down (connection refused) | server unavailable, like `reject-auth`; `just up` brings it back |
+| `just mail-chaos off` | accepts everything again | pending rows are sent at their next attempt |
+
+`reject-auth` works in dev because `.envrc` sets fake `SMTP_USERNAME` / `SMTP_PASSWORD`, and Jakarta Mail
+authenticates whenever both are set, even with `SMTP_AUTH=false`. Chaos settings live only in memory: a
+restart of Mailpit turns them off. The Chaos tab in the settings of the Mailpit UI shows the current triggers.
+
+Trigger a mail (for example register a new address at http://localhost:5173/register), then look at its row:
+
+```sh
+docker compose exec postgres psql -U kasper kasper \
+  -c "select id, kind, attempts, next_attempt_at, failed_at, sent_at from notification order by id desc limit 5"
+```
+
+- `attempts` counts failed delivery attempts.
+- `next_attempt_at` is when the next retry is due: 1, 5, 30 and then every 120 minutes after the
+  1st, 2nd, 3rd and later failures.
+- `failed_at` is set when the backend gives up: immediately for permanent failures, otherwise only once
+  the mail has failed 5 times and is at least 2 days old.
+- `sent_at` is set when delivery succeeded.
+
 ## Configuration and secrets
 
 All configuration is passed through environment variables, loaded by direnv from `.envrc`.
@@ -330,7 +366,9 @@ just prod-down                                     # stop (the pgdata-prod volum
   defaults to `local`.
 - `just prod-smoke <tag>` starts a throwaway copy of the stack (project `kasper-prod-smoke`,
   port `127.0.0.1:5781`) with `docker-compose.prod.mailpit.yml` and fake secrets, checks
-  `/healthz`, `/api/csrf` and the hash of `/hook/v1/script.sh`, then removes it again. Use it before
+  `/healthz`, `/api/csrf` and the hash of `/hook/v1/script.sh`, registers a fresh
+  `smoke-<random>@example.com`, waits up to 30 s for the verification mail in Mailpit, confirms the
+  link from that mail via `POST /api/auth/verify`, then removes the stack again. Use it before
   deploying a new tag.
 
 **Hook releases are mounted, not baked in.** `dist/hook/` is mounted read-only at `/app/hook` in
