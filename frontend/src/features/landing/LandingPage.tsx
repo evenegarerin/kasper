@@ -27,6 +27,7 @@ import { LanguageSwitcher } from '../../i18n/LanguageSwitcher';
 import { ColorModeToggle } from '../../theme/ColorModeToggle';
 import { chromeHeaderSx, navLinkSx, WORDMARK_SIZE } from '../../theme/chrome';
 import { fonts, radius, tokens } from '../../theme/theme';
+import { AccountMenu } from '../app/AccountMenu';
 import { SectionIntro } from './landingParts';
 import { gridBackdrop, HEADER_HEIGHT, riseIn } from './landingStyles';
 import { SetupSection } from './SetupSection';
@@ -46,19 +47,7 @@ function SessionActions() {
   const { t } = useTranslation();
   const me = useMe();
   if (me.data) {
-    return (
-      <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5, minWidth: 0 }}>
-        <Typography
-          variant="body2"
-          sx={{ display: { xs: 'none', lg: 'block' }, color: 'text.secondary', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-        >
-          {t('landing.header.signedIn', { email: me.data.email })}
-        </Typography>
-        <Button component={RouterLink} to="/app" variant="contained" endIcon={<ArrowForwardRoundedIcon />}>
-          {t('landing.header.openApp')}
-        </Button>
-      </Stack>
-    );
+    return <AccountMenu email={me.data.email} />;
   }
   return (
     <Stack direction="row" sx={{ alignItems: 'center', gap: { xs: 1, sm: 3 }, visibility: me.isPending ? 'hidden' : undefined }}>
@@ -115,9 +104,11 @@ const TRUST: Array<{ icon: ReactNode; key: 'metadata' | 'pinned' | 'email' }> = 
   { icon: <MarkEmailUnreadOutlinedIcon />, key: 'email' },
 ];
 
+const heroCtaSx = { px: 3, minHeight: 50, fontSize: 17 } as const;
+
 function Hero() {
   const { t } = useTranslation();
-  const signedIn = Boolean(useMe().data);
+  const email = useMe().data?.email;
   return (
     <Box
       component="section"
@@ -193,16 +184,20 @@ function Hero() {
               {t('landing.hero.lead')}
             </Typography>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' }, mb: 4.5, ...riseIn(180) }}>
-              <Button
-                component={RouterLink}
-                to={signedIn ? '/app' : '/register'}
-                variant="contained"
-                size="large"
-                endIcon={<ArrowForwardRoundedIcon />}
-                sx={{ px: 3, minHeight: 50, fontSize: 17 }}
-              >
-                {signedIn ? t('landing.header.openApp') : t('landing.hero.cta')}
-              </Button>
+              {email ? (
+                <AccountMenu
+                  email={email}
+                  trigger={(props) => (
+                    <Button {...props} variant="contained" size="large" endIcon={<ArrowForwardRoundedIcon />} sx={heroCtaSx}>
+                      {t('landing.header.openApp')}
+                    </Button>
+                  )}
+                />
+              ) : (
+                <Button component={RouterLink} to="/register" variant="contained" size="large" endIcon={<ArrowForwardRoundedIcon />} sx={heroCtaSx}>
+                  {t('landing.hero.cta')}
+                </Button>
+              )}
               <Button href="#setup" size="large" variant="outlined" color="inherit" sx={{ minHeight: 50, fontSize: 17, px: 3 }}>
                 {t('landing.hero.seeHook')}
               </Button>
@@ -537,9 +532,21 @@ function WatchedSection() {
   );
 }
 
+const finalCtaSx = {
+  alignSelf: { xs: 'flex-start', md: 'center' },
+  bgcolor: tokens.ink,
+  color: '#fff',
+  px: 3.5,
+  minHeight: 52,
+  fontSize: 17,
+  boxShadow: '0 10px 24px -10px rgb(14 23 38 / 0.6)',
+  '&:hover': { bgcolor: tokens.inkSoft },
+  '&.Mui-focusVisible': { outlineColor: tokens.ink },
+} as const;
+
 function FinalCta() {
   const { t } = useTranslation();
-  const signedIn = Boolean(useMe().data);
+  const email = useMe().data?.email;
   return (
     <Box component="section" aria-labelledby="cta-title" sx={{ position: 'relative', overflow: 'hidden', bgcolor: 'lamp.main', color: tokens.ink, py: { xs: 8, md: 11 } }}>
       <Box
@@ -564,26 +571,20 @@ function FinalCta() {
               {t('landing.cta.lead')}
             </Typography>
           </Box>
-          <Button
-            component={RouterLink}
-            to={signedIn ? '/app' : '/register'}
-            variant="contained"
-            size="large"
-            endIcon={<ArrowForwardRoundedIcon />}
-            sx={{
-              alignSelf: { xs: 'flex-start', md: 'center' },
-              bgcolor: tokens.ink,
-              color: '#fff',
-              px: 3.5,
-              minHeight: 52,
-              fontSize: 17,
-              boxShadow: '0 10px 24px -10px rgb(14 23 38 / 0.6)',
-              '&:hover': { bgcolor: tokens.inkSoft },
-              '&.Mui-focusVisible': { outlineColor: tokens.ink },
-            }}
-          >
-            {signedIn ? t('landing.header.openApp') : t('landing.cta.button')}
-          </Button>
+          {email ? (
+            <AccountMenu
+              email={email}
+              trigger={(props) => (
+                <Button {...props} variant="contained" size="large" endIcon={<ArrowForwardRoundedIcon />} sx={finalCtaSx}>
+                  {t('landing.header.openApp')}
+                </Button>
+              )}
+            />
+          ) : (
+            <Button component={RouterLink} to="/register" variant="contained" size="large" endIcon={<ArrowForwardRoundedIcon />} sx={finalCtaSx}>
+              {t('landing.cta.button')}
+            </Button>
+          )}
         </Stack>
       </Container>
     </Box>
@@ -592,17 +593,22 @@ function FinalCta() {
 
 function Footer() {
   const { t } = useTranslation();
-  const signedIn = Boolean(useMe().data);
+  const email = useMe().data?.email;
   return (
     <Box component="footer" sx={{ py: 5, borderTop: 1, borderColor: 'divider' }}>
       <Container maxWidth="lg">
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}>
           <Wordmark size={18} />
           <Stack direction="row" sx={{ columnGap: 3, rowGap: 1, flexWrap: 'wrap' }}>
-            {signedIn ? (
-              <Link component={RouterLink} to="/app" color="text.secondary" underline="hover">
-                {t('landing.header.openApp')}
-              </Link>
+            {email ? (
+              <AccountMenu
+                email={email}
+                trigger={(props) => (
+                  <Link {...props} component="button" color="text.secondary" underline="hover" sx={{ font: 'inherit', verticalAlign: 'baseline' }}>
+                    {t('landing.header.openApp')}
+                  </Link>
+                )}
+              />
             ) : (
               <>
                 <Link component={RouterLink} to="/login" color="text.secondary" underline="hover">

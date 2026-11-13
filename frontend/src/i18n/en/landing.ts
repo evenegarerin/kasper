@@ -9,7 +9,6 @@ export const landing = {
     login: 'Log in',
     register: 'Create account',
     openApp: 'Open app',
-    signedIn: 'Signed in as {{email}}',
   },
   trust: {
     metadata: 'Metadata only, never source code',

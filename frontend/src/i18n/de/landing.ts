@@ -11,7 +11,6 @@ export const landing: Translations['landing'] = {
     login: 'Anmelden',
     register: 'Konto erstellen',
     openApp: 'Zur App',
-    signedIn: 'Angemeldet als {{email}}',
   },
   trust: {
     metadata: 'Nur Metadaten, nie Quellcode',

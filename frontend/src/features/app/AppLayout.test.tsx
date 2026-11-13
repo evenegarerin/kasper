@@ -29,4 +29,10 @@ describe('app account menu', () => {
     expect(router.state.location.pathname).toBe('/app');
     await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
   });
+
+  it('links the wordmark to the landing page', async () => {
+    renderApp('/app/settings');
+
+    expect(await screen.findByRole('link', { name: 'Kasper home' })).toHaveAttribute('href', '/');
+  });
 });

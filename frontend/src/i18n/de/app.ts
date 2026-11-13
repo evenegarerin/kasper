@@ -7,7 +7,7 @@ export const app: Translations['app'] = {
     repositories: 'Repositories',
     settings: 'Einstellungen',
   },
-  home: 'Kasper, Repositories',
+  home: 'Kasper-Startseite',
   account: {
     menu: 'Kontomenü',
     signedInAs: 'Angemeldet als',

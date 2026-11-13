@@ -5,7 +5,7 @@ export const app = {
     repositories: 'Repositories',
     settings: 'Settings',
   },
-  home: 'Kasper, repositories',
+  home: 'Kasper home',
   account: {
     menu: 'Account menu',
     signedInAs: 'Signed in as',
