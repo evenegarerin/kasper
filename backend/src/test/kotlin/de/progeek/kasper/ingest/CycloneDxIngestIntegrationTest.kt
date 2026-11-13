@@ -6,6 +6,8 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
 import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
+import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -171,6 +173,67 @@ class CycloneDxIngestIntegrationTest : ScanTestSupport() {
         assertEquals(StoredComponent("library", "Maven", group, "spring-jcl", "$group:spring-jcl", "6.1.5", jcl, false, null), components.getValue("$group:spring-jcl"))
         assertEquals(listOf("framework", "unknown", true), components.getValue("Toolkit-$suffix").let { listOf(it.type, it.ecosystem, it.direct) })
         assertEquals(setOf("$group:spring-core" to "$group:spring-jcl"), edgeNames(branchId))
+    }
+
+    private fun fixture(name: String): String = Files.readString(Path.of("src/test/resources/cyclonedx/$name"))
+
+    private fun npm(name: String, version: String, direct: Boolean) =
+        name to StoredComponent("library", "npm", null, name, name, version, "pkg:npm/$name@$version", direct, null)
+
+    @Test
+    fun `a syft 1_57 default 1_7 BOM is ingested with repository, branch and commit from query parameters`() {
+        val user = newUser()
+        val suffix = uniqueName("s17").removePrefix("s17-")
+
+        postScan(
+            user.token,
+            fixture("syft-1.7.json"),
+            params = mapOf("repository" to "https://github.com/acme/syft17-$suffix.git", "branch" to "release/1.7", "commit" to "17a5f7"),
+        ).andExpect { status { isAccepted() } }
+
+        val branchId = branchId(repositoryId(user.id, "github.com/acme/syft17-$suffix"), "release/1.7")
+        assertEquals(listOf("17a5f7", "1.7", "syft@1.57.1"), scanRow(branchId))
+        assertEquals(
+            mapOf(npm("debug", "4.3.4", false), npm("kasper-fixture", "1.0.0", false), npm("ms", "2.1.2", false)),
+            storedComponents(branchId),
+        )
+        assertEquals(setOf("kasper-fixture" to "debug", "debug" to "ms"), edgeNames(branchId))
+    }
+
+    @Test
+    fun `a cyclonedx-npm 7 default 1_7 BOM is ingested with direct dependencies from the root entry`() {
+        val user = newUser()
+        val suffix = uniqueName("n17").removePrefix("n17-")
+
+        postScan(
+            user.token,
+            fixture("cyclonedx-npm-1.7.json"),
+            params = mapOf("repository" to "git@github.com:acme/npm17-$suffix.git", "branch" to "main", "commit" to "17b0b0"),
+        ).andExpect { status { isAccepted() } }
+
+        val branchId = branchId(repositoryId(user.id, "github.com/acme/npm17-$suffix"), "main")
+        assertEquals(listOf("17b0b0", "1.7", "npm@10.9.0"), scanRow(branchId))
+        assertEquals(
+            mapOf(npm("debug", "4.3.4", true), npm("is-number", "7.0.0", true), npm("ms", "2.1.2", false)),
+            storedComponents(branchId),
+        )
+        assertEquals(setOf("debug" to "ms"), edgeNames(branchId))
+    }
+
+    @Test
+    fun `an unknown spec version is rejected with 400 even when the document is a valid 1_7 BOM`() {
+        val user = newUser()
+        val params = mapOf("repository" to "https://github.com/acme/${uniqueName("future")}.git", "branch" to "main", "commit" to "18c0de")
+
+        listOf("1.8", "2.0").forEach { specVersion ->
+            postScan(user.token, fixture("syft-1.7.json").replace("\"specVersion\": \"1.7\"", "\"specVersion\": \"$specVersion\""), params)
+                .andExpect {
+                    status { isBadRequest() }
+                    jsonPath("$.error") { value("invalid_payload") }
+                    jsonPath("$.message") { value(containsString("Unsupported specVersion; supported are 1.4, 1.5, 1.6, 1.7")) }
+                }
+        }
+        assertTrue(ingestedEvents().isEmpty())
     }
 
     @Test

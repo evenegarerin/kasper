@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 object CycloneDxSchemas {
 
-    val SUPPORTED_SPEC_VERSIONS = listOf("1.4", "1.5", "1.6")
+    val SUPPORTED_SPEC_VERSIONS = listOf("1.4", "1.5", "1.6", "1.7")
 
     private const val SCHEMA_ID_PREFIX = "http://cyclonedx.org/schema/"
     private const val BUNDLED_SCHEMA_PREFIX = "classpath:"

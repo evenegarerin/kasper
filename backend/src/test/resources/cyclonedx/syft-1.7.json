@@ -1,0 +1,130 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:a9e8eeea-2c3a-4d77-8f6d-1ef661873038",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-11-13T07:59:57Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "author": "anchore",
+          "name": "syft",
+          "version": "1.57.1"
+        }
+      ]
+    },
+    "component": {
+      "bom-ref": "08329907b4eb8ca7",
+      "type": "file",
+      "name": "/w"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "pkg:npm/debug@4.3.4?package-id=2514af8dcf4f104d",
+      "type": "library",
+      "name": "debug",
+      "version": "4.3.4",
+      "cpe": "cpe:2.3:a:debug_project:debug:4.3.4:*:*:*:*:node.js:*:*",
+      "purl": "pkg:npm/debug@4.3.4",
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "javascript-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "javascript"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "npm"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/package-lock.json"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:npm/kasper-fixture@1.0.0?package-id=4cb64fe1ea4fee3d",
+      "type": "library",
+      "name": "kasper-fixture",
+      "version": "1.0.0",
+      "cpe": "cpe:2.3:a:kasper-fixture:kasper-fixture:1.0.0:*:*:*:*:*:*:*",
+      "purl": "pkg:npm/kasper-fixture@1.0.0",
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "javascript-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "javascript"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "npm"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/package-lock.json"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:npm/ms@2.1.2?package-id=99566b592187a2c5",
+      "type": "library",
+      "name": "ms",
+      "version": "2.1.2",
+      "cpe": "cpe:2.3:a:vercel:ms:2.1.2:*:*:*:*:node.js:*:*",
+      "purl": "pkg:npm/ms@2.1.2",
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "javascript-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "javascript"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "npm"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/package-lock.json"
+        }
+      ]
+    },
+    {
+      "bom-ref": "fd71c2238fc07657",
+      "type": "file",
+      "name": "/package-lock.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7801bf794839ef2af555921dc142bf3d1b7ee717872aec903f994641182d28f2"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "pkg:npm/debug@4.3.4?package-id=2514af8dcf4f104d",
+      "dependsOn": [
+        "pkg:npm/ms@2.1.2?package-id=99566b592187a2c5"
+      ]
+    },
+    {
+      "ref": "pkg:npm/kasper-fixture@1.0.0?package-id=4cb64fe1ea4fee3d",
+      "dependsOn": [
+        "pkg:npm/debug@4.3.4?package-id=2514af8dcf4f104d"
+      ]
+    }
+  ]
+}

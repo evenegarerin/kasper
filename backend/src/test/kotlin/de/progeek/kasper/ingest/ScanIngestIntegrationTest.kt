@@ -284,7 +284,7 @@ class ScanIngestIntegrationTest : ScanTestSupport() {
             status { isBadRequest() }
             jsonPath("$.message") { value(containsString("Duplicate bom-ref")) }
         }
-        listOf("1.3", "1.7").forEach { specVersion ->
+        listOf("1.3", "1.8").forEach { specVersion ->
             postScan(user.token, validBasicPayload(user.email).replace("\"specVersion\":\"1.6\"", "\"specVersion\":\"$specVersion\""))
                 .andExpect {
                     status { isBadRequest() }

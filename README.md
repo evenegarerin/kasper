@@ -348,7 +348,7 @@ them at runtime from the public endpoint `GET /api/hook` (no login, `Cache-Contr
 
 ## Uploading SBOMs from other tools
 
-`POST /api/v1/scans` takes any CycloneDX JSON BOM of spec version 1.4, 1.5 or 1.6, not only the
+`POST /api/v1/scans` takes any CycloneDX JSON BOM of spec version 1.4, 1.5, 1.6 or 1.7, not only the
 hook's, so BOMs from syft, cdxgen, Trivy or the CycloneDX Maven and npm plugins can be uploaded
 directly. Send it with `Authorization: Bearer <token>` and the content type
 `application/vnd.cyclonedx+json` or `application/json` (anything else gets `415`). Each spec version
@@ -363,14 +363,13 @@ three are required, and a query value that differs from the BOM's is a `400`. An
 (`metadata.authors[].email`) is optional; when present it must be a verified email of the token's
 account (`403` otherwise).
 
-syft and cyclonedx-npm default to CycloneDX 1.7 by now, so pin 1.6. `--url-query` (curl 7.87 or newer)
-URL-encodes each value and keeps the BOM as the POST body; the `sed` drops credentials from an
-HTTPS remote URL:
+The tools' default output is fine. `--url-query` (curl 7.87 or newer) URL-encodes each value and
+keeps the BOM as the POST body; the `sed` drops credentials from an HTTPS remote URL:
 
 ```sh
 repository=$(git remote get-url origin | sed -E 's#^([A-Za-z][A-Za-z0-9+.-]*://)[^/@]*@#\1#')
 
-syft dir:. -o cyclonedx-json@1.6 |
+syft dir:. -o cyclonedx-json |
   curl --fail -H "Authorization: Bearer $KASPER_TOKEN" \
     -H 'Content-Type: application/vnd.cyclonedx+json' --data-binary @- \
     --url-query "repository=$repository" \
@@ -378,7 +377,7 @@ syft dir:. -o cyclonedx-json@1.6 |
     --url-query "commit=$(git rev-parse HEAD)" \
     "$KASPER_URL/api/v1/scans"
 
-npx --yes @cyclonedx/cyclonedx-npm --spec-version 1.6 --package-lock-only |
+npx --yes @cyclonedx/cyclonedx-npm --package-lock-only |
   curl --fail -H "Authorization: Bearer $KASPER_TOKEN" \
     -H 'Content-Type: application/vnd.cyclonedx+json' --data-binary @- \
     --url-query "repository=$repository" \
