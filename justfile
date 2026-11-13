@@ -223,8 +223,10 @@ prod-smoke TAG="local":
     fi
     jar="$(mktemp)"
     response="$(mktemp)"
-    trap 'rm -f "$jar" "$response"; cleanup' EXIT
+    smoke_repo="$(mktemp -d)"
+    trap 'rm -f "$jar" "$response"; rm -rf "$smoke_repo"; cleanup' EXIT
     smoke_email="smoke-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')@example.com"
+    smoke_password="smoke-fake-password-$RANDOM$RANDOM"
     echo "prod-smoke: POST /api/auth/register ($smoke_email)" >&2
     curl -fsS -c "$jar" -o /dev/null "$base/api/csrf"
     csrf_token="$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$jar")"
@@ -234,7 +236,7 @@ prod-smoke TAG="local":
     fi
     status="$(curl -sS -b "$jar" -c "$jar" -o "$response" -w '%{http_code}' \
         -H "X-XSRF-TOKEN: $csrf_token" -H 'Content-Type: application/json' \
-        --data "{\"email\":\"$smoke_email\",\"password\":\"smoke-fake-password-$RANDOM$RANDOM\"}" \
+        --data "{\"email\":\"$smoke_email\",\"password\":\"$smoke_password\"}" \
         "$base/api/auth/register")"
     if [ "$status" != "201" ]; then
         echo "prod-smoke: register returned HTTP $status, expected 201: $(head -c 500 "$response")" >&2
@@ -275,6 +277,105 @@ prod-smoke TAG="local":
         "$base/api/auth/verify")"
     if [ "$status" != "204" ]; then
         echo "prod-smoke: verify returned HTTP $status, expected 204: $(head -c 500 "$response")" >&2
+        exit 1
+    fi
+    if ! command -v jq >/dev/null 2>&1; then
+        echo "prod-smoke: jq is required for the scan upload check" >&2
+        exit 1
+    fi
+    echo "prod-smoke: POST /api/auth/login ($smoke_email)" >&2
+    csrf_token="$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$jar")"
+    status="$(curl -sS -b "$jar" -c "$jar" -o "$response" -w '%{http_code}' \
+        -H "X-XSRF-TOKEN: $csrf_token" -H 'Content-Type: application/json' \
+        --data "{\"email\":\"$smoke_email\",\"password\":\"$smoke_password\"}" \
+        "$base/api/auth/login")"
+    if [ "$status" != "200" ]; then
+        echo "prod-smoke: login returned HTTP $status, expected 200: $(head -c 500 "$response")" >&2
+        exit 1
+    fi
+    echo "prod-smoke: POST /api/tokens" >&2
+    curl -fsS -b "$jar" -c "$jar" -o /dev/null "$base/api/csrf"
+    csrf_token="$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$jar")"
+    status="$(curl -sS -b "$jar" -c "$jar" -o "$response" -w '%{http_code}' \
+        -H "X-XSRF-TOKEN: $csrf_token" -H 'Content-Type: application/json' \
+        --data '{"name":"prod-smoke"}' \
+        "$base/api/tokens")"
+    if [ "$status" != "201" ]; then
+        echo "prod-smoke: token creation returned HTTP $status, expected 201: $(head -c 500 "$response")" >&2
+        exit 1
+    fi
+    api_token="$(jq -r '.token // empty' "$response")"
+    if [ -z "$api_token" ]; then
+        echo "prod-smoke: token creation response has no token" >&2
+        exit 1
+    fi
+    echo "prod-smoke: hook/v1/script.sh --user-mode on a temporary git repository" >&2
+    smoke_remote="https://git.example.com/smoke/kasper-smoke.git"
+    smoke_git() { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$smoke_repo/work" "$@"; }
+    mkdir "$smoke_repo/work"
+    printf '%s\n' \
+        '{"name":"kasper-smoke","version":"1.0.0","lockfileVersion":3,"requires":true,"packages":{' \
+        '"":{"name":"kasper-smoke","version":"1.0.0","dependencies":{"express":"4.18.2"}},' \
+        '"node_modules/express":{"version":"4.18.2","dependencies":{"ms":"2.0.0"}},' \
+        '"node_modules/ms":{"version":"2.0.0"}}}' > "$smoke_repo/work/package-lock.json"
+    printf '20.11.1\n' > "$smoke_repo/work/.nvmrc"
+    smoke_git -c init.defaultBranch=main init -q
+    smoke_git config user.email "$smoke_email"
+    smoke_git config user.name "Kasper Smoke"
+    smoke_git remote add origin "$smoke_remote"
+    smoke_git add package-lock.json .nvmrc
+    smoke_git -c commit.gpgsign=false commit -q -m "prod-smoke"
+    if ! (cd "$smoke_repo/work" && GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 bash "{{ justfile_directory() }}/hook/v1/script.sh" --user-mode) > "$smoke_repo/bom.json"; then
+        echo "prod-smoke: hook/v1/script.sh --user-mode failed" >&2
+        exit 1
+    fi
+    echo "prod-smoke: POST /api/v1/scans (CycloneDX BOM from the hook)" >&2
+    status="$(curl -sS -o "$response" -w '%{http_code}' \
+        -H "Authorization: Bearer $api_token" -H 'Content-Type: application/vnd.cyclonedx+json' \
+        --data-binary "@$smoke_repo/bom.json" \
+        "$base/api/v1/scans")"
+    if [ "$status" != "202" ]; then
+        echo "prod-smoke: scan upload returned HTTP $status, expected 202: $(head -c 500 "$response")" >&2
+        exit 1
+    fi
+    echo "prod-smoke: waiting for the scan to show up in GET /api/repos" >&2
+    repo_id=""
+    deadline=$((SECONDS + 30))
+    while [ -z "$repo_id" ] && [ "$SECONDS" -lt "$deadline" ]; do
+        repos_json="$(curl -fsS -b "$jar" "$base/api/repos" 2>/dev/null || true)"
+        repo_id="$(printf '%s' "$repos_json" | jq -r --arg url "$smoke_remote" 'first(.[]? | select(.remoteUrl == $url) | .id) // empty' 2>/dev/null || true)"
+        [ -n "$repo_id" ] || sleep 1
+    done
+    if [ -z "$repo_id" ]; then
+        "${compose[@]}" logs --tail=50 backend >&2 || true
+        echo "prod-smoke: repository $smoke_remote did not appear in GET /api/repos within 30 s (last: $(printf '%s' "${repos_json:-}" | head -c 500))" >&2
+        exit 1
+    fi
+    if ! repo_json="$(curl -fsS -b "$jar" "$base/api/repos/$repo_id")"; then
+        echo "prod-smoke: GET /api/repos/$repo_id failed" >&2
+        exit 1
+    fi
+    branch_id="$(printf '%s' "$repo_json" | jq -r 'first(.branches[]? | select(.name == "main") | .id) // empty')"
+    if [ -z "$branch_id" ]; then
+        echo "prod-smoke: repository $repo_id has no branch main: $(printf '%s' "$repo_json" | head -c 500)" >&2
+        exit 1
+    fi
+    echo "prod-smoke: GET /api/repos/$repo_id/branches/$branch_id/components" >&2
+    if ! components_json="$(curl -fsS -b "$jar" "$base/api/repos/$repo_id/branches/$branch_id/components")"; then
+        echo "prod-smoke: GET /api/repos/$repo_id/branches/$branch_id/components failed" >&2
+        exit 1
+    fi
+    if ! printf '%s' "$components_json" | jq -e '
+        (.components | length) == 3
+        and ([.components[].fullName] | sort) == ["express", "ms", "nodejs"]
+        and (.components[] | select(.fullName == "express") | .purl == "pkg:npm/express@4.18.2" and .direct == true and .ecosystem == "npm")
+        and (.components[] | select(.fullName == "nodejs") | .type == "platform" and .version == "20.11.1")
+        and (.dependencies | type) == "array"
+        and (.dependencies | length) == 1
+        and .dependencies[0].ref == (.components[] | select(.fullName == "express") | .id)
+        and .dependencies[0].dependsOn == [.components[] | select(.fullName == "ms") | .id]
+    ' >/dev/null; then
+        echo "prod-smoke: unexpected components for branch main: $(printf '%s' "$components_json" | head -c 1000)" >&2
         exit 1
     fi
     echo "prod-smoke: OK" >&2
