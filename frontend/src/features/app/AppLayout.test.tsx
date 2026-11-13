@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { renderApp } from '../../test/render';
@@ -34,5 +34,25 @@ describe('app account menu', () => {
     renderApp('/app/settings');
 
     expect(await screen.findByRole('link', { name: 'Kasper home' })).toHaveAttribute('href', '/');
+  });
+
+  it('returns to the signed-out landing page, not /login, after logging out from the app', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/app');
+    const visited: string[] = [];
+    const unsubscribe = router.subscribe((state) => visited.push(state.location.pathname));
+
+    await user.click(await screen.findByRole('button', { name: 'Account menu' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Log out' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    await waitFor(() =>
+      expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Log in', hidden: true })).toHaveAttribute('href', '/login'),
+    );
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'Account menu' })).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/');
+    expect(visited).not.toContain('/login');
+    unsubscribe();
   });
 });
