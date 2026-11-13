@@ -39,12 +39,14 @@ describe('API tokens', () => {
     await user.click(within(table).getByRole('button', { name: 'Delete token Old desktop' }));
     const dialog = await screen.findByRole('dialog', { name: /delete token “old desktop”/i });
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    await waitForElementToBeRemoved(() => screen.queryByRole('dialog'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(within(table).getByText('Old desktop')).toBeInTheDocument();
+    expect(mockBackend.state.tokens.some((t) => t.name === 'Old desktop')).toBe(true);
 
     await user.click(within(table).getByRole('button', { name: 'Delete token Old desktop' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete token' }));
-    await waitForElementToBeRemoved(() => within(table).queryByText('Old desktop'));
+    await waitFor(() => expect(screen.queryByText('Old desktop')).not.toBeInTheDocument());
+    expect(mockBackend.state.tokens.some((t) => t.name === 'Old desktop')).toBe(false);
   });
 
   it('keeps the dialog open while the token is being created so the secret is not lost', async () => {

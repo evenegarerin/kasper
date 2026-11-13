@@ -7,8 +7,8 @@ import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import Tooltip from '@mui/material/Tooltip';
 import CheckIcon from '@mui/icons-material/Check';
-import TranslateOutlinedIcon from '@mui/icons-material/TranslateOutlined';
 import { useTranslation } from 'react-i18next';
+import { Flag } from './Flag';
 import { changeLanguage, currentLanguage, LANGUAGES, type Language } from './index';
 
 export function LanguageSwitcher() {
@@ -33,7 +33,7 @@ export function LanguageSwitcher() {
           aria-expanded={anchor ? 'true' : undefined}
           onClick={(e) => setAnchor(e.currentTarget)}
           color="inherit"
-          startIcon={<TranslateOutlinedIcon />}
+          startIcon={<Flag language={language} label={t(`common.language.names.${language}`)} />}
           sx={{
             minWidth: 0,
             minHeight: 40,
@@ -42,7 +42,7 @@ export function LanguageSwitcher() {
             fontSize: 13,
             fontWeight: 650,
             letterSpacing: '0.04em',
-            '& .MuiButton-startIcon': { mr: 0.5, ml: 0 },
+            '& .MuiButton-startIcon': { mr: 0.75, ml: 0 },
           }}
         >
           <Box component="span" lang={language}>
@@ -70,8 +70,11 @@ export function LanguageSwitcher() {
               lang={option}
               onClick={() => choose(option)}
             >
-              <ListItemIcon>{selected ? <CheckIcon fontSize="small" /> : null}</ListItemIcon>
+              <ListItemIcon>
+                <Flag language={option} />
+              </ListItemIcon>
               <ListItemText>{t(`common.language.names.${option}`)}</ListItemText>
+              {selected ? <CheckIcon fontSize="small" sx={{ ml: 2 }} /> : null}
             </MenuItem>
           );
         })}

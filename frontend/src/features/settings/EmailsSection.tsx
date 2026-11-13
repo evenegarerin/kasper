@@ -23,6 +23,7 @@ import { IconTile } from '../../components/IconTile';
 import { useNotify } from '../../components/notifyContext';
 import { ToneBadge } from '../../components/ToneBadge';
 import { SettingsSection } from './SettingsSection';
+import { SettingTarget } from './SettingTarget';
 import { useTranslation } from 'react-i18next';
 
 export function EmailsSection({ user }: { user: User }) {
@@ -61,82 +62,86 @@ export function EmailsSection({ user }: { user: User }) {
       description={t('settings.emails.description', { key: 'git config user.email' })}
       disablePadding
     >
-      <List aria-label={t('settings.emails.listLabel')} disablePadding>
-        {user.emails.map((e, i) => {
-          const primary = e.email === user.email;
-          return (
-            <ListItem
-              key={e.email}
-              divider={i < user.emails.length - 1}
-              sx={{ px: { xs: 2, sm: 2.5 }, py: 1.5, alignItems: 'flex-start' }}
-              secondaryAction={
-                primary ? undefined : (
-                  <Tooltip title={t('settings.emails.remove', { email: e.email })}>
-                    <IconButton edge="end" aria-label={t('settings.emails.remove', { email: e.email })} onClick={() => setToRemove(e.email)} sx={{ '&:hover': { color: 'error.main' } }}>
-                      <DeleteOutlineIcon />
-                    </IconButton>
-                  </Tooltip>
-                )
-              }
-            >
-              <IconTile size={36} iconSize={18} sx={{ display: { xs: 'none', sm: 'inline-grid' }, mr: 1.5 }}>
-                <MailOutlinedIcon />
-              </IconTile>
-              <ListItemText
-                sx={{ my: 0, minWidth: 0 }}
-                primary={e.email}
-                secondary={
-                  <Stack component="span" direction="row" useFlexGap sx={{ mt: 0.75, gap: 0.75, flexWrap: 'wrap' }}>
-                    {e.verified ? (
-                      <ToneBadge tone="ok" label={t('settings.emails.verified')} icon={<VerifiedOutlinedIcon aria-hidden sx={{ fontSize: 14, ml: -0.25 }} />} />
-                    ) : (
-                      <ToneBadge
-                        tone="moderate"
-                        label={t('settings.emails.notVerified')}
-                        icon={<MarkEmailUnreadOutlinedIcon aria-hidden sx={{ fontSize: 14, ml: -0.25 }} />}
-                        sx={{ whiteSpace: 'normal', height: 'auto', minHeight: 22, py: 0.25 }}
-                      />
-                    )}
-                    {primary ? <ToneBadge tone="unrated" emphasis="outline" icon={false} label={t('settings.emails.primary')} /> : null}
-                  </Stack>
+      <SettingTarget id="emails-list" inset>
+        <List aria-label={t('settings.emails.listLabel')} disablePadding>
+          {user.emails.map((e, i) => {
+            const primary = e.email === user.email;
+            return (
+              <ListItem
+                key={e.email}
+                divider={i < user.emails.length - 1}
+                sx={{ px: { xs: 2, sm: 2.5 }, py: 1.5, alignItems: 'flex-start' }}
+                secondaryAction={
+                  primary ? undefined : (
+                    <Tooltip title={t('settings.emails.remove', { email: e.email })}>
+                      <IconButton edge="end" aria-label={t('settings.emails.remove', { email: e.email })} onClick={() => setToRemove(e.email)} sx={{ '&:hover': { color: 'error.main' } }}>
+                        <DeleteOutlineIcon />
+                      </IconButton>
+                    </Tooltip>
+                  )
                 }
-                slotProps={{ primary: { sx: { fontWeight: 650, wordBreak: 'break-all' } }, secondary: { component: 'span' } }}
-              />
-            </ListItem>
-          );
-        })}
-      </List>
+              >
+                <IconTile size={36} iconSize={18} sx={{ display: { xs: 'none', sm: 'inline-grid' }, mr: 1.5 }}>
+                  <MailOutlinedIcon />
+                </IconTile>
+                <ListItemText
+                  sx={{ my: 0, minWidth: 0 }}
+                  primary={e.email}
+                  secondary={
+                    <Stack component="span" direction="row" useFlexGap sx={{ mt: 0.75, gap: 0.75, flexWrap: 'wrap' }}>
+                      {e.verified ? (
+                        <ToneBadge tone="ok" label={t('settings.emails.verified')} icon={<VerifiedOutlinedIcon aria-hidden sx={{ fontSize: 14, ml: -0.25 }} />} />
+                      ) : (
+                        <ToneBadge
+                          tone="moderate"
+                          label={t('settings.emails.notVerified')}
+                          icon={<MarkEmailUnreadOutlinedIcon aria-hidden sx={{ fontSize: 14, ml: -0.25 }} />}
+                          sx={{ whiteSpace: 'normal', height: 'auto', minHeight: 22, py: 0.25 }}
+                        />
+                      )}
+                      {primary ? <ToneBadge tone="unrated" emphasis="outline" icon={false} label={t('settings.emails.primary')} /> : null}
+                    </Stack>
+                  }
+                  slotProps={{ primary: { sx: { fontWeight: 650, wordBreak: 'break-all' } }, secondary: { component: 'span' } }}
+                />
+              </ListItem>
+            );
+          })}
+        </List>
+      </SettingTarget>
 
-      <Box sx={{ px: { xs: 2, sm: 2.5 }, py: 2, borderTop: 1, borderColor: 'divider', bgcolor: 'background.subtle' }}>
-        <Stack component="form" direction={{ xs: 'column', sm: 'row' }} spacing={1.5} onSubmit={onSubmit} noValidate sx={{ maxWidth: 560, alignItems: { sm: 'flex-start' } }}>
-          <TextField
-            label={t('settings.emails.add')}
-            type="email"
-            size="small"
-            autoComplete="email"
-            value={email}
-            onChange={(ev) => {
-              setEmail(ev.target.value);
-              setInvalid(false);
-              if (add.error) add.reset();
-            }}
-            error={showEmailError}
-            helperText={showEmailError ? t('common.errors.invalidEmail') : undefined}
-            sx={{ '& .MuiInputBase-root': { bgcolor: 'background.paper' } }}
-          />
-          <Button type="submit" variant="outlined" startIcon={<AddIcon />} disabled={add.isPending || !email.trim()} sx={{ flexShrink: 0, minHeight: 40 }}>
-            {t('settings.emails.addSubmit')}
-          </Button>
-        </Stack>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          {t('settings.emails.addHelp')}
-        </Typography>
-        {add.error && !emailRejected ? (
-          <Alert severity="error" sx={{ mt: 1.5, maxWidth: 560 }}>
-            {errorMessage(add.error, t('settings.emails.addFailed'))}
-          </Alert>
-        ) : null}
-      </Box>
+      <SettingTarget id="emails-add" inset>
+        <Box sx={{ px: { xs: 2, sm: 2.5 }, py: 2, borderTop: 1, borderColor: 'divider', bgcolor: 'background.subtle' }}>
+          <Stack component="form" direction={{ xs: 'column', sm: 'row' }} spacing={1.5} onSubmit={onSubmit} noValidate sx={{ maxWidth: 560, alignItems: { sm: 'flex-start' } }}>
+            <TextField
+              label={t('settings.emails.add')}
+              type="email"
+              size="small"
+              autoComplete="email"
+              value={email}
+              onChange={(ev) => {
+                setEmail(ev.target.value);
+                setInvalid(false);
+                if (add.error) add.reset();
+              }}
+              error={showEmailError}
+              helperText={showEmailError ? t('common.errors.invalidEmail') : undefined}
+              sx={{ '& .MuiInputBase-root': { bgcolor: 'background.paper' } }}
+            />
+            <Button type="submit" variant="outlined" startIcon={<AddIcon />} disabled={add.isPending || !email.trim()} sx={{ flexShrink: 0, minHeight: 40 }}>
+              {t('settings.emails.addSubmit')}
+            </Button>
+          </Stack>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            {t('settings.emails.addHelp')}
+          </Typography>
+          {add.error && !emailRejected ? (
+            <Alert severity="error" sx={{ mt: 1.5, maxWidth: 560 }}>
+              {errorMessage(add.error, t('settings.emails.addFailed'))}
+            </Alert>
+          ) : null}
+        </Box>
+      </SettingTarget>
 
       <ConfirmDialog
         open={toRemove !== null}

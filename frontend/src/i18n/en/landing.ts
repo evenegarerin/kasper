@@ -8,6 +8,8 @@ export const landing = {
     setup: 'Setup',
     login: 'Log in',
     register: 'Create account',
+    openApp: 'Open app',
+    signedIn: 'Signed in as {{email}}',
   },
   trust: {
     metadata: 'Metadata only, never source code',
@@ -55,14 +57,14 @@ export const landing = {
     title: 'Kasper reads your dependency list, not your code.',
     local: {
       title: 'The script runs on your machine',
-      body: 'It reads the dependency files in the commit you push ({{files}}) and sends only what they list: the names and versions of libraries, container images and runtimes, and how they depend on each other. Your source code never leaves the machine.',
+      body: 'It reads the dependency files in the commit you push ({{files}}) and sends one CycloneDX bill of materials per branch: the names and exact versions of libraries, container images and runtimes, the file each one was found in and how they depend on each other. The repository name and remote URL, the branch, the commit, your commit email and your machine’s operating system and CPU architecture go with it. Your source code never leaves the machine.',
     },
     pinned: {
       title: 'Pinned by its SHA-256 hash',
       body: 'If what we serve ever changes, your push stops instead of running something you didn’t approve.',
     },
-    caption: 'Illustration of what a push sends (shortened)',
-    exampleLabel: 'Example of the data a push sends',
+    caption: 'What a push sends, once per branch (shortened)',
+    exampleLabel: 'Example of the request a push sends',
   },
   watched: {
     eyebrow: 'What’s watched',
@@ -74,7 +76,6 @@ export const landing = {
     },
     runtime: {
       label: 'Runtimes',
-      example: '{{directive}} in {{file}}',
       note: 'Node, Python, Java, Go, .NET and more, read from the version files and build configs in the commit. End-of-life dates matter as much as advisories: no more security fixes after them.',
     },
     images: {

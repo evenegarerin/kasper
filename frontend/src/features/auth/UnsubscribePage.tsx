@@ -27,7 +27,7 @@ export function UnsubscribePage() {
         <Stack spacing={3}>
           <Alert severity="error">{token ? t('auth.unsubscribe.invalid') : t('auth.unsubscribe.incomplete')}</Alert>
           <Typography color="text.secondary">{t('auth.unsubscribe.invalidHelp')}</Typography>
-          <Button component={RouterLink} to="/app/settings" variant="contained" size="large">
+          <Button component={RouterLink} to="/app/settings?section=notifications" variant="contained" size="large">
             {t('auth.unsubscribe.openSettings')}
           </Button>
         </Stack>
@@ -41,7 +41,7 @@ export function UnsubscribePage() {
         <Stack spacing={3}>
           <Alert severity="success">{t('auth.unsubscribe.done')}</Alert>
           <Typography color="text.secondary">
-            <Trans i18nKey="auth.unsubscribe.doneHelp" components={{ anchor: <Link component={RouterLink} to="/app/settings" /> }} />
+            <Trans i18nKey="auth.unsubscribe.doneHelp" components={{ anchor: <Link component={RouterLink} to="/app/settings?section=notifications" /> }} />
           </Typography>
         </Stack>
       </AuthLayout>

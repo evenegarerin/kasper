@@ -19,14 +19,14 @@ async function chooseMailLanguage(currentName: string | RegExp, option: string) 
 describe('email language setting', () => {
   it('shows the saved value with its help text', async () => {
     demoUser().mailLanguage = 'de';
-    renderApp('/app/settings');
+    renderApp('/app/settings?section=notifications');
     const select = await screen.findByRole('combobox', { name: 'Email language' });
     expect(select).toHaveTextContent('Deutsch');
     expect(select).toHaveAccessibleDescription('Applies to all emails Kasper sends you. Independent of the language shown here.');
   });
 
   it('saves on change and confirms it', async () => {
-    renderApp('/app/settings');
+    renderApp('/app/settings?section=notifications');
     expect(await screen.findByRole('combobox', { name: 'Email language' })).toHaveTextContent('English');
     await chooseMailLanguage('Email language', 'Deutsch');
 
@@ -43,7 +43,7 @@ describe('email language setting', () => {
         HttpResponse.json({ error: 'invalid_mail_language', message: 'Unsupported mail language.' }, { status: 400 }),
       ),
     );
-    renderApp('/app/settings');
+    renderApp('/app/settings?section=notifications');
     await chooseMailLanguage('Email language', 'Deutsch');
 
     expect(await screen.findByText('Choose English or Deutsch as the email language.')).toBeInTheDocument();
@@ -55,7 +55,7 @@ describe('email language setting', () => {
     server.use(
       http.put('/api/me/mail-language', () => HttpResponse.json({ error: 'conflict', message: 'Try again later.' }, { status: 409 })),
     );
-    renderApp('/app/settings');
+    renderApp('/app/settings?section=notifications');
     await chooseMailLanguage('Email language', 'Deutsch');
     expect(await screen.findByText(i18n.t('settings.mailLanguage.saveFailed'))).toBeInTheDocument();
     expect(screen.queryByText('Try again later.')).not.toBeInTheDocument();
@@ -63,7 +63,7 @@ describe('email language setting', () => {
 
   it('is independent of the display language', async () => {
     const user = userEvent.setup();
-    renderApp('/app/settings');
+    renderApp('/app/settings?section=notifications');
     await screen.findByRole('combobox', { name: 'Email language' });
 
     await user.click(screen.getByRole('button', { name: 'Language: English' }));

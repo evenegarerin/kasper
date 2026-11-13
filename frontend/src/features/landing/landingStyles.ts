@@ -1,6 +1,7 @@
 import { keyframes, type Theme } from '@mui/material/styles';
+import { CHROME_HEADER_HEIGHT } from '../../theme/chrome';
 
-export const HEADER_HEIGHT = 68;
+export const HEADER_HEIGHT = CHROME_HEADER_HEIGHT;
 
 export const rise = keyframes`
   from { opacity: 0; transform: translateY(12px); }

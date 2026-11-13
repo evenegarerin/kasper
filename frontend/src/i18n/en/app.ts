@@ -9,6 +9,7 @@ export const app = {
   account: {
     menu: 'Account menu',
     signedInAs: 'Signed in as',
+    repositories: 'Repositories',
     settings: 'Settings',
     logout: 'Log out',
   },

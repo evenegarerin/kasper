@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
+import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { isApiError } from './client';
 import { getHookInfo, meApi, notificationsApi, reposApi, tokensApi } from './endpoints';
 import type { Id, MailLanguage, NotificationSettings } from './types';
@@ -112,12 +113,75 @@ export function useDeleteBranch(repoId: Id) {
   });
 }
 
-export function useUpdateNotificationSettings() {
+export type NotificationSettingsEdit = (settings: NotificationSettings) => NotificationSettings;
+
+interface PendingNotificationEdit {
+  edit: NotificationSettingsEdit;
+}
+
+interface NotificationDrafts {
+  confirmed: NotificationSettings | undefined;
+  pending: PendingNotificationEdit[];
+}
+
+const notificationDrafts = new WeakMap<QueryClient, NotificationDrafts>();
+
+function draftsFor(qc: QueryClient): NotificationDrafts {
+  let drafts = notificationDrafts.get(qc);
+  if (!drafts) {
+    drafts = { confirmed: undefined, pending: [] };
+    notificationDrafts.set(qc, drafts);
+  }
+  return drafts;
+}
+
+function applyEdits(confirmed: NotificationSettings, edits: PendingNotificationEdit[]): NotificationSettings {
+  return edits.reduce((settings, entry) => entry.edit(settings), confirmed);
+}
+
+function settleEdit(qc: QueryClient, entry: PendingNotificationEdit, saved?: NotificationSettings) {
+  const drafts = draftsFor(qc);
+  drafts.pending = drafts.pending.filter((pending) => pending !== entry);
+  if (saved) drafts.confirmed = saved;
+  if (drafts.confirmed) qc.setQueryData(queryKeys.notificationSettings, applyEdits(drafts.confirmed, drafts.pending));
+}
+
+export function useUpdateNotificationSettings({ onError }: { onError?: (error: unknown) => void } = {}) {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (settings: NotificationSettings) => notificationsApi.update(settings),
-    onSuccess: (saved) => qc.setQueryData(queryKeys.notificationSettings, saved),
+  const saving = useIsMutating({ mutationKey: queryKeys.notificationSettings }) > 0;
+  const mutation = useMutation({
+    mutationKey: queryKeys.notificationSettings,
+    scope: { id: 'notification-settings' },
+    mutationFn: (entry: PendingNotificationEdit) => {
+      const drafts = draftsFor(qc);
+      const index = drafts.pending.indexOf(entry);
+      if (!drafts.confirmed || index < 0) return Promise.reject(new Error('Notification settings change is no longer pending.'));
+      return notificationsApi.update(applyEdits(drafts.confirmed, drafts.pending.slice(0, index + 1)));
+    },
+    onSuccess: (saved, entry) => settleEdit(qc, entry, saved),
+    onError: (error, entry) => {
+      settleEdit(qc, entry);
+      onError?.(error);
+    },
   });
+  const { mutate } = mutation;
+
+  const change = useCallback(
+    (edit: NotificationSettingsEdit) => {
+      const current = qc.getQueryData<NotificationSettings>(queryKeys.notificationSettings);
+      if (!current) return;
+      const drafts = draftsFor(qc);
+      if (drafts.pending.length === 0) drafts.confirmed = current;
+      const entry: PendingNotificationEdit = { edit };
+      drafts.pending.push(entry);
+      void qc.cancelQueries({ queryKey: queryKeys.notificationSettings });
+      if (drafts.confirmed) qc.setQueryData(queryKeys.notificationSettings, applyEdits(drafts.confirmed, drafts.pending));
+      mutate(entry);
+    },
+    [qc, mutate],
+  );
+
+  return { change, saving };
 }
 
 export function useExportData() {

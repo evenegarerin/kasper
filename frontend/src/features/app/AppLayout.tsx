@@ -1,7 +1,6 @@
 import { Suspense, useState, type ReactNode } from 'react';
 import { Link as RouterLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import AppBar from '@mui/material/AppBar';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -30,9 +29,9 @@ import { Wordmark } from '../../components/Wordmark';
 import { visuallyHidden } from '../../components/a11y';
 import { LanguageSwitcher } from '../../i18n/LanguageSwitcher';
 import { ColorModeToggle } from '../../theme/ColorModeToggle';
+import { chromeHeaderSx, navLinkSx, WORDMARK_SIZE } from '../../theme/chrome';
 import { PAGE_MAX_WIDTH } from '../../theme/theme';
 
-const HEADER_HEIGHT = 60;
 const PAGE_PX = { xs: 2, sm: 3, md: 4 } as const;
 
 interface NavItem {
@@ -60,39 +59,19 @@ const NAV_ITEMS: NavItem[] = [
 function DesktopNav({ pathname }: { pathname: string }) {
   const { t } = useTranslation();
   return (
-    <Stack component="nav" aria-label={t('app.nav.main')} direction="row" spacing={0.5} sx={{ display: { xs: 'none', sm: 'flex' }, alignSelf: 'stretch' }}>
+    <Stack component="nav" aria-label={t('app.nav.main')} direction="row" spacing={3} sx={{ display: { xs: 'none', sm: 'flex' }, ml: { sm: 1, md: 3 } }}>
       {NAV_ITEMS.map((item) => {
         const active = item.isActive(pathname);
         return (
-          <Button
+          <Link
             key={item.to}
             component={RouterLink}
             to={item.to}
             aria-current={active ? 'page' : undefined}
-            startIcon={item.icon}
-            sx={{
-              position: 'relative',
-              alignSelf: 'center',
-              color: active ? 'text.primary' : 'text.secondary',
-              px: 1.5,
-              '& .MuiButton-startIcon': { opacity: active ? 1 : 0.8 },
-              '&:hover': { color: 'text.primary', bgcolor: 'action.hover' },
-              '&::after': {
-                content: '""',
-                position: 'absolute',
-                left: 12,
-                right: 12,
-                bottom: `calc(-1 * (${HEADER_HEIGHT}px - 36px) / 2 - 1px)`,
-                height: 3,
-                borderRadius: '3px 3px 0 0',
-                bgcolor: 'primary.main',
-                transform: active ? 'scaleX(1)' : 'scaleX(0)',
-                transition: 'transform 180ms ease-out',
-              },
-            }}
+            sx={navLinkSx}
           >
             {t(`app.nav.${item.labelKey}`)}
-          </Button>
+          </Link>
         );
       })}
     </Stack>
@@ -217,6 +196,12 @@ function UserMenu({ email }: { email: string }) {
           </Box>
         </Stack>
         <Divider sx={{ my: 0.5 }} />
+        <MenuItem component={RouterLink} to="/app" onClick={() => setAnchor(null)}>
+          <ListItemIcon>
+            <FolderCopyOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>{t('app.account.repositories')}</ListItemText>
+        </MenuItem>
         <MenuItem component={RouterLink} to="/app/settings" onClick={() => setAnchor(null)}>
           <ListItemIcon>
             <SettingsOutlinedIcon fontSize="small" />
@@ -278,28 +263,11 @@ export function AppLayout() {
       >
         {t('app.skipToContent')}
       </Link>
-      <AppBar
-        position="sticky"
-        color="inherit"
-        elevation={0}
-        sx={{
-          borderBottom: 1,
-          borderColor: 'divider',
-          bgcolor: 'rgb(var(--mui-palette-background-paperChannel) / 0.82)',
-          backdropFilter: 'saturate(1.4) blur(12px)',
-          '&::before': {
-            content: '""',
-            position: 'absolute',
-            inset: '0 0 auto 0',
-            height: 2,
-            bgcolor: 'lamp.main',
-          },
-        }}
-      >
+      <Box component="header" sx={chromeHeaderSx}>
         <Stack
           direction="row"
           sx={{
-            height: HEADER_HEIGHT,
+            height: '100%',
             alignItems: 'center',
             gap: { xs: 0.5, sm: 2 },
             width: '100%',
@@ -313,19 +281,19 @@ export function AppLayout() {
             component={RouterLink}
             to="/app"
             aria-label={t('app.home')}
-            sx={{ color: 'text.primary', textDecoration: 'none', display: 'inline-flex', mr: { sm: 1 }, borderRadius: 1 }}
+            sx={{ color: 'text.primary', textDecoration: 'none', display: 'inline-flex', borderRadius: 1 }}
           >
-            <Wordmark size={20} />
+            <Wordmark size={WORDMARK_SIZE} />
           </Box>
           <DesktopNav pathname={location.pathname} />
           <Box sx={{ flexGrow: 1 }} />
-          <Box sx={{ color: 'text.secondary', display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5 }}>
             <LanguageSwitcher />
             <ColorModeToggle />
-          </Box>
+          </Stack>
           <UserMenu email={me.data.email} />
         </Stack>
-      </AppBar>
+      </Box>
       <Box
         component="main"
         id="main"

@@ -31,7 +31,7 @@ describe('unsubscribe page', () => {
     await user.click(button);
 
     expect(await screen.findByText('You won’t get warning emails anymore.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'your settings' })).toHaveAttribute('href', '/app/settings');
+    expect(screen.getByRole('link', { name: 'your settings' })).toHaveAttribute('href', '/app/settings?section=notifications');
     expect(requests.count).toBe(1);
     expect(mockBackend.state.notificationSettings.defaultMode).toBe('OFF');
     expect(mockBackend.state.notificationSettings.repos.some((r) => r.mode === 'ON')).toBe(false);
@@ -45,6 +45,7 @@ describe('unsubscribe page', () => {
     expect(await screen.findByRole('heading', { name: 'This unsubscribe link doesn’t work' })).toBeInTheDocument();
     expect(screen.getByText('The link is invalid or has expired.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Turn off Kasper emails' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open notification settings' })).toHaveAttribute('href', '/app/settings?section=notifications');
     expect(mockBackend.state.notificationSettings.defaultMode).toBe('ON');
   });
 

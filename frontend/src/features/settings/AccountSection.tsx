@@ -22,6 +22,7 @@ import { errorMessage, rejectedFields } from '../../components/errors';
 import { useNotify } from '../../components/notifyContext';
 import { PasswordField } from '../auth/PasswordField';
 import { SettingsSection } from './SettingsSection';
+import { SettingTarget } from './SettingTarget';
 
 export const EXPORT_FILENAME = 'kasper-export.json';
 
@@ -153,27 +154,29 @@ export function AccountSection() {
       description={t('settings.account.description')}
       disablePadding
     >
-      <AccountRow
-        title={t('settings.account.export.title')}
-        body={t('settings.account.export.body')}
-        action={
-          <Button
-            variant="outlined"
-            onClick={download}
-            disabled={exportData.isPending}
-            startIcon={exportData.isPending ? <CircularProgress size={16} color="inherit" /> : <FileDownloadOutlinedIcon />}
-          >
-            {exportData.isPending ? t('settings.account.export.pending') : t('settings.account.export.button')}
-          </Button>
-        }
-      >
-        {exportData.error ? (
-          <Alert severity="error" role="alert" sx={{ mt: 2 }}>
-            {errorMessage(exportData.error, t('settings.account.export.failed'))}
-          </Alert>
-        ) : null}
-      </AccountRow>
-      <Box sx={{ borderTop: 1, borderColor: 'divider' }}>
+      <SettingTarget id="account-export" inset>
+        <AccountRow
+          title={t('settings.account.export.title')}
+          body={t('settings.account.export.body')}
+          action={
+            <Button
+              variant="outlined"
+              onClick={download}
+              disabled={exportData.isPending}
+              startIcon={exportData.isPending ? <CircularProgress size={16} color="inherit" /> : <FileDownloadOutlinedIcon />}
+            >
+              {exportData.isPending ? t('settings.account.export.pending') : t('settings.account.export.button')}
+            </Button>
+          }
+        >
+          {exportData.error ? (
+            <Alert severity="error" role="alert" sx={{ mt: 2 }}>
+              {errorMessage(exportData.error, t('settings.account.export.failed'))}
+            </Alert>
+          ) : null}
+        </AccountRow>
+      </SettingTarget>
+      <SettingTarget id="account-delete" inset sx={{ borderTop: 1, borderColor: 'divider' }}>
         <AccountRow
           title={t('settings.account.delete.heading')}
           titleColor="error.main"
@@ -184,7 +187,7 @@ export function AccountSection() {
             </Button>
           }
         />
-      </Box>
+      </SettingTarget>
       <DeleteAccountDialog open={deleteOpen} onClose={() => setDeleteOpen(false)} />
     </SettingsSection>
   );

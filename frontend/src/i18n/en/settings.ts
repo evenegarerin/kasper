@@ -5,6 +5,11 @@ export const settings = {
     nav: 'Settings sections',
     loadingEmails: 'Loading email addresses',
   },
+  search: {
+    label: 'Search settings',
+    placeholder: 'Search settings',
+    noResults: 'No matching settings',
+  },
   sections: {
     tokens: 'API tokens',
     emails: 'Email addresses',
@@ -80,10 +85,8 @@ export const settings = {
     repoLabel: 'Daily warning emails for {{name}}',
     useDefault: 'Default ({{mode}})',
     saveFailed: 'Could not save the settings.',
-    save: 'Save notification settings',
-    discard: 'Discard changes',
-    unsaved: 'Unsaved changes',
-    saved: 'Notification settings saved.',
+    saving: 'Saving…',
+    autosave: 'Changes are saved automatically.',
   },
   account: {
     description: 'Take a copy of your data with you, or delete your account.',

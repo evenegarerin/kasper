@@ -10,6 +10,8 @@ export const landing: Translations['landing'] = {
     setup: 'Einrichtung',
     login: 'Anmelden',
     register: 'Konto erstellen',
+    openApp: 'Zur App',
+    signedIn: 'Angemeldet als {{email}}',
   },
   trust: {
     metadata: 'Nur Metadaten, nie Quellcode',
@@ -57,14 +59,14 @@ export const landing: Translations['landing'] = {
     title: 'Kasper liest deine Dependency-Liste. Nicht deinen Code.',
     local: {
       title: 'Das Skript läuft bei dir',
-      body: 'Es liest die Dependency-Dateien in dem Commit, den du pushst ({{files}}), und sendet nur, was dort steht: Namen und Versionen von Bibliotheken, Container-Images und Laufzeitumgebungen und was wovon abhängt. Dein Quellcode bleibt auf deinem Rechner.',
+      body: 'Es liest die Dependency-Dateien in dem Commit, den du pushst ({{files}}), und sendet pro Branch eine CycloneDX-Stückliste: Namen und exakte Versionen von Bibliotheken, Container-Images und Laufzeitumgebungen, die Datei, in der sie jeweils stehen, und was wovon abhängt. Dazu kommen Repository-Name und Remote-URL, Branch, Commit, deine Commit-E-Mail sowie Betriebssystem und CPU-Architektur deines Rechners. Dein Quellcode bleibt auf deinem Rechner.',
     },
     pinned: {
       title: 'Per SHA-256-Hash gepinnt',
       body: 'Ändert sich irgendwann, was wir ausliefern, stoppt dein Push. Statt etwas auszuführen, das du nie abgesegnet hast.',
     },
-    caption: 'Beispiel: Das sendet ein Push (gekürzt)',
-    exampleLabel: 'Beispiel für die Daten, die ein Push sendet',
+    caption: 'Das sendet ein Push, einmal pro Branch (gekürzt)',
+    exampleLabel: 'Beispiel für die Anfrage, die ein Push sendet',
   },
   watched: {
     eyebrow: 'Was überwacht wird',
@@ -76,7 +78,6 @@ export const landing: Translations['landing'] = {
     },
     runtime: {
       label: 'Laufzeitumgebungen',
-      example: '{{directive}} in {{file}}',
       note: 'Node, Python, Java, Go, .NET und mehr, direkt aus den Versionsdateien und Build-Configs im Commit. End-of-Life-Termine zählen so viel wie Sicherheitshinweise: Danach gibt es keine Security-Fixes mehr.',
     },
     images: {

@@ -36,6 +36,7 @@ import { TableSkeleton } from '../../components/Skeletons';
 import { gitConfigTokenCommand } from '../../config';
 import { fonts } from '../../theme/theme';
 import { SettingsSection } from './SettingsSection';
+import { SettingTarget } from './SettingTarget';
 import { visuallyHidden } from '../../components/a11y';
 import { useTranslation } from 'react-i18next';
 
@@ -184,78 +185,82 @@ export function TokensSection() {
       description={t('settings.tokens.description', { key: 'kasper.token' })}
       disablePadding
       action={
-        <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateOpen(true)}>
-          {t('settings.tokens.create')}
-        </Button>
+        <SettingTarget id="tokens-create" sx={{ display: 'inline-flex' }}>
+          <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateOpen(true)}>
+            {t('settings.tokens.create')}
+          </Button>
+        </SettingTarget>
       }
     >
-      {tokens.isPending ? (
-        <TableSkeleton rows={3} columns={3} label={t('settings.tokens.loading')} bare />
-      ) : tokens.isError ? (
-        <Box sx={{ p: 2 }}>
-          <QueryError error={tokens.error} what={t('settings.tokens.what')} onRetry={() => void tokens.refetch()} />
-        </Box>
-      ) : tokens.data.length === 0 ? (
-        <EmptyState
-          variant="plain"
-          icon={<KeyOutlinedIcon />}
-          title={t('settings.tokens.emptyTitle')}
-          titleComponent="h3"
-          description={t('settings.tokens.emptyBody')}
-        />
-      ) : (
-        <TableContainer sx={{ position: 'relative' }}>
-          <Table aria-label={t('settings.tokens.tableLabel')}>
-            <TableHead>
-              <TableRow>
-                <TableCell sx={{ pl: { xs: 2, sm: 2.5 } }}>{t('settings.tokens.name')}</TableCell>
-                <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{t('settings.tokens.created')}</TableCell>
-                <TableCell>{t('settings.tokens.lastUsed')}</TableCell>
-                <TableCell align="right" sx={{ pr: { xs: 1, sm: 1.5 } }}>
-                  <Box component="span" sx={visuallyHidden}>
-                    {t('settings.tokens.actions')}
-                  </Box>
-                </TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {tokens.data.map((token) => (
-                <TableRow key={token.id} hover>
-                  <TableCell sx={{ pl: { xs: 2, sm: 2.5 } }}>
-                    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
-                      <IconTile size={32} iconSize={18} sx={{ display: { xs: 'none', sm: 'inline-grid' } }}>
-                        <KeyOutlinedIcon />
-                      </IconTile>
-                      <Typography variant="body2" component="span" sx={{ fontWeight: 650, wordBreak: 'break-word' }}>
-                        {token.name}
-                      </Typography>
-                    </Stack>
-                  </TableCell>
-                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' }, color: 'text.secondary', whiteSpace: 'nowrap' }}>
-                    {formatDate(token.createdAt)}
-                  </TableCell>
-                  <TableCell title={formatDateTime(token.lastUsedAt, '')} sx={{ whiteSpace: 'nowrap' }}>
-                    {token.lastUsedAt ? (
-                      formatRelative(token.lastUsedAt, t('common.time.never'))
-                    ) : (
-                      <Typography variant="body2" component="span" color="text.secondary" sx={{ fontStyle: 'italic' }}>
-                        {t('common.time.never')}
-                      </Typography>
-                    )}
-                  </TableCell>
+      <SettingTarget id="tokens-list" inset>
+        {tokens.isPending ? (
+          <TableSkeleton rows={3} columns={3} label={t('settings.tokens.loading')} bare />
+        ) : tokens.isError ? (
+          <Box sx={{ p: 2 }}>
+            <QueryError error={tokens.error} what={t('settings.tokens.what')} onRetry={() => void tokens.refetch()} />
+          </Box>
+        ) : tokens.data.length === 0 ? (
+          <EmptyState
+            variant="plain"
+            icon={<KeyOutlinedIcon />}
+            title={t('settings.tokens.emptyTitle')}
+            titleComponent="h3"
+            description={t('settings.tokens.emptyBody')}
+          />
+        ) : (
+          <TableContainer sx={{ position: 'relative' }}>
+            <Table aria-label={t('settings.tokens.tableLabel')}>
+              <TableHead>
+                <TableRow>
+                  <TableCell sx={{ pl: { xs: 2, sm: 2.5 } }}>{t('settings.tokens.name')}</TableCell>
+                  <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' } }}>{t('settings.tokens.created')}</TableCell>
+                  <TableCell>{t('settings.tokens.lastUsed')}</TableCell>
                   <TableCell align="right" sx={{ pr: { xs: 1, sm: 1.5 } }}>
-                    <Tooltip title={t('settings.tokens.deleteTooltip', { name: token.name })}>
-                      <IconButton aria-label={t('settings.tokens.deleteLabel', { name: token.name })} onClick={() => setToDelete(token)} sx={{ '&:hover': { color: 'error.main' } }}>
-                        <DeleteOutlineIcon />
-                      </IconButton>
-                    </Tooltip>
+                    <Box component="span" sx={visuallyHidden}>
+                      {t('settings.tokens.actions')}
+                    </Box>
                   </TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      )}
+              </TableHead>
+              <TableBody>
+                {tokens.data.map((token) => (
+                  <TableRow key={token.id} hover>
+                    <TableCell sx={{ pl: { xs: 2, sm: 2.5 } }}>
+                      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
+                        <IconTile size={32} iconSize={18} sx={{ display: { xs: 'none', sm: 'inline-grid' } }}>
+                          <KeyOutlinedIcon />
+                        </IconTile>
+                        <Typography variant="body2" component="span" sx={{ fontWeight: 650, wordBreak: 'break-word' }}>
+                          {token.name}
+                        </Typography>
+                      </Stack>
+                    </TableCell>
+                    <TableCell sx={{ display: { xs: 'none', sm: 'table-cell' }, color: 'text.secondary', whiteSpace: 'nowrap' }}>
+                      {formatDate(token.createdAt)}
+                    </TableCell>
+                    <TableCell title={formatDateTime(token.lastUsedAt, '')} sx={{ whiteSpace: 'nowrap' }}>
+                      {token.lastUsedAt ? (
+                        formatRelative(token.lastUsedAt, t('common.time.never'))
+                      ) : (
+                        <Typography variant="body2" component="span" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+                          {t('common.time.never')}
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell align="right" sx={{ pr: { xs: 1, sm: 1.5 } }}>
+                      <Tooltip title={t('settings.tokens.deleteTooltip', { name: token.name })}>
+                        <IconButton aria-label={t('settings.tokens.deleteLabel', { name: token.name })} onClick={() => setToDelete(token)} sx={{ '&:hover': { color: 'error.main' } }}>
+                          <DeleteOutlineIcon />
+                        </IconButton>
+                      </Tooltip>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
+      </SettingTarget>
 
       <CreateTokenDialog open={createOpen} onClose={() => setCreateOpen(false)} />
 

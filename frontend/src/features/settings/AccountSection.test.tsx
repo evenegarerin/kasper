@@ -29,7 +29,7 @@ async function openDeleteDialog(user: ReturnType<typeof userEvent.setup>) {
 describe('deleting the account', () => {
   it('deletes the account with the right password, clears the session and lands on the home page', async () => {
     const user = userEvent.setup();
-    const { router, queryClient } = renderApp('/app/settings');
+    const { router, queryClient } = renderApp('/app/settings?section=account');
     const dialog = await openDeleteDialog(user);
     expect(within(dialog).getByText(/can’t be undone/i)).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Delete account' })).toBeDisabled();
@@ -47,7 +47,7 @@ describe('deleting the account', () => {
   it('shows a field error for a wrong password and keeps the account', async () => {
     const user = userEvent.setup();
     const deletes = countRequests('DELETE', '/api/me');
-    renderApp('/app/settings');
+    renderApp('/app/settings?section=account');
     const dialog = await openDeleteDialog(user);
     const field = within(dialog).getByLabelText(/password/i, { selector: 'input' });
 
@@ -79,7 +79,7 @@ describe('exporting data', () => {
       clicked.push(this);
     });
 
-    renderApp('/app/settings');
+    renderApp('/app/settings?section=account');
     const section = await screen.findByRole('region', { name: 'Account' });
     await user.click(within(section).getByRole('button', { name: 'Download data' }));
 
@@ -97,7 +97,7 @@ describe('exporting data', () => {
   it('shows an error when the export fails', async () => {
     const user = userEvent.setup();
     server.use(http.get('/api/me/export', () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
-    renderApp('/app/settings');
+    renderApp('/app/settings?section=account');
     const section = await screen.findByRole('region', { name: 'Account' });
     await user.click(within(section).getByRole('button', { name: 'Download data' }));
     expect(await within(section).findByRole('alert')).toHaveTextContent(/having trouble/i);

@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Link as RouterLink } from 'react-router';
+import { useEffect, type ReactNode } from 'react';
+import { Link as RouterLink, useLocation } from 'react-router';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Container from '@mui/material/Container';
@@ -16,13 +16,16 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import MarkEmailUnreadOutlinedIcon from '@mui/icons-material/MarkEmailUnreadOutlined';
 import NotificationsActiveRoundedIcon from '@mui/icons-material/NotificationsActiveRounded';
 import UploadRoundedIcon from '@mui/icons-material/UploadRounded';
+import { useMe } from '../../api/queries';
 import { EcosystemBadge } from '../../components/EcosystemBadge';
 import { IconTile } from '../../components/IconTile';
 import { KindIcon } from '../../components/KindIcon';
+import { useScrollSpy } from '../../components/useScrollSpy';
 import { EolBadge, OkBadge, SeverityBadge } from '../../components/SeverityBadge';
 import { Wordmark } from '../../components/Wordmark';
 import { LanguageSwitcher } from '../../i18n/LanguageSwitcher';
 import { ColorModeToggle } from '../../theme/ColorModeToggle';
+import { chromeHeaderSx, navLinkSx, WORDMARK_SIZE } from '../../theme/chrome';
 import { fonts, radius, tokens } from '../../theme/theme';
 import { SectionIntro } from './landingParts';
 import { gridBackdrop, HEADER_HEIGHT, riseIn } from './landingStyles';
@@ -30,51 +33,76 @@ import { SetupSection } from './SetupSection';
 import { WatchLog } from './WatchLog';
 import { useTranslation } from 'react-i18next';
 
+const NAV_SECTIONS: Array<{ id: string; key: 'how' | 'sent' | 'watched' | 'setup' }> = [
+  { id: 'how', key: 'how' },
+  { id: 'privacy', key: 'sent' },
+  { id: 'watch', key: 'watched' },
+  { id: 'setup', key: 'setup' },
+];
+
+const SPY_IDS = ['intro', ...NAV_SECTIONS.map((s) => s.id)];
+
+function SessionActions() {
+  const { t } = useTranslation();
+  const me = useMe();
+  if (me.data) {
+    return (
+      <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5, minWidth: 0 }}>
+        <Typography
+          variant="body2"
+          sx={{ display: { xs: 'none', lg: 'block' }, color: 'text.secondary', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+        >
+          {t('landing.header.signedIn', { email: me.data.email })}
+        </Typography>
+        <Button component={RouterLink} to="/app" variant="contained" endIcon={<ArrowForwardRoundedIcon />}>
+          {t('landing.header.openApp')}
+        </Button>
+      </Stack>
+    );
+  }
+  return (
+    <Stack direction="row" sx={{ alignItems: 'center', gap: { xs: 1, sm: 3 }, visibility: me.isPending ? 'hidden' : undefined }}>
+      <Button component={RouterLink} to="/login" color="inherit" sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>
+        {t('landing.header.login')}
+      </Button>
+      <Button component={RouterLink} to="/register" variant="contained">
+        {t('landing.header.register')}
+      </Button>
+    </Stack>
+  );
+}
+
 function Header() {
   const { t } = useTranslation();
+  const active = useScrollSpy(SPY_IDS, { offset: HEADER_HEIGHT });
   return (
-    <Box
-      component="header"
-      sx={{
-        position: 'sticky',
-        top: 0,
-        zIndex: 10,
-        height: HEADER_HEIGHT,
-        bgcolor: 'background.default',
-        borderBottom: 1,
-        borderColor: 'divider',
-      }}
-    >
+    <Box component="header" sx={chromeHeaderSx}>
       <Container maxWidth="lg" sx={{ height: '100%' }}>
         <Stack direction="row" sx={{ height: '100%', alignItems: 'center', gap: { xs: 1, sm: 3 } }}>
           <Box component={RouterLink} to="/" aria-label={t('landing.header.home')} sx={{ color: 'text.primary', textDecoration: 'none', display: 'inline-flex' }}>
-            <Wordmark />
+            <Wordmark size={WORDMARK_SIZE} />
           </Box>
           <Stack component="nav" aria-label={t('landing.header.sections')} direction="row" spacing={3} sx={{ display: { xs: 'none', md: 'flex' }, ml: 3 }}>
-            <Link href="#how" color="text.secondary" underline="hover">
-              {t('landing.header.how')}
-            </Link>
-            <Link href="#privacy" color="text.secondary" underline="hover">
-              {t('landing.header.sent')}
-            </Link>
-            <Link href="#watch" color="text.secondary" underline="hover">
-              {t('landing.header.watched')}
-            </Link>
-            <Link href="#setup" color="text.secondary" underline="hover">
-              {t('landing.header.setup')}
-            </Link>
+            {NAV_SECTIONS.map((section) => {
+              const current = active === section.id;
+              return (
+                <Link
+                  key={section.id}
+                  href={`#${section.id}`}
+                  aria-current={current ? 'location' : undefined}
+                  sx={navLinkSx}
+                >
+                  {t(`landing.header.${section.key}`)}
+                </Link>
+              );
+            })}
           </Stack>
           <Box sx={{ flexGrow: 1 }} />
           <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5 }}>
             <LanguageSwitcher />
             <ColorModeToggle />
           </Stack>
-          <Button component={RouterLink} to="/login" color="inherit" sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>
-            {t('landing.header.login')}
-          </Button>
-          <Button component={RouterLink} to="/register" variant="contained">
-            {t('landing.header.register')}
-          </Button>
+          <SessionActions />
         </Stack>
       </Container>
     </Box>
@@ -89,9 +117,11 @@ const TRUST: Array<{ icon: ReactNode; key: 'metadata' | 'pinned' | 'email' }> = 
 
 function Hero() {
   const { t } = useTranslation();
+  const signedIn = Boolean(useMe().data);
   return (
     <Box
       component="section"
+      id="intro"
       aria-labelledby="hero-title"
       sx={{
         position: 'relative',
@@ -103,20 +133,6 @@ function Hero() {
       }}
     >
       <Box aria-hidden="true" sx={(t) => ({ position: 'absolute', inset: 0, pointerEvents: 'none', ...gridBackdrop(t) })} />
-      <Box
-        aria-hidden="true"
-        sx={{
-          position: 'absolute',
-          pointerEvents: 'none',
-          width: { xs: 420, md: 720 },
-          height: { xs: 420, md: 720 },
-          right: { xs: -160, md: '2%' },
-          top: { xs: '52%', md: '50%' },
-          transform: 'translateY(-50%)',
-          borderRadius: '50%',
-          background: 'radial-gradient(closest-side, rgb(255 201 60 / 0.20), rgb(255 201 60 / 0.06) 55%, transparent)',
-        }}
-      />
       <Container maxWidth="lg" sx={{ position: 'relative' }}>
         <Box
           sx={{
@@ -179,13 +195,13 @@ function Hero() {
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' }, mb: 4.5, ...riseIn(180) }}>
               <Button
                 component={RouterLink}
-                to="/register"
+                to={signedIn ? '/app' : '/register'}
                 variant="contained"
                 size="large"
                 endIcon={<ArrowForwardRoundedIcon />}
                 sx={{ px: 3, minHeight: 50, fontSize: 17 }}
               >
-                {t('landing.hero.cta')}
+                {signedIn ? t('landing.header.openApp') : t('landing.hero.cta')}
               </Button>
               <Button href="#setup" size="large" variant="outlined" color="inherit" sx={{ minHeight: 50, fontSize: 17, px: 3 }}>
                 {t('landing.hero.seeHook')}
@@ -288,17 +304,46 @@ function HowSection() {
   );
 }
 
-const SENT_EXAMPLE = `{
+const SENT_EXAMPLE = `POST /api/v1/scans
+Authorization: Bearer <token>
+Content-Type: application/vnd.cyclonedx+json
+
+{
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "tools": { "components": [{ "type": "application",
+      "name": "kasper-hook", "version": "v1" }] },
+    "authors": [{ "email": "dev@example.com" }],
+    "component": {
+      "type": "application", "bom-ref": "kasper:repository",
+      "name": "shop-api",
+      "externalReferences": [{ "type": "vcs",
+        "url": "git@github.com:example/shop-api.git" }]
+    },
+    "properties": [
+      { "name": "kasper:git:branch", "value": "main" },
+      { "name": "kasper:git:commit", "value": "562167f1c982…" },
+      { "name": "kasper:scanner:os", "value": "linux" }, …
+    ]
+  },
   "components": [
-    { "type": "library", "name": "next", "version": "13.4.19",
-      "purl": "pkg:npm/next@13.4.19" },
-    { "type": "library", "name": "postcss", "version": "8.4.14",
-      "purl": "pkg:npm/postcss@8.4.14" },
-    { "type": "platform", "name": "nodejs", "version": "18" }
+    { "bom-ref": "pkg:npm/next@13.4.19", "type": "library",
+      "name": "next", "version": "13.4.19",
+      "purl": "pkg:npm/next@13.4.19",
+      "evidence": { "occurrences": [
+        { "location": "package-lock.json" } ] } },
+    { "bom-ref": "pkg:npm/postcss@8.4.14", … },
+    { "bom-ref": "runtime:nodejs@18", "type": "platform",
+      "name": "nodejs", "version": "18", … }
   ],
-  "dependencies": [ { "ref": "next", "dependsOn": ["postcss"] } ]
+  "dependencies": [
+    { "ref": "kasper:repository",
+      "dependsOn": ["pkg:npm/next@13.4.19"] },
+    { "ref": "pkg:npm/next@13.4.19",
+      "dependsOn": ["pkg:npm/postcss@8.4.14"] }
+  ]
 }`;
 
 const PRIVACY_POINTS: Array<{ icon: ReactNode; key: 'local' | 'pinned' }> = [
@@ -377,7 +422,7 @@ function PrivacySection() {
               <Typography component="figcaption" sx={{ fontFamily: fonts.mono, fontSize: 12.5, color: 'text.secondary' }}>
                 {t('landing.privacy.caption')}
               </Typography>
-              <Typography sx={{ fontFamily: fonts.mono, fontSize: 12, color: 'lamp.main', whiteSpace: 'nowrap' }}>JSON</Typography>
+              <Typography sx={{ fontFamily: fonts.mono, fontSize: 12, color: 'lamp.main', whiteSpace: 'nowrap' }}>CycloneDX 1.6</Typography>
             </Stack>
             <Box
               component="pre"
@@ -407,14 +452,13 @@ const WATCHED: Array<{
   kind: 'library' | 'platform' | 'container';
   key: 'packages' | 'runtime' | 'images';
   ecosystems: string[];
-  hasExample?: boolean;
 }> = [
   {
     kind: 'library',
     key: 'packages',
     ecosystems: ['npm', 'pypi', 'maven', 'gradle', 'go', 'crates', 'composer', 'rubygems', 'nuget', 'swift', 'pub'],
   },
-  { kind: 'platform', key: 'runtime', ecosystems: ['nodejs', 'python', 'java', 'go', 'dotnet'], hasExample: true },
+  { kind: 'platform', key: 'runtime', ecosystems: ['nodejs', 'python', 'java', 'go', 'dotnet'] },
   { kind: 'container', key: 'images', ecosystems: ['docker', 'github'] },
 ];
 
@@ -433,7 +477,12 @@ function WatchedSection() {
         />
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: `repeat(${WATCHED.length}, 1fr)` }, gap: { xs: 2, md: 2.5 } }}>
           {WATCHED.map((item) => (
-            <Paper key={item.kind} component="article" variant="outlined" sx={{ p: 3, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <Paper
+              key={item.kind}
+              component="article"
+              variant="outlined"
+              sx={{ p: 3, display: 'grid', gridRow: 'span 3', gridTemplateRows: 'subgrid', rowGap: 2, alignContent: 'start' }}
+            >
               <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
                 <IconTile size={44} iconSize={22} sx={{ color: 'text.primary' }}>
                   <KindIcon kind={item.kind} />
@@ -442,18 +491,13 @@ function WatchedSection() {
                   {t(`landing.watched.${item.key}.label`)}
                 </Typography>
               </Stack>
-              <Typography sx={{ fontSize: 15.5, lineHeight: 1.6, color: 'text.secondary', flexGrow: 1 }}>
+              <Typography sx={{ fontSize: 15.5, lineHeight: 1.6, color: 'text.secondary' }}>
                 {t(`landing.watched.${item.key}.note`, WATCHED_FILES)}
               </Typography>
-              <Stack direction="row" sx={{ gap: 1.5, flexWrap: 'wrap', alignItems: 'center', pt: 2, borderTop: 1, borderColor: 'divider' }}>
+              <Stack direction="row" sx={{ gap: 1.5, flexWrap: 'wrap', alignItems: 'center', alignContent: 'start', pt: 2, borderTop: 1, borderColor: 'divider' }}>
                 {item.ecosystems.map((e) => (
                   <EcosystemBadge key={e} ecosystem={e} />
                 ))}
-                {item.hasExample ? (
-                  <Typography component="code" sx={{ fontFamily: fonts.mono, fontSize: 12.5, color: 'text.secondary' }}>
-                    {t('landing.watched.runtime.example', { directive: 'go 1.22', file: 'go.mod' })}
-                  </Typography>
-                ) : null}
               </Stack>
             </Paper>
           ))}
@@ -495,6 +539,7 @@ function WatchedSection() {
 
 function FinalCta() {
   const { t } = useTranslation();
+  const signedIn = Boolean(useMe().data);
   return (
     <Box component="section" aria-labelledby="cta-title" sx={{ position: 'relative', overflow: 'hidden', bgcolor: 'lamp.main', color: tokens.ink, py: { xs: 8, md: 11 } }}>
       <Box
@@ -521,7 +566,7 @@ function FinalCta() {
           </Box>
           <Button
             component={RouterLink}
-            to="/register"
+            to={signedIn ? '/app' : '/register'}
             variant="contained"
             size="large"
             endIcon={<ArrowForwardRoundedIcon />}
@@ -537,7 +582,7 @@ function FinalCta() {
               '&.Mui-focusVisible': { outlineColor: tokens.ink },
             }}
           >
-            {t('landing.cta.button')}
+            {signedIn ? t('landing.header.openApp') : t('landing.cta.button')}
           </Button>
         </Stack>
       </Container>
@@ -547,18 +592,27 @@ function FinalCta() {
 
 function Footer() {
   const { t } = useTranslation();
+  const signedIn = Boolean(useMe().data);
   return (
     <Box component="footer" sx={{ py: 5, borderTop: 1, borderColor: 'divider' }}>
       <Container maxWidth="lg">
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}>
           <Wordmark size={18} />
           <Stack direction="row" sx={{ columnGap: 3, rowGap: 1, flexWrap: 'wrap' }}>
-            <Link component={RouterLink} to="/login" color="text.secondary" underline="hover">
-              {t('landing.footer.login')}
-            </Link>
-            <Link component={RouterLink} to="/register" color="text.secondary" underline="hover">
-              {t('landing.footer.register')}
-            </Link>
+            {signedIn ? (
+              <Link component={RouterLink} to="/app" color="text.secondary" underline="hover">
+                {t('landing.header.openApp')}
+              </Link>
+            ) : (
+              <>
+                <Link component={RouterLink} to="/login" color="text.secondary" underline="hover">
+                  {t('landing.footer.login')}
+                </Link>
+                <Link component={RouterLink} to="/register" color="text.secondary" underline="hover">
+                  {t('landing.footer.register')}
+                </Link>
+              </>
+            )}
             <Link href="#setup" color="text.secondary" underline="hover">
               {t('landing.footer.setup')}
             </Link>
@@ -572,7 +626,47 @@ function Footer() {
   );
 }
 
+function decodeHashId(hash: string) {
+  const raw = hash.slice(1);
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+function scrollToId(id: string) {
+  const target = document.getElementById(id);
+  if (target && typeof target.scrollIntoView === 'function') target.scrollIntoView();
+}
+
+function useScrollToHash() {
+  const { hash, key } = useLocation();
+  useEffect(() => {
+    if (!hash) return;
+    const id = decodeHashId(hash);
+    scrollToId(id);
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+    if (!fonts?.ready || fonts.status === 'loaded') return;
+    let cancelled = false;
+    let userScrolled = false;
+    const markUserScrolled = () => {
+      userScrolled = true;
+    };
+    const userScrollEvents = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
+    userScrollEvents.forEach((type) => window.addEventListener(type, markUserScrolled, { passive: true }));
+    fonts.ready.then(() => {
+      if (!cancelled && !userScrolled) scrollToId(id);
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+      userScrollEvents.forEach((type) => window.removeEventListener(type, markUserScrolled));
+    };
+  }, [hash, key]);
+}
+
 export function LandingPage() {
+  useScrollToHash();
   return (
     <Box sx={{ bgcolor: 'background.default', color: 'text.primary' }}>
       <Header />

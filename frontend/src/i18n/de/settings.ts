@@ -7,6 +7,11 @@ export const settings: Translations['settings'] = {
     nav: 'Einstellungsbereiche',
     loadingEmails: 'E-Mail-Adressen werden geladen',
   },
+  search: {
+    label: 'Einstellungen durchsuchen',
+    placeholder: 'Einstellungen durchsuchen',
+    noResults: 'Keine passenden Einstellungen',
+  },
   sections: {
     tokens: 'API-Tokens',
     emails: 'E-Mail-Adressen',
@@ -82,10 +87,8 @@ export const settings: Translations['settings'] = {
     repoLabel: 'Tägliche Warnmails für {{name}}',
     useDefault: 'Standard ({{mode}})',
     saveFailed: 'Die Einstellungen ließen sich nicht speichern.',
-    save: 'Einstellungen speichern',
-    discard: 'Änderungen verwerfen',
-    unsaved: 'Ungespeicherte Änderungen',
-    saved: 'Einstellungen gespeichert.',
+    saving: 'Wird gespeichert …',
+    autosave: 'Änderungen werden automatisch gespeichert.',
   },
   account: {
     description: 'Nimm eine Kopie deiner Daten mit oder lösch dein Konto.',

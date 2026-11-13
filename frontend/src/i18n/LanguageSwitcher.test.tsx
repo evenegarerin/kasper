@@ -17,6 +17,7 @@ describe('language switcher', () => {
     renderApp('/');
     const button = await screen.findByRole('button', { name: 'Language: English' });
     expect(button).toHaveTextContent('EN');
+    expect(within(button).getByRole('img', { name: 'English' })).toBeInTheDocument();
     expect(document.documentElement.lang).toBe('en');
     expect(screen.getAllByRole('link', { name: 'Create account' }).length).toBeGreaterThan(0);
   });
@@ -27,6 +28,7 @@ describe('language switcher', () => {
 
     const button = await screen.findByRole('button', { name: 'Sprache: Deutsch' });
     expect(button).toHaveTextContent('DE');
+    expect(within(button).getByRole('img', { name: 'Deutsch' })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Konto erstellen' }).length).toBeGreaterThan(0);
     expect(screen.getByRole('heading', { name: 'Fünf Minuten, einmal pro Repository' })).toBeInTheDocument();
     expect(document.documentElement.lang).toBe('de');

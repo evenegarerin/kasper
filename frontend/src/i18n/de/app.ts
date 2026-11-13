@@ -11,6 +11,7 @@ export const app: Translations['app'] = {
   account: {
     menu: 'Kontomenü',
     signedInAs: 'Angemeldet als',
+    repositories: 'Repositories',
     settings: 'Einstellungen',
     logout: 'Abmelden',
   },
